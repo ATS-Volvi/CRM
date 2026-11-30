@@ -13,7 +13,7 @@ const crypto = require("crypto");
 const DB_PATH = path.resolve(__dirname, "../../nexus_crm.sqlite");
 
 if (process.env.USE_SQLITE === 'false' || (process.env.DATABASE_URL && process.env.USE_SQLITE !== 'true') || !fs.existsSync(DB_PATH)) {
-  console.log("PostgreSQL or non-SQLite environment active — skipping SQLite seedSalesReps.");
+  console.log("[Database] Production PostgreSQL environment active — preserving sales rep records.");
   process.exit(0);
 }
 
