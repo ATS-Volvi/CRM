@@ -27,6 +27,7 @@ import {
   DEFAULT_DISCOVERY_DIVISIONS,
   useDiscoveryPlaybooks
 } from "../utils/discoveryPlaybooks";
+import { ServiceDivisionPicker } from "./ServiceDivisionPicker";
 
 export type IntelligenceTab = "scope" | "discovery" | "playbook";
 
@@ -411,32 +412,15 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
           {/* 4 Top-Level Gatekeeping & Location Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             {/* Question 1: Service Division */}
-            <div className="p-3.5 rounded-2xl bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm border border-amber-200/60 dark:border-amber-800/40 space-y-2 shadow-xs hover:border-amber-300 transition-all">
+            <div className="relative z-30 p-3.5 rounded-2xl bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm border border-amber-200/60 dark:border-amber-800/40 space-y-2 shadow-xs hover:border-amber-300 transition-all">
               <label className="text-[10px] font-black text-amber-900 dark:text-amber-300 uppercase tracking-wider block">
                 1. Service Division &amp; Scope
               </label>
-              <select
+              <ServiceDivisionPicker
+                divisions={discoveryDivisions}
                 value={discoveryService}
-                onChange={(e: any) => setDiscoveryService(e.target.value)}
-                className="w-full bg-slate-50/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 rounded-xl p-2 text-xs text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all cursor-pointer"
-              >
-                <optgroup label="Core Industrial Divisions">
-                  {discoveryDivisions.map((div) => (
-                    <option key={div.id} value={div.id}>
-                      {div.name}
-                    </option>
-                  ))}
-                </optgroup>
-                {masterRequirements.length > 0 && (
-                  <optgroup label="Commercial Category Masters (11 Categories)">
-                    {masterRequirements.map((r: any) => (
-                      <option key={r.id} value={r.name}>
-                        {r.name} ({r.category || "FACEC"})
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
+                onChange={setDiscoveryService}
+              />
               <p className="text-[10px] text-slate-600 dark:text-slate-400 leading-tight">
                 {activeDiscoveryDivision
                   ? `➔ ${activeDiscoveryDivision.hint}`
