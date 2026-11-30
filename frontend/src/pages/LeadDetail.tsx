@@ -1199,21 +1199,6 @@ export default function LeadDetail() {
             );
           })()}
 
-          {/* 5-Min Discovery Call Hub Switcher Button (Zenvest Pill) */}
-          <button
-            type="button"
-            onClick={() => setIntelligenceTab(intelligenceTab === "discovery" ? "scope" : "discovery")}
-            className={`px-4 py-2.5 rounded-full text-xs font-bold transition-all flex items-center justify-center gap-2 shrink-0 border active:scale-95 cursor-pointer shadow-2xs ${
-              intelligenceTab === "discovery"
-                ? "bg-gradient-to-r from-[#17614A] to-emerald-600 text-white border-transparent shadow-sm shadow-emerald-700/20"
-                : "bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-700"
-            }`}
-            title="Open 5-Minute Technical Discovery Call Checklist in Hub"
-          >
-            <Phone className={`w-3.5 h-3.5 ${intelligenceTab === "discovery" ? "text-white" : "text-[#059669]"}`} />
-            <span>5-Min Discovery Call {intelligenceTab === "discovery" ? "▲" : "▼"}</span>
-          </button>
-
           {/* Separate Disqualified / Lost Step Action */}
           {(() => {
             const currentStatus = (lead.status || "NEW").toUpperCase();
