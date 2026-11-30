@@ -207,8 +207,7 @@ export function MasterDataSidebar() {
 // Also keep the old top-tab nav for backward compat (used by BOM pages)
 export function MasterDataNav() {
   const location = useLocation();
-  const isTemplateStudio = location.pathname.startsWith("/master-data/quote-templates");
-  
+  // Only Master Data tabs – no Template Studio
   const compactTabs = [
     { name: "Service Types", path: "/master-data/requirements" },
     { name: "Service Items", path: "/master-data/line-items" },
@@ -218,68 +217,39 @@ export function MasterDataNav() {
     { name: "KPI Assignments", path: "/master-data/kpi-assignments" },
     { name: "Price Lists", path: "/price-book" },
     { name: "Msg Templates", path: "/master-data/message-templates" },
+    { name: "Call Questions", path: "/master-data/call-questions" }
   ];
 
   return (
     <div className="space-y-6 mb-6">
-      {/* Settings Header */}
+      {/* Header */}
       <div className="flex items-center gap-3">
         <div className="p-2.5 bg-primary/10 rounded-xl">
           <Settings className="w-6 h-6 text-primary" />
         </div>
         <div>
-          <h2 className="text-xl font-bold text-on-surface">Settings</h2>
-          <p className="text-xs text-on-surface-variant">Manage workspace master data and AI quotation templates.</p>
+          <h2 className="text-xl font-bold text-on-surface">Master Data</h2>
+          <p className="text-xs text-on-surface-variant">Manage master‑data items for the workspace.</p>
         </div>
-      </div>
-
-      {/* Main Tabs */}
-      <div className="flex items-center gap-6 border-b border-border px-1">
-        <Link 
-          to="/master-data/requirements"
-          className={`pb-3 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 ${
-            !isTemplateStudio 
-              ? "border-primary text-primary" 
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Database className="w-4 h-4" />
-          Master Data
-        </Link>
-        <Link 
-          to="/master-data/quote-templates"
-          className={`pb-3 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 ${
-            isTemplateStudio 
-              ? "border-primary text-primary" 
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <LayoutTemplate className="w-4 h-4" />
-          Template Studio
-        </Link>
       </div>
 
       {/* Sub Tabs for Master Data */}
-      {!isTemplateStudio && (
-        <div className="flex items-center gap-1 overflow-x-auto pb-2 border-b border-border no-scrollbar pt-2">
-          {compactTabs.map((tab) => {
-            const isActive = location.pathname === tab.path;
-            return (
-              <Link
-                key={tab.name}
-                to={tab.path}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${
-                  isActive
-                    ? "bg-primary text-white shadow-2xs"
-                    : "bg-surface hover:bg-muted text-muted-foreground hover:text-foreground border border-border"
-                }`}
-              >
-                {tab.name}
-              </Link>
-            );
-          })}
-        </div>
-      )}
+      <div className="flex items-center gap-1 overflow-x-auto pb-2 border-b border-border no-scrollbar pt-2">
+        {compactTabs.map((tab) => {
+          const isActive = location.pathname === tab.path;
+          return (
+            <Link
+              key={tab.name}
+              to={tab.path}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${
+                isActive ? "bg-primary text-white shadow-2xs" : "bg-surface hover:bg-muted text-muted-foreground hover:text-foreground border border-border"
+              }`}
+            >
+              {tab.name}
+            </Link>
+          );
+        })}
+      </div>
     </div>
   );
 }
