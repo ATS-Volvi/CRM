@@ -239,11 +239,12 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
   const recommendedAction = data?.recommendedAction || (lead?.firstName ? `Schedule product demo & confirm quote parameters with ${lead.firstName}.` : "Prepare and review quotation package based on customer scope.");
 
   return (
-    <div className={`face-snake-border rounded-3xl shadow-xl transition-all duration-200 ${className}`}>
-      <div className="face-snake-inner rounded-[22px] p-5 sm:p-6 relative overflow-hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl text-slate-900 dark:text-slate-100">
+    <div className={`bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-2 border-emerald-400/60 dark:border-emerald-600/50 ring-4 ring-emerald-500/10 rounded-[22px] p-5 sm:p-6 shadow-[0_8px_28px_-6px_rgba(5,150,105,0.12)] text-slate-900 dark:text-slate-100 relative transition-all duration-200 ${className}`}>
       {/* ── Zenvest Soft Aurora Ambient Glows ── */}
-      <div className="absolute -top-32 -right-32 w-80 h-80 bg-gradient-to-br from-emerald-400/15 via-teal-300/10 to-transparent rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-32 -left-32 w-80 h-80 bg-gradient-to-tr from-cyan-400/15 via-blue-300/10 to-transparent rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute inset-0 rounded-[20px] overflow-hidden pointer-events-none">
+        <div className="absolute -top-32 -right-32 w-80 h-80 bg-gradient-to-br from-emerald-400/15 via-teal-300/10 to-transparent rounded-full blur-3xl" />
+        <div className="absolute -bottom-32 -left-32 w-80 h-80 bg-gradient-to-tr from-cyan-400/15 via-blue-300/10 to-transparent rounded-full blur-3xl" />
+      </div>
 
       {/* ── Top Header Bar: Title + Segmented Switcher + Intent & Win Prob Pills ── */}
       <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 mb-4 border-b border-slate-100 dark:border-slate-800/80">
@@ -818,7 +819,6 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
             <span>Generate All Quotes</span>
           </button>
         </div>
-      </div>
       </div>
     </div>
   );
