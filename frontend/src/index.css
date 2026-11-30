@@ -285,5 +285,28 @@
               #090d16;
 }
 
+/* Zenvest Floating Action Pill Buttons */
+.zen-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.85rem;
+  border-radius: 1rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1rem;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  white-space: nowrap;
+}
+
+.zen-pill-btn:hover {
+  transform: translateY(-1px);
+}
+
+.zen-pill-btn:active {
+  transform: scale(0.97);
+}
+
 
 

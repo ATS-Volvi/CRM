@@ -430,46 +430,65 @@ export default function MyDashboard() {
           </div>
 
           {/* Quick Floating Action Pills for Active Pipeline Management */}
-          <div className="relative z-10 pt-4 border-t border-slate-200/60 dark:border-slate-800 flex items-center gap-2 flex-wrap">
+          <div className="relative z-10 pt-4 border-t border-slate-200/60 dark:border-slate-800 flex items-center gap-2.5 flex-wrap">
             <button
               onClick={() => navigate("/pipeline")}
-              className="zen-pill-btn bg-white/95 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-blue-400 hover:bg-blue-50/50 dark:hover:bg-slate-700 transition-all shadow-2xs"
+              className="group flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/95 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 shadow-2xs hover:border-blue-400 hover:bg-blue-50/50 dark:hover:bg-slate-700 hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer"
             >
-              <Target className="w-3.5 h-3.5 text-blue-600" />
-              <span>Pipeline Kanban</span>
+              <div className="w-6 h-6 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <Target className="w-3.5 h-3.5" />
+              </div>
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-200 group-hover:text-blue-700 dark:group-hover:text-blue-300">
+                Pipeline Kanban
+              </span>
             </button>
+
             <button
               onClick={() => navigate("/quotes")}
-              className="zen-pill-btn bg-white/95 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-emerald-400 hover:bg-emerald-50/50 dark:hover:bg-slate-700 transition-all shadow-2xs"
+              className="group flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/95 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 shadow-2xs hover:border-emerald-400 hover:bg-emerald-50/50 dark:hover:bg-slate-700 hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer"
             >
-              <FileText className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Quotations Hub</span>
-              {((quoteSentOpps.length + quotePrepOpps.length) > 0) && (
-                <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
+              <div className="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <FileText className="w-3.5 h-3.5" />
+              </div>
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-200 group-hover:text-emerald-700 dark:group-hover:text-emerald-300">
+                Quotations Hub
+              </span>
+              {(quoteSentOpps.length + quotePrepOpps.length > 0) && (
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60">
                   {quoteSentOpps.length + quotePrepOpps.length}
                 </span>
               )}
             </button>
+
             <button
               onClick={() => navigate("/inbox")}
-              className="zen-pill-btn bg-white/95 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-amber-400 hover:bg-amber-50/50 dark:hover:bg-slate-700 transition-all shadow-2xs"
+              className="group flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/95 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 shadow-2xs hover:border-amber-400 hover:bg-amber-50/50 dark:hover:bg-slate-700 hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer"
             >
-              <Flame className="w-3.5 h-3.5 text-amber-500" />
-              <span>Action Queue</span>
+              <div className="w-6 h-6 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <Flame className="w-3.5 h-3.5" />
+              </div>
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-200 group-hover:text-amber-700 dark:group-hover:text-amber-300">
+                Action Queue
+              </span>
               {urgentActionsCount > 0 && (
-                <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300">
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-200/60">
                   {urgentActionsCount}
                 </span>
               )}
             </button>
+
             <button
               onClick={handleOpenNotificationDrawer}
-              className="zen-pill-btn bg-white/95 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-purple-400 hover:bg-purple-50/50 dark:hover:bg-slate-700 transition-all shadow-2xs"
+              className="group flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/95 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 shadow-2xs hover:border-purple-400 hover:bg-purple-50/50 dark:hover:bg-slate-700 hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer"
             >
-              <MessageSquare className="w-3.5 h-3.5 text-purple-600" />
-              <span>Replies</span>
+              <div className="w-6 h-6 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <MessageSquare className="w-3.5 h-3.5" />
+              </div>
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-200 group-hover:text-purple-700 dark:group-hover:text-purple-300">
+                Replies
+              </span>
               {unreadRepliesCount > 0 && (
-                <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300">
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-200/60">
                   {unreadRepliesCount}
                 </span>
               )}
