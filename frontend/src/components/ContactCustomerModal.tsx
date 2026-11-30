@@ -208,16 +208,16 @@ export const ContactCustomerModal: React.FC<ContactCustomerModalProps> = ({
             </div>
 
             {/* CX Phone Number Card */}
-            <div className="bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200/90 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+            <div className="bg-white dark:bg-slate-900 rounded-xl p-3.5 border border-slate-200/90 dark:border-slate-700 flex flex-col gap-3 shadow-2xs">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
                   <Phone className="w-4 h-4 text-[#059669]" />
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block">
                     Customer Phone (CX Number)
                   </span>
-                  <span className="text-sm sm:text-base font-black font-mono tracking-tight text-slate-900 dark:text-white truncate block">
+                  <span className="text-base font-black font-mono tracking-normal text-slate-900 dark:text-white break-all select-all block mt-0.5">
                     {rawPhone || "No phone number available"}
                   </span>
                 </div>
@@ -225,11 +225,11 @@ export const ContactCustomerModal: React.FC<ContactCustomerModalProps> = ({
 
               {/* Action Buttons for Phone */}
               {rawPhone && (
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className={`grid ${cleanPhone ? "grid-cols-3" : "grid-cols-2"} gap-2 pt-2 border-t border-slate-100 dark:border-slate-800`}>
                   <button
                     type="button"
                     onClick={handleCopyPhone}
-                    className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition flex items-center gap-1 cursor-pointer border border-slate-200 dark:border-slate-700"
+                    className="px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition flex items-center justify-center gap-1.5 cursor-pointer border border-slate-200 dark:border-slate-700"
                     title="Copy Customer Phone Number"
                   >
                     {copiedPhone ? (
@@ -247,7 +247,7 @@ export const ContactCustomerModal: React.FC<ContactCustomerModalProps> = ({
 
                   <a
                     href={`tel:${cleanPhone}`}
-                    className="px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition flex items-center gap-1.5 shadow-xs active:scale-95 cursor-pointer"
+                    className="px-3 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition flex items-center justify-center gap-1.5 shadow-xs active:scale-95 cursor-pointer"
                     title="Call Customer Directly"
                   >
                     <Phone className="w-3.5 h-3.5" />
@@ -259,7 +259,7 @@ export const ContactCustomerModal: React.FC<ContactCustomerModalProps> = ({
                       href={`https://wa.me/${cleanPhone.replace("+", "")}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition flex items-center gap-1 shadow-2xs cursor-pointer"
+                      className="px-3 py-2 rounded-xl text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
                       title="Open WhatsApp Chat"
                     >
                       <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
