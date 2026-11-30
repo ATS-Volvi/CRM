@@ -28,7 +28,11 @@ interface LeadConversionModalProps {
     assignedToId?: string;
     leadScore?: number;
     accountId?: string;
+    expectedValue?: number;
+    requirements?: string;
+    qualificationData?: any;
   };
+  discoverySummary?: string;
   onConverted?: (result: any) => void;
 }
 
@@ -36,6 +40,7 @@ export const LeadConversionModal: React.FC<LeadConversionModalProps> = ({
   isOpen,
   onClose,
   lead,
+  discoverySummary,
   onConverted
 }) => {
   const navigate = useNavigate();
@@ -74,11 +79,30 @@ export const LeadConversionModal: React.FC<LeadConversionModalProps> = ({
     "Turnkey requirement qualified from pre-sales lead conversation."
   );
 
-  // Fetch candidate existing accounts
+  // Fetch candidate existing accounts & sync latest discovery/qualification brief
   useEffect(() => {
     if (isOpen) {
       setError(null);
       setConversionSuccess(null);
+
+      // Sync qualified / 5-Min Discovery Call summary & budget into conversion fields
+      const parsedQual =
+        typeof lead?.qualificationData === "string"
+          ? (() => { try { return JSON.parse(lead.qualificationData); } catch { return {}; } })()
+          : lead?.qualificationData || {};
+      const syncedReq =
+        parsedQual.requirement ||
+        lead?.requirements ||
+        discoverySummary ||
+        "Turnkey requirement qualified from pre-sales lead conversation.";
+      setRequirementSummary(syncedReq);
+
+      const syncedVal =
+        Number(parsedQual.estimatedValue || parsedQual.budget || lead?.expectedValue || lead?.estimatedValue || 0);
+      if (syncedVal > 0) {
+        setEstimatedValue(syncedVal);
+      }
+
       apiClient
         .get("/api/v1/accounts?limit=50")
         .then((res: any) => {
@@ -97,7 +121,7 @@ export const LeadConversionModal: React.FC<LeadConversionModalProps> = ({
         })
         .catch((err) => console.error("Error loading accounts:", err));
     }
-  }, [isOpen, lead]);
+  }, [isOpen, lead, discoverySummary]);
 
   // Fetch candidate contacts if existing account selected
   useEffect(() => {

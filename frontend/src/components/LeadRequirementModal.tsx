@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   FileText,
   CheckCircle2,
@@ -10,7 +10,8 @@ import {
   Building2,
   AlertCircle,
   ArrowRight,
-  ShieldCheck
+  ShieldCheck,
+  RefreshCw
 } from "lucide-react";
 import { formatCurrency } from "../utils/currency";
 
@@ -20,6 +21,9 @@ interface LeadRequirementModalProps {
   lead: any;
   token: string | null;
   onSuccess: () => void;
+  discoverySummary?: string;
+  discoveryUrgency?: string;
+  discoveryStructured?: any;
 }
 
 export const LeadRequirementModal: React.FC<LeadRequirementModalProps> = ({
@@ -28,14 +32,24 @@ export const LeadRequirementModal: React.FC<LeadRequirementModalProps> = ({
   lead,
   token,
   onSuccess,
+  discoverySummary,
+  discoveryUrgency,
+  discoveryStructured,
 }) => {
   const existingQual = typeof lead?.qualificationData === "string"
-    ? JSON.parse(lead.qualificationData)
+    ? (() => { try { return JSON.parse(lead.qualificationData); } catch { return {}; } })()
     : lead?.qualificationData || {};
 
-  const initialRequirement = existingQual.requirement || existingQual.notes || lead?.body || lead?.notes || "";
+  const mapUrgencyToTimeline = (urg?: string) => {
+    if (urg === "emergency_shutdown") return "Immediate (Emergency Outage < 48h)";
+    if (urg === "scheduled_tam") return "Within 30 Days";
+    if (urg === "recurring_contract") return "Long-Term Framework / Annual";
+    return existingQual.timeline || "Within 30 Days";
+  };
+
+  const initialRequirement = discoverySummary || existingQual.requirement || existingQual.notes || lead?.requirements || lead?.body || lead?.notes || "";
   const initialBudget = existingQual.estimatedValue || existingQual.budget || lead?.expectedValue || lead?.budgetRange || "120000";
-  const initialTimeline = existingQual.timeline || "Within 30 Days";
+  const initialTimeline = mapUrgencyToTimeline(discoveryUrgency);
   const initialDecisionMaker = existingQual.decisionMaker || `${lead?.firstName || ""} ${lead?.lastName || ""}`.trim() || "Procurement Manager";
 
   const [requirement, setRequirement] = useState(initialRequirement);
@@ -44,6 +58,26 @@ export const LeadRequirementModal: React.FC<LeadRequirementModalProps> = ({
   const [decisionMaker, setDecisionMaker] = useState(initialDecisionMaker);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isSyncedFromCall, setIsSyncedFromCall] = useState(Boolean(discoverySummary));
+
+  // Auto-sync live 5-Min Discovery Call data every time the modal opens
+  useEffect(() => {
+    if (!isOpen) return;
+    const syncedText =
+      (discoverySummary && discoverySummary.trim()) ||
+      existingQual.requirement ||
+      lead?.requirements ||
+      existingQual.notes ||
+      lead?.body ||
+      "";
+    setRequirement(syncedText);
+    setIsSyncedFromCall(Boolean(discoverySummary && discoverySummary.trim()));
+    if (discoveryUrgency) {
+      setTimeline(mapUrgencyToTimeline(discoveryUrgency));
+    }
+    const nextBudget = existingQual.estimatedValue || existingQual.budget || lead?.expectedValue || lead?.budgetRange || "120000";
+    setBudget(String(nextBudget));
+  }, [isOpen, discoverySummary, discoveryUrgency]);
 
   if (!isOpen || !lead) return null;
 
@@ -99,11 +133,13 @@ export const LeadRequirementModal: React.FC<LeadRequirementModalProps> = ({
           expectedValue: numBudget,
           budgetRange: String(numBudget),
           qualificationData: {
+            ...existingQual,
             requirement: requirement.trim(),
             budget: String(numBudget),
             estimatedValue: numBudget,
             timeline,
-            decisionMaker
+            decisionMaker,
+            ...(discoveryStructured ? { discoveryCall: discoveryStructured } : {})
           }
         })
       });
@@ -181,12 +217,31 @@ export const LeadRequirementModal: React.FC<LeadRequirementModalProps> = ({
 
           {/* 1. Job Scope & Technical Requirements (REQUIRED) */}
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <label className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
                 <FileText className="w-4 h-4 text-[#059669]" />
                 Customer Requirements &amp; Job Scope <span className="text-rose-500">*</span>
               </label>
-              <span className="text-[10px] font-bold text-emerald-600">Required to Qualify</span>
+              <div className="flex items-center gap-2">
+                {isSyncedFromCall && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
+                    <Sparkles className="w-3 h-3" /> Synced from 5-Min Call
+                  </span>
+                )}
+                {discoverySummary && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRequirement(discoverySummary);
+                      setIsSyncedFromCall(true);
+                    }}
+                    className="text-[10px] font-bold text-[#2B5BA8] hover:underline flex items-center gap-1 cursor-pointer"
+                    title="Pull latest selections from the 5-Min Discovery Call"
+                  >
+                    <RefreshCw className="w-3 h-3" /> Re-sync
+                  </button>
+                )}
+              </div>
             </div>
             <textarea
               value={requirement}
@@ -194,21 +249,21 @@ export const LeadRequirementModal: React.FC<LeadRequirementModalProps> = ({
                 setRequirement(e.target.value);
                 if (error) setError(null);
               }}
-              rows={4}
+              rows={6}
               placeholder="Describe the exact requirements: services required, equipment specs, plant gate clearance, safety hazards, volume, and mobilization requirements..."
-              className="w-full text-xs p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 resize-none leading-relaxed"
+              className="w-full text-xs p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 resize-y leading-relaxed"
               required
             />
 
-            {/* Quick Chips for Industrial Services */}
+            {/* Quick Chips for FACE Master Services */}
             <div className="flex flex-wrap gap-1.5 pt-1">
               {[
-                "Hydrojetting (40,000 PSI)",
-                "Waste Management (NCEC HazMat)",
-                "Equipment Rental (Cranes & Fleet)",
-                "Modular Units & TCF Cabins",
-                "Aramco Restricted Gate Pass",
-                "SABIC / RCJY Environmental Permit"
+                "Portable Cabins (CAT-01)",
+                "Portable Toilets Sale/Rent (CAT-02/03)",
+                "Equipment & Vehicle Rental (CAT-04)",
+                "Camp & Catering (CAT-06)",
+                "Waste / Sewage / Water (CAT-07..10)",
+                "Aramco Restricted Gate Pass"
               ].map((chip) => (
                 <button
                   key={chip}

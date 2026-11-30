@@ -52,6 +52,10 @@ interface LeadIntelligenceHubProps {
   setDiscoveryUtilitiesCheck: (val: boolean) => void;
   discoveryLocation?: string;
   setDiscoveryLocation?: (val: string) => void;
+  discoverySelectedSpecs?: string[];
+  setDiscoverySelectedSpecs?: React.Dispatch<React.SetStateAction<string[]>>;
+  discoveryCustomNotes?: string;
+  setDiscoveryCustomNotes?: (val: string) => void;
   // Action callbacks
   onActionClick?: (actionText: string) => void;
   onLogCallClick?: () => void;
@@ -78,6 +82,10 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
   setDiscoveryUtilitiesCheck,
   discoveryLocation,
   setDiscoveryLocation,
+  discoverySelectedSpecs: externalSelectedSpecs,
+  setDiscoverySelectedSpecs: setExternalSelectedSpecs,
+  discoveryCustomNotes: externalCustomNotes,
+  setDiscoveryCustomNotes: setExternalCustomNotes,
   onActionClick,
   onLogCallClick,
   className = ""
@@ -107,9 +115,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
   const activeDiscoveryDivision =
     discoveryDivisions.find((d) => d.id === discoveryService) || discoveryDivisions[0];
 
-  // Selected technical scoping chips for zero-callback discovery
-  const [selectedSpecs, setSelectedSpecs] = useState<string[]>([]);
-  const [customDiscoveryNotes, setCustomDiscoveryNotes] = useState<string>("");
+  // Selected technical scoping chips for zero-callback discovery (lifted or internal)
+  const [internalSelectedSpecs, setInternalSelectedSpecs] = useState<string[]>([]);
+  const [internalCustomNotes, setInternalCustomNotes] = useState<string>("");
+  const selectedSpecs = externalSelectedSpecs !== undefined ? externalSelectedSpecs : internalSelectedSpecs;
+  const setSelectedSpecs = setExternalSelectedSpecs || setInternalSelectedSpecs;
+  const customDiscoveryNotes = externalCustomNotes !== undefined ? externalCustomNotes : internalCustomNotes;
+  const setCustomDiscoveryNotes = setExternalCustomNotes || setInternalCustomNotes;
   const [isSavingSpecs, setIsSavingSpecs] = useState<boolean>(false);
   const [specsSavedFeedback, setSpecsSavedFeedback] = useState<boolean>(false);
 
@@ -178,6 +190,49 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
         title: `Discovery Specs: ${divisionName.split("(")[0].trim()}`,
         notes: lines.join("\n")
       });
+
+      // Also persist structured 5-Min Discovery Call data onto lead.qualificationData for auto-sync to Qualify & Opportunity
+      try {
+        const existingQual =
+          typeof lead?.qualificationData === "string"
+            ? JSON.parse(lead.qualificationData)
+            : lead?.qualificationData || {};
+        const cleanSummary = [
+          `Service Division: ${divisionName}`,
+          `Project Site Location: ${currentLocation || "To be confirmed"}`,
+          `Plant Access & Permits: ${facilityName}`,
+          `Mobilization Window: ${urgencyName}`,
+          `Verified Protocols: SOW/MSDS: ${discoverySowCheck ? "YES" : "NO"} | Site Utilities: ${discoveryUtilitiesCheck ? "YES" : "NO"}`,
+          selectedSpecs.length > 0
+            ? `Captured Specs:\n${selectedSpecs.map((s) => `• ${s}`).join("\n")}`
+            : "",
+          customDiscoveryNotes.trim() ? `Notes: ${customDiscoveryNotes.trim()}` : ""
+        ]
+          .filter(Boolean)
+          .join("\n");
+
+        await apiClient.put(`/api/v1/leads/${leadId}`, {
+          requirements: cleanSummary,
+          qualificationData: {
+            ...existingQual,
+            requirement: cleanSummary,
+            discoveryCall: {
+              serviceId: discoveryService,
+              serviceName: divisionName,
+              location: currentLocation || "",
+              facility: facilityName,
+              urgency: urgencyName,
+              sowVerified: discoverySowCheck,
+              utilitiesVerified: discoveryUtilitiesCheck,
+              selectedSpecs,
+              customNotes: customDiscoveryNotes.trim(),
+              capturedAt: new Date().toISOString()
+            }
+          }
+        });
+      } catch (qualErr) {
+        console.warn("Could not persist discoveryCall onto qualificationData:", qualErr);
+      }
 
       queryClient.invalidateQueries({ queryKey: ["leadActivities", leadId] });
       queryClient.invalidateQueries({ queryKey: ["lead", leadId] });

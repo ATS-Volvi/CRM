@@ -264,6 +264,106 @@ export const OpportunityIntelligenceHub: React.FC<OpportunityIntelligenceHubProp
               </p>
             </div>
           </div>
+
+          {/* ── 5-Min Discovery Call & Pre-Sales Handoff Brief (Synced from Lead) ── */}
+          {(() => {
+            const rawQual = opp?.lead?.qualificationData;
+            let parsedQual: any = {};
+            if (rawQual) {
+              try {
+                parsedQual = typeof rawQual === "string" ? JSON.parse(rawQual) : rawQual;
+              } catch {
+                parsedQual = {};
+              }
+            }
+            const dc = parsedQual?.discoveryCall;
+            const fallbackReq: string =
+              parsedQual?.requirement ||
+              opp?.lead?.requirements ||
+              opp?.requirementSummary ||
+              opp?.description ||
+              opp?.notes ||
+              "";
+
+            if (!dc && !fallbackReq.trim()) return null;
+
+            return (
+              <div className="p-3.5 rounded-2xl bg-gradient-to-br from-slate-50 via-white to-emerald-50/30 dark:from-slate-800/70 dark:via-slate-900 dark:to-emerald-950/20 border border-emerald-200/70 dark:border-emerald-900/50 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-emerald-300 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-[#059669]" />
+                    5-Min Discovery Call &amp; Pre-Sales Handoff Brief
+                  </span>
+                  <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800">
+                    Synced from Lead Qualification
+                  </span>
+                </div>
+
+                {dc ? (
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
+                      {dc.serviceName && (
+                        <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700">
+                          <span className="text-[9px] font-bold uppercase text-slate-400 block">Service Division</span>
+                          <span className="font-bold text-slate-900 dark:text-white line-clamp-2">{dc.serviceName}</span>
+                        </div>
+                      )}
+                      {dc.location && (
+                        <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700">
+                          <span className="text-[9px] font-bold uppercase text-slate-400 block">Project Site</span>
+                          <span className="font-bold text-slate-900 dark:text-white">{dc.location}</span>
+                        </div>
+                      )}
+                      {dc.facility && (
+                        <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700">
+                          <span className="text-[9px] font-bold uppercase text-slate-400 block">Plant Access / PTW</span>
+                          <span className="font-bold text-slate-900 dark:text-white line-clamp-2">{dc.facility}</span>
+                        </div>
+                      )}
+                      {dc.urgency && (
+                        <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700">
+                          <span className="text-[9px] font-bold uppercase text-slate-400 block">Mobilization Window</span>
+                          <span className="font-bold text-slate-900 dark:text-white line-clamp-2">{dc.urgency}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {Array.isArray(dc.selectedSpecs) && dc.selectedSpecs.length > 0 && (
+                      <div className="space-y-1">
+                        <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block">
+                          Captured Technical Specifications ({dc.selectedSpecs.length})
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {dc.selectedSpecs.map((spec: string) => (
+                            <span
+                              key={spec}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-200/80 dark:border-emerald-800 text-[11px] font-semibold"
+                            >
+                              <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                              <span>{spec}</span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {dc.customNotes && (
+                      <div className="text-xs text-slate-700 dark:text-slate-300 bg-white/90 dark:bg-slate-900/80 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700 whitespace-pre-line">
+                        <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block mb-0.5">
+                          Pre-Sales Notes
+                        </span>
+                        {dc.customNotes}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-line leading-relaxed bg-white/90 dark:bg-slate-900/80 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700">
+                    {fallbackReq}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
 

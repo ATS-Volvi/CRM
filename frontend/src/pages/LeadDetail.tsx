@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { 
   ArrowLeft, Mail, Phone, Building2, Pencil, Check, X, History, UserCheck, 
   ChevronRight, Calendar, DollarSign, Activity, ShoppingBag, FileText, ChevronDown, Loader2,
@@ -18,6 +18,7 @@ import { LeadConversionModal } from "../components/LeadConversionModal";
 import { HandoffChatWidget } from "../components/HandoffChatWidget";
 import { AiRequirementSummaryCard } from "../components/AiRequirementSummaryCard";
 import { LeadIntelligenceHub, IntelligenceTab } from "../components/LeadIntelligenceHub";
+import { DEFAULT_DISCOVERY_DIVISIONS, useDiscoveryPlaybooks } from "../utils/discoveryPlaybooks";
 import { LeadAttributionCard } from "../components/LeadAttributionCard";
 import { DossierSmartStack } from "../components/DossierSmartStack";
 import { LeadCampaignBadge } from "../components/LeadCampaignBadge";
@@ -159,6 +160,9 @@ export default function LeadDetail() {
   const [discoverySowCheck, setDiscoverySowCheck] = useState(false);
   const [discoveryUtilitiesCheck, setDiscoveryUtilitiesCheck] = useState(false);
   const [discoveryLocation, setDiscoveryLocation] = useState<string>("");
+  const [discoverySelectedSpecs, setDiscoverySelectedSpecs] = useState<string[]>([]);
+  const [discoveryCustomNotes, setDiscoveryCustomNotes] = useState<string>("");
+  const { data: discoveryPlaybookDivisions = DEFAULT_DISCOVERY_DIVISIONS } = useDiscoveryPlaybooks();
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -221,7 +225,94 @@ export default function LeadDetail() {
     if (lead?.city || lead?.territory) {
       setDiscoveryLocation((prev) => prev || lead.city || lead.territory || "");
     }
-  }, [lead?.city, lead?.territory]);
+    // Hydrate previously saved 5-Min Discovery Call specs if present
+    if (lead?.qualificationData) {
+      try {
+        const parsed =
+          typeof lead.qualificationData === "string"
+            ? JSON.parse(lead.qualificationData)
+            : lead.qualificationData;
+        const dc = parsed?.discoveryCall;
+        if (dc) {
+          if (dc.serviceId) setDiscoveryService(dc.serviceId);
+          if (Array.isArray(dc.selectedSpecs) && dc.selectedSpecs.length > 0) {
+            setDiscoverySelectedSpecs((prev) => (prev.length === 0 ? dc.selectedSpecs : prev));
+          }
+          if (dc.customNotes) {
+            setDiscoveryCustomNotes((prev) => prev || dc.customNotes);
+          }
+        }
+      } catch {
+        // Ignore malformed JSON
+      }
+    }
+  }, [lead?.id, lead?.city, lead?.territory, lead?.qualificationData]);
+
+  // Build live structured + formatted 5-Min Discovery Call summary for auto-sync into Qualify & Conversion modals
+  const liveDiscoveryData = useMemo(() => {
+    const matchedDiv =
+      discoveryPlaybookDivisions.find((d) => d.id === discoveryService) ||
+      discoveryPlaybookDivisions[0];
+    const divisionName = matchedDiv?.name || discoveryService;
+
+    const facilityLabels: Record<string, string> = {
+      aramco_restricted: "Saudi Aramco Facility (Restricted Zone - 48h Advance Pass)",
+      sabic_rcjy: "SABIC / Royal Commission (Jubail / Yanbu - EHS Badge Mandated)",
+      modon_industrial: "MODON Industrial City / Secondary Zone",
+      neom_remote: "NEOM / Red Sea / Remote Project Site (Self-Sustained Dispatch)",
+      commercial_open: "Commercial / Municipal Infrastructure"
+    };
+    const urgencyLabels: Record<string, string> = {
+      emergency_shutdown: "Emergency Outage (< 24h Rapid Mobilization)",
+      scheduled_tam: "Scheduled Turnaround / TAM (2–4 Weeks Notice)",
+      recurring_contract: "Ongoing Operations (Monthly / Annual Framework)",
+      spot_project: "Spot Job / Pre-Commissioning Phase"
+    };
+
+    const facilityName = facilityLabels[discoveryFacility] || discoveryFacility;
+    const urgencyName = urgencyLabels[discoveryUrgency] || discoveryUrgency;
+    const loc = discoveryLocation || lead?.city || lead?.territory || "";
+
+    const lines = [
+      `Service Division: ${divisionName}`,
+      loc ? `Project Site Location: ${loc}` : "",
+      `Plant Access & Permits: ${facilityName}`,
+      `Mobilization Window: ${urgencyName}`,
+      `Verified Protocols: SOW/MSDS: ${discoverySowCheck ? "YES" : "NO"} | Site Utilities: ${discoveryUtilitiesCheck ? "YES" : "NO"}`,
+      discoverySelectedSpecs.length > 0
+        ? `Captured Technical Specs:\n${discoverySelectedSpecs.map((s) => `• ${s}`).join("\n")}`
+        : "",
+      discoveryCustomNotes.trim() ? `Additional Notes: ${discoveryCustomNotes.trim()}` : ""
+    ].filter(Boolean);
+
+    return {
+      summary: lines.join("\n"),
+      structured: {
+        serviceId: discoveryService,
+        serviceName: divisionName,
+        location: loc,
+        facility: facilityName,
+        urgency: urgencyName,
+        sowVerified: discoverySowCheck,
+        utilitiesVerified: discoveryUtilitiesCheck,
+        selectedSpecs: discoverySelectedSpecs,
+        customNotes: discoveryCustomNotes.trim(),
+        capturedAt: new Date().toISOString()
+      }
+    };
+  }, [
+    discoveryPlaybookDivisions,
+    discoveryService,
+    discoveryFacility,
+    discoveryUrgency,
+    discoverySowCheck,
+    discoveryUtilitiesCheck,
+    discoveryLocation,
+    discoverySelectedSpecs,
+    discoveryCustomNotes,
+    lead?.city,
+    lead?.territory
+  ]);
 
   const requiresSiteInspection = lead?.requiresSiteInspection === true;
   // Site inspection stage is only active after the contact step if selected or if inspection already exists
@@ -1250,6 +1341,10 @@ export default function LeadDetail() {
         setDiscoveryUtilitiesCheck={setDiscoveryUtilitiesCheck}
         discoveryLocation={discoveryLocation}
         setDiscoveryLocation={setDiscoveryLocation}
+        discoverySelectedSpecs={discoverySelectedSpecs}
+        setDiscoverySelectedSpecs={setDiscoverySelectedSpecs}
+        discoveryCustomNotes={discoveryCustomNotes}
+        setDiscoveryCustomNotes={setDiscoveryCustomNotes}
         onLogCallClick={() => setActiveModal("call")}
         onActionClick={() => {
           if (lead.status === "QUALIFIED" || lead.status === "Qualified") {
@@ -2805,6 +2900,7 @@ export default function LeadDetail() {
           isOpen={isConversionModalOpen}
           onClose={() => setIsConversionModalOpen(false)}
           lead={lead}
+          discoverySummary={liveDiscoveryData.summary}
           onConverted={(res) => {
             queryClient.invalidateQueries({ queryKey: ["lead", id] });
             queryClient.invalidateQueries({ queryKey: ["pipeline"] });
@@ -2848,6 +2944,9 @@ export default function LeadDetail() {
           onClose={() => setIsRequirementModalOpen(false)}
           lead={lead}
           token={token}
+          discoverySummary={liveDiscoveryData.summary}
+          discoveryUrgency={discoveryUrgency}
+          discoveryStructured={liveDiscoveryData.structured}
           onSuccess={() => {
             queryClient.invalidateQueries({ queryKey: ["lead", id] });
             queryClient.invalidateQueries({ queryKey: ["leadActivities", id] });
