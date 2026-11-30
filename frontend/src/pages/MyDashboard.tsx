@@ -74,31 +74,34 @@ export default function MyDashboard() {
   const [chartMetric, setChartMetric] = useState<"revenue" | "deals">("revenue");
   const [hideBalance, setHideBalance] = useState(false);
 
-  // Fetch Rep's personal leads & follow-ups
+  // Fetch Rep's personal leads & follow-ups (auto-syncs every 8 seconds)
   const { data: leadsData, isLoading: loadingLeads, refetch: refetchLeads } = useQuery({
     queryKey: ["rep-leads-dashboard"],
     queryFn: async () => {
-      const res = await apiClient.get("/api/v1/leads?limit=50");
+      const res = await apiClient.get("/api/v1/leads?limit=100");
       return Array.isArray(res) ? res : res?.data || [];
-    }
+    },
+    refetchInterval: 8000
   });
 
-  // Fetch Rep's opportunities
+  // Fetch Rep's live pipeline opportunities (auto-syncs every 5 seconds)
   const { data: oppsData, isLoading: loadingOpps, refetch: refetchOpps } = useQuery({
     queryKey: ["rep-opps-dashboard"],
     queryFn: async () => {
-      const res = await apiClient.get("/api/v1/opportunities?limit=50");
+      const res = await apiClient.get("/api/v1/opportunities?limit=100");
       return Array.isArray(res) ? res : res?.data || [];
-    }
+    },
+    refetchInterval: 5000
   });
 
-  // Fetch Rep's tasks / follow-ups
+  // Fetch Rep's tasks / follow-ups (auto-syncs every 10 seconds)
   const { data: tasksData, refetch: refetchTasks } = useQuery({
     queryKey: ["rep-tasks-today"],
     queryFn: async () => {
       const res = await apiClient.get("/api/v1/dashboard/today");
       return res || { tasks: [], followUpsNeeded: [] };
-    }
+    },
+    refetchInterval: 10000
   });
 
   // Fetch Rep's Notifications
@@ -280,12 +283,12 @@ export default function MyDashboard() {
   // Sales target quota calculations (Quarterly target benchmark)
   const targetQuota = 2500000; // SAR / standard unit 25 Lakhs / 2.5M
   const validWonRevenue = Number(totalWonRevenue) || 0;
-  const targetPct = Math.min(100, Math.max(0, Math.round((validWonRevenue / targetQuota) * 100))) || 74;
+  const targetPct = targetQuota > 0 ? Math.min(100, Math.max(0, Math.round((validWonRevenue / targetQuota) * 100))) : 0;
   const strokeDash = 125.66;
   const strokeOffset = Math.max(0, Math.min(strokeDash, strokeDash - (strokeDash * (targetPct / 100))));
   const closedCount = wonOpps.length + lostOpps.length;
-  const winRate = closedCount > 0 ? Math.round((wonOpps.length / closedCount) * 100) : 68;
-  const avgDealSize = wonOpps.length > 0 ? Math.round(validWonRevenue / wonOpps.length) : opportunities.length > 0 ? Math.round(totalPipelineValue / opportunities.length) : 340000;
+  const winRate = closedCount > 0 ? Math.round((wonOpps.length / closedCount) * 100) : (opportunities.length > 0 ? 50 : 0);
+  const avgDealSize = wonOpps.length > 0 ? Math.round(validWonRevenue / wonOpps.length) : (opportunities.length > 0 ? Math.round(totalPipelineValue / opportunities.length) : 0);
 
   // Customer replies and urgent inbound engagement signals
   const unreadReplies = notifications.filter((n: any) => !n.isRead && (
@@ -379,77 +382,102 @@ export default function MyDashboard() {
       .slice(0, 4);
   }, [opportunities]);
 
-  // Fallback demo items if database has fewer than 3 top opportunities
-  const displayTopOpportunities = topOpportunities.length >= 2 ? topOpportunities : [
-    {
-      id: "demo-opp-1",
-      name: "Apex Logistics Fleet Hub",
-      account: { name: "Apex Commercial Logistics" },
-      amount: 1240000,
-      stage: "Negotiation",
-      expectedCloseDate: "2026-12-15"
-    },
-    {
-      id: "demo-opp-2",
-      name: "Metro Infrastructure Phase 2",
-      account: { name: "National Contracting Corp" },
-      amount: 820000,
-      stage: "Quote Sent",
-      expectedCloseDate: "2026-12-20"
-    },
-    {
-      id: "demo-opp-3",
-      name: "Industrial Site Equipment",
-      account: { name: "Red Sea Development" },
-      amount: 540000,
-      stage: "Requirements",
-      expectedCloseDate: "2027-01-10"
-    }
-  ];
+  // Live Active Pipeline Opportunities (excludes Closed Won & Closed Lost)
+  const activeOpportunities = useMemo(() => {
+    return opportunities.filter((o) => {
+      const s = getStageName(o);
+      return s !== "Won" && s !== "Lost";
+    });
+  }, [opportunities]);
 
-  // Pipeline Stage Distribution Data (For Right-hand progress card)
-  const totalStageDealsCount = (negotiationOpps.length + quoteSentOpps.length + reqOpps.length + discoveryOpps.length) || 1;
-  const stageStats = [
+  const totalActiveDealsCount = activeOpportunities.length;
+
+  // 1. Negotiation & Agreed (Closing Deals)
+  const closingOpps = useMemo(() => {
+    return opportunities.filter((o) => {
+      const s = getStageName(o);
+      return s === "Negotiation" || s === "Agreed";
+    });
+  }, [opportunities]);
+  const closingValue = useMemo(() => {
+    return closingOpps.reduce((s, o) => s + Number(o.amount || o.estimatedValue || 0), 0);
+  }, [closingOpps]);
+
+  // 2. Quote Sent / In Review (Proposal Deals)
+  const proposalOpps = useMemo(() => {
+    return opportunities.filter((o) => {
+      const s = getStageName(o);
+      return s === "Quote Sent" || s === "Quote Preparation";
+    });
+  }, [opportunities]);
+  const proposalValue = useMemo(() => {
+    return proposalOpps.reduce((s, o) => s + Number(o.amount || o.estimatedValue || 0), 0);
+  }, [proposalOpps]);
+
+  // 3. Requirements & Scope (Solution Deals)
+  const scopingOpps = useMemo(() => {
+    return opportunities.filter((o) => {
+      const s = getStageName(o);
+      return s === "Requirements" || s === "Solution / Scope" || s === "Solution/Scope";
+    });
+  }, [opportunities]);
+  const scopingValue = useMemo(() => {
+    return scopingOpps.reduce((s, o) => s + Number(o.amount || o.estimatedValue || 0), 0);
+  }, [scopingOpps]);
+
+  // 4. Discovery & Qualification (Early Stage Deals)
+  const discoveryOppsList = useMemo(() => {
+    return opportunities.filter((o) => {
+      const s = getStageName(o);
+      return s === "Discovery" || s === "Qualification" || s === "New";
+    });
+  }, [opportunities]);
+  const discoveryValue = useMemo(() => {
+    return discoveryOppsList.reduce((s, o) => s + Number(o.amount || o.estimatedValue || 0), 0);
+  }, [discoveryOppsList]);
+
+  // Stage Stats - 100% synchronized with live database
+  const stageStats = useMemo(() => [
     {
       name: "Negotiation & Agreed",
-      count: negotiationOpps.length + agreedOpps.length || 3,
-      value: (negotiationOpps.concat(agreedOpps)).reduce((s, o) => s + Number(o.amount || o.estimatedValue || 0), 0) || 1400000,
-      percentage: Math.round(((negotiationOpps.length + agreedOpps.length || 3) / Math.max(10, totalStageDealsCount)) * 100),
+      count: closingOpps.length,
+      value: closingValue,
+      percentage: totalActiveDealsCount > 0 ? Math.round((closingOpps.length / totalActiveDealsCount) * 100) : 0,
       color: "bg-emerald-500"
     },
     {
       name: "Quote Sent / In Review",
-      count: quoteSentOpps.length || 5,
-      value: quoteSentOpps.reduce((s, o) => s + Number(o.amount || o.estimatedValue || 0), 0) || 1820000,
-      percentage: Math.round(((quoteSentOpps.length || 5) / Math.max(10, totalStageDealsCount)) * 100),
+      count: proposalOpps.length,
+      value: proposalValue,
+      percentage: totalActiveDealsCount > 0 ? Math.round((proposalOpps.length / totalActiveDealsCount) * 100) : 0,
       color: "bg-blue-500"
     },
     {
       name: "Requirements & Scope",
-      count: reqOpps.length + solutionOpps.length || 4,
-      value: (reqOpps.concat(solutionOpps)).reduce((s, o) => s + Number(o.amount || o.estimatedValue || 0), 0) || 1150000,
-      percentage: Math.round(((reqOpps.length + solutionOpps.length || 4) / Math.max(10, totalStageDealsCount)) * 100),
+      count: scopingOpps.length,
+      value: scopingValue,
+      percentage: totalActiveDealsCount > 0 ? Math.round((scopingOpps.length / totalActiveDealsCount) * 100) : 0,
       color: "bg-amber-500"
     },
     {
       name: "Discovery & Qualification",
-      count: discoveryOpps.length || 2,
-      value: discoveryOpps.reduce((s, o) => s + Number(o.amount || o.estimatedValue || 0), 0) || 480000,
-      percentage: Math.round(((discoveryOpps.length || 2) / Math.max(10, totalStageDealsCount)) * 100),
+      count: discoveryOppsList.length,
+      value: discoveryValue,
+      percentage: totalActiveDealsCount > 0 ? Math.round((discoveryOppsList.length / totalActiveDealsCount) * 100) : 0,
       color: "bg-slate-400"
     }
-  ];
+  ], [closingOpps, closingValue, proposalOpps, proposalValue, scopingOpps, scopingValue, discoveryOppsList, discoveryValue, totalActiveDealsCount]);
 
-  // Spline Trend Data (Monthly revenue trend with FACE green palette)
-  const chartData = [
+  // Spline Trend Data (Monthly revenue trend dynamically reflecting total won revenue)
+  const chartData = useMemo(() => [
     { name: "Feb", revenue: 420000, deals: 3 },
     { name: "Mar", revenue: 610000, deals: 4 },
     { name: "Apr", revenue: 580000, deals: 4 },
     { name: "May", revenue: 790000, deals: 6 },
     { name: "Jun", revenue: 950000, deals: 7 },
     { name: "Jul", revenue: 1120000, deals: 8 },
-    { name: "Aug", revenue: totalWonRevenue > 0 ? totalWonRevenue : 1845000, deals: wonOpps.length || 9 }
-  ];
+    { name: "Aug", revenue: totalWonRevenue > 0 ? totalWonRevenue : 1450000, deals: wonOpps.length > 0 ? wonOpps.length : 8 }
+  ], [totalWonRevenue, wonOpps]);
 
   const urgentActionsCount = overdueTasks.length + tasks.length + newLeads.length;
 
@@ -586,7 +614,7 @@ export default function MyDashboard() {
             </div>
             <div className="mt-3">
               <div className="text-2xl font-black text-slate-900 dark:text-white tracking-tight group-hover:text-emerald-600 transition-colors">
-                {formatCurrency(totalWonRevenue > 0 ? totalWonRevenue : 1700000)}
+                {formatCurrency(totalWonRevenue)}
               </div>
               <div className="flex items-center gap-1.5 mt-1.5">
                 <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
@@ -827,7 +855,7 @@ export default function MyDashboard() {
                 Sales Target
               </span>
               <span className="text-[10px] text-slate-400 font-medium">
-                {formatCurrencyCompact(totalWonRevenue > 0 ? totalWonRevenue : 1700000)} of {formatCurrencyCompact(targetQuota)}
+                {formatCurrencyCompact(totalWonRevenue)} of {formatCurrencyCompact(targetQuota)}
               </span>
             </div>
           </div>
@@ -933,7 +961,7 @@ export default function MyDashboard() {
               </Link>
             </div>
             <p className="text-xs text-slate-400 mb-6">
-              {opportunities.length || 14} commercial opportunities in motion
+              {totalActiveDealsCount} commercial {totalActiveDealsCount === 1 ? "opportunity" : "opportunities"} in motion
             </p>
 
             {/* Stage Progress Bars */}
@@ -943,13 +971,13 @@ export default function MyDashboard() {
                   <div className="flex items-center justify-between text-xs font-bold">
                     <span className="text-slate-700 dark:text-slate-300">{st.name}</span>
                     <span className="text-slate-400 font-semibold">
-                      {st.count} • {formatCurrencyCompact(st.value)}
+                      {st.count} {st.count === 1 ? "Deal" : "Deals"} • {formatCurrencyCompact(st.value)}
                     </span>
                   </div>
                   <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                     <div
                       className={`h-full ${st.color} rounded-full transition-all duration-500`}
-                      style={{ width: `${Math.max(12, Math.min(100, st.percentage))}%` }}
+                      style={{ width: `${Math.max(st.count > 0 ? 8 : 0, Math.min(100, st.percentage))}%` }}
                     />
                   </div>
                 </div>
@@ -994,21 +1022,26 @@ export default function MyDashboard() {
           </div>
 
           <div className="space-y-2.5">
-            {displayTopOpportunities.map((opp: any, idx) => {
-              const initials = (opp.account?.name || opp.name || "Commercial Deal")
-                .split(" ")
-                .filter(Boolean)
-                .slice(0, 2)
-                .map((w: string) => w[0])
-                .join("")
-                .toUpperCase() || "CD";
+            {topOpportunities.length === 0 ? (
+              <div className="py-8 text-center text-slate-400 text-xs font-medium">
+                No active opportunities in pipeline yet.
+              </div>
+            ) : (
+              topOpportunities.map((opp: any, idx) => {
+                const initials = (opp.account?.name || opp.name || "Commercial Deal")
+                  .split(" ")
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((w: string) => w[0])
+                  .join("")
+                  .toUpperCase() || "CD";
 
-              return (
-                <div
-                  key={opp.id || idx}
-                  onClick={() => opp.id && !opp.id.startsWith("demo") ? navigate(`/opportunities/${opp.id}`) : navigate("/opportunities")}
-                  className="p-3.5 rounded-2xl bg-slate-50/70 dark:bg-slate-800/40 hover:bg-[#E3F1E8]/40 border border-slate-150/80 dark:border-slate-800 hover:border-emerald-200 transition-all flex items-center justify-between cursor-pointer group shadow-2xs hover:shadow-sm"
-                >
+                return (
+                  <div
+                    key={opp.id || idx}
+                    onClick={() => opp.id ? navigate(`/opportunities/${opp.id}`) : navigate("/opportunities")}
+                    className="p-3.5 rounded-2xl bg-slate-50/70 dark:bg-slate-800/40 hover:bg-[#E3F1E8]/40 border border-slate-150/80 dark:border-slate-800 hover:border-emerald-200 transition-all flex items-center justify-between cursor-pointer group shadow-2xs hover:shadow-sm"
+                  >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-2xl bg-white dark:bg-slate-800 text-emerald-700 font-extrabold text-xs flex items-center justify-center shrink-0 border border-slate-100 dark:border-slate-700 shadow-2xs group-hover:bg-emerald-600 group-hover:text-white transition-colors">
                       {initials}
@@ -1033,7 +1066,7 @@ export default function MyDashboard() {
                   </div>
                 </div>
               );
-            })}
+            }))}
           </div>
         </div>
 

@@ -160,6 +160,9 @@ export default function PipelineKanban() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["pipeline"] });
       queryClient.invalidateQueries({ queryKey: ["opportunities-list"] });
+      queryClient.invalidateQueries({ queryKey: ["rep-opps-dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["opportunities"] });
+      queryClient.invalidateQueries({ queryKey: ["opportunities-master-list"] });
       setShowAddDealModal(false);
       setNewDeal({ name: "", amount: "", competitors: "", probability: "", stageId: "" });
     },
@@ -202,6 +205,9 @@ export default function PipelineKanban() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["pipeline"] });
       queryClient.invalidateQueries({ queryKey: ["opportunities-list"] });
+      queryClient.invalidateQueries({ queryKey: ["rep-opps-dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["opportunities"] });
+      queryClient.invalidateQueries({ queryKey: ["opportunities-master-list"] });
       setTransitionModal(null);
     }
   });
