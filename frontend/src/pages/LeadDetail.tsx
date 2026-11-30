@@ -1012,52 +1012,6 @@ export default function LeadDetail() {
         </div>
       </div>
 
-      {/* Missing Contact Details Alert Strip (if incomplete) */}
-      {(() => {
-        const cleanLeadPhone = String(lead?.phone || lead?.whatsappPhone || "").replace(/\D/g, "");
-        const hasLeadPhone = cleanLeadPhone.length >= 7;
-        const rawEmail = lead?.email || "";
-        const hasLeadEmail = Boolean(rawEmail && !rawEmail.includes("@nexus-temp.com") && !rawEmail.includes("unknown_wa_") && rawEmail.includes("@"));
-
-        const localMissing: string[] = [];
-        if (!hasLeadPhone) localMissing.push("Phone");
-        if (!hasLeadEmail) localMissing.push("Email");
-
-        const isProfileIncomplete = localMissing.length > 0 || Boolean(missingInfo && !missingInfo.isComplete);
-        const missingDisplayLabel = localMissing.length > 0
-          ? localMissing.join(" & ")
-          : (missingInfo?.missing?.map((m: string) => m.charAt(0).toUpperCase() + m.slice(1)).join(", ") || "Phone");
-
-        if (!isProfileIncomplete) return null;
-
-        return (
-          <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs animate-fade-in">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-400 rounded-xl shrink-0">
-                <Sparkles className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className="text-xs font-black uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                  Incomplete Profile: Missing {missingDisplayLabel}
-                </h4>
-                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                  Dispatch an automated request to prompt the customer to share their email address and phone number for quotation.
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={() => requestDetailsMutation.mutate(hasLeadPhone ? "whatsapp" : "email")}
-              disabled={requestDetailsMutation.isPending}
-              className="px-4 py-2 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer shrink-0"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>{requestDetailsMutation.isPending ? "Sending Request..." : "Request Missing Details"}</span>
-            </button>
-          </div>
-        );
-      })()}
-
       {/* Status Rejection Error Banner */}
       {statusErrorMessage && (
         <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-2xl flex items-center justify-between text-xs font-bold text-rose-800 dark:text-rose-200">
