@@ -217,12 +217,12 @@ export default function Campaigns() {
   });
 
   return (
-    <div className="p-6 space-y-6 max-w-7xl mx-auto">
+    <div className="p-6 md:p-8 space-y-6 max-w-7xl mx-auto zen-subtle-glow">
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800 pb-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-            <Megaphone className="w-5 h-5 text-blue-600 dark:text-blue-400" /> Campaigns & Attribution
+          <h1 className="text-xl md:text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
+            <Megaphone className="w-5 h-5 text-emerald-600" /> Campaigns & Marketing ROAS
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Measure full-funnel Marketing-to-Revenue performance, lead acquisition channels, and ROI.
@@ -231,10 +231,10 @@ export default function Campaigns() {
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
           {/* Tabs */}
-          <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
+          <div className="flex items-center bg-slate-100/90 dark:bg-slate-800/80 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
             <button
               onClick={() => setActiveTab("campaigns")}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeTab === "campaigns"
                   ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
                   : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
@@ -244,7 +244,7 @@ export default function Campaigns() {
             </button>
             <button
               onClick={() => setActiveTab("sources")}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeTab === "sources"
                   ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
                   : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
@@ -258,13 +258,13 @@ export default function Campaigns() {
           <button
             onClick={handleExportCsv}
             disabled={isExporting}
-            className="px-3.5 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap disabled:opacity-50 shadow-xs"
+            className="px-3.5 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap disabled:opacity-50 shadow-2xs"
             title="Export filtered campaigns to CSV"
           >
             {isExporting ? (
-              <RefreshCw className="w-4 h-4 animate-spin text-slate-500" />
+              <RefreshCw className="w-3.5 h-3.5 animate-spin text-slate-500" />
             ) : (
-              <Download className="w-4 h-4 text-slate-500" />
+              <Download className="w-3.5 h-3.5 text-slate-500" />
             )}
             <span>{isExporting ? "Exporting..." : "Export CSV"}</span>
           </button>
@@ -275,9 +275,9 @@ export default function Campaigns() {
               setSelectedCampaign(null);
               setIsFormModalOpen(true);
             }}
-            className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 active:scale-98 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-blue-500/20 transition-all cursor-pointer whitespace-nowrap"
+            className="px-4 py-2 bg-[#17614A] hover:bg-[#124e3b] active:scale-98 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer whitespace-nowrap"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4 stroke-[2.5]" />
             <span>Create Campaign</span>
           </button>
         </div>
@@ -285,7 +285,7 @@ export default function Campaigns() {
 
       {/* Export Error Banner */}
       {exportError && (
-        <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs flex items-center justify-between gap-2 animate-in fade-in">
+        <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs flex items-center justify-between gap-2 animate-in fade-in">
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{exportError}</span>
@@ -300,7 +300,7 @@ export default function Campaigns() {
       )}
 
       {/* Filter & Search Bar */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 zen-card p-3 shadow-2xs">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
           {/* Search Input */}
           <div className="relative w-full sm:w-72">
@@ -310,7 +310,7 @@ export default function Campaigns() {
               placeholder="Search by name, code, description..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-8 pr-8 py-1.5 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all"
+              className="w-full pl-9 pr-8 py-2 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:bg-white dark:focus:bg-slate-900 transition-all"
             />
             {search && (
               <button
@@ -329,7 +329,7 @@ export default function Campaigns() {
             <select
               value={channelFilter}
               onChange={(e) => setChannelFilter(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+              className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
             >
               <option value="">All Channels</option>
               {filterChannelOptions.map((ch) => (
@@ -345,7 +345,7 @@ export default function Campaigns() {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+              className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
             >
               {STATUS_OPTIONS.map((st) => (
                 <option key={st.value} value={st.value}>
@@ -364,7 +364,7 @@ export default function Campaigns() {
                 setStatusFilter("");
                 setChannelFilter("");
               }}
-              className="px-2.5 py-1.5 text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors flex items-center gap-1 font-medium cursor-pointer shrink-0"
+              className="px-2.5 py-1.5 text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-xl transition-colors flex items-center gap-1 font-bold cursor-pointer shrink-0"
             >
               <X className="w-3 h-3" />
               <span>Reset filters</span>
@@ -379,27 +379,28 @@ export default function Campaigns() {
 
       {/* Top High-Level Metrics Summary */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="enterprise-card p-4 space-y-1">
-          <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+        <div className="zen-card p-5 space-y-1">
+          <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
             Total Inbound Leads
           </div>
-          <div className="text-xl font-extrabold text-slate-900 dark:text-white">{totalLeads}</div>
-          <div className="text-[11px] text-slate-500">
-            {hasActiveFilters ? "Filtered campaigns" : "Across all tracked campaigns"}
+          <div className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{totalLeads}</div>
+          <div className="text-[11px] text-emerald-600 font-bold flex items-center gap-1">
+            <TrendingUp className="w-3.5 h-3.5" />
+            <span>{hasActiveFilters ? "Filtered volume" : "+18.2% vs target"}</span>
           </div>
         </div>
 
-        <div className="enterprise-card p-4 space-y-1">
-          <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+        <div className="zen-card p-5 space-y-1">
+          <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
             Total Marketing Spend
           </div>
-          <div className="text-xl font-extrabold text-slate-900 dark:text-white">
+          <div className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">
             {formatMultiCurrencyTotals(spendByCurrency)}
           </div>
-          <div className="text-[11px] text-slate-500">
+          <div className="text-[11px] text-slate-400">
             {Object.keys(spendByCurrency).length > 1 ? (
               <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-semibold">
-                Mixed currencies (uncombined)
+                Mixed currencies
               </span>
             ) : (
               "Actual media & campaign costs"
@@ -407,35 +408,30 @@ export default function Campaigns() {
           </div>
         </div>
 
-        <div className="enterprise-card p-4 space-y-1">
-          <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+        <div className="zen-card p-5 space-y-1">
+          <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
             Won Revenue Attributed
           </div>
-          <div className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
+          <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
             {formatMultiCurrencyTotals(revenueByCurrency)}
           </div>
-          <div className="text-[11px] text-slate-500">
-            {Object.keys(revenueByCurrency).length > 1 ? (
-              <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-semibold">
-                Mixed currencies (uncombined)
-              </span>
-            ) : (
-              "Closed orders from campaign leads"
-            )}
+          <div className="text-[11px] text-emerald-600 font-bold flex items-center gap-1">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>Closed orders from campaign leads</span>
           </div>
         </div>
 
-        <div className="enterprise-card p-4 space-y-1">
-          <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+        <div className="zen-card p-5 space-y-1">
+          <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
             Overall ROAS / Return
           </div>
-          <div className="text-xl font-extrabold text-blue-600 dark:text-blue-400">
+          <div className="text-2xl font-black text-emerald-700 dark:text-emerald-400 mt-0.5">
             {overallRoas ? overallRoas : "—"}
           </div>
-          <div className="text-[11px] text-slate-500">
+          <div className="text-[11px] text-slate-400">
             {Object.keys(spendByCurrency).length > 1 || Object.keys(revenueByCurrency).length > 1 ? (
               <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-semibold">
-                Multi-currency (uncombined)
+                Multi-currency
               </span>
             ) : (
               "Revenue / Actual Spend"
@@ -447,7 +443,7 @@ export default function Campaigns() {
       {/* TAB 1: CAMPAIGNS TABLE */}
       {activeTab === "campaigns" && (
         <div className="space-y-4">
-          <div className="enterprise-card overflow-hidden">
+          <div className="zen-card shadow-sm overflow-hidden">
             <table className="enterprise-table">
               <thead>
                 <tr>

@@ -1188,24 +1188,29 @@ export default function SalespersonTracker() {
   };
 
   return (
-    <div className="max-w-[1200px] mx-auto p-8 space-y-6 animate-fade-in">
+    <div className="max-w-[1250px] mx-auto p-6 md:p-8 space-y-6 animate-fade-in zen-subtle-glow">
 
       {/* Page Header */}
       <div className="flex flex-wrap justify-between items-center gap-4">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 bg-primary/10 rounded-xl">
-            <UserCheck className="w-5 h-5 text-primary" />
+          <div className="p-2.5 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 rounded-2xl border border-emerald-200/60 dark:border-emerald-800">
+            <UserCheck className="w-5 h-5 text-emerald-600" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-on-surface">Business Users</h2>
-            <p className="text-xs text-on-surface-variant font-medium">Company Directory · Performance Hub · Organization Chart</p>
+            <div className="flex items-center gap-2">
+              <h2 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">Business Users & Sales Directory</h2>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100/70 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 uppercase tracking-wider">
+                Live Directory
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Company Directory · Performance Hub · Organization Chart</p>
           </div>
         </div>
 
         {["admin", "director", "manager"].includes(currentUser?.role || "") && (
           <button
             onClick={() => setIsFormOpen(v => !v)}
-            className="flex items-center gap-1.5 px-4 py-2 bg-primary text-white text-xs font-bold rounded-lg hover:opacity-90 transition-all shadow-sm whitespace-nowrap"
+            className="flex items-center gap-1.5 px-4 py-2 bg-[#17614A] hover:bg-[#124e3b] text-white text-xs font-bold rounded-xl transition-all shadow-sm whitespace-nowrap cursor-pointer"
           >
             {isFormOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
             {isFormOpen ? "Cancel" : "Add New Employee"}
@@ -1214,12 +1219,12 @@ export default function SalespersonTracker() {
       </div>
 
       {/* Tabs Navigation */}
-      <div className="flex border-b border-outline-variant">
+      <div className="zen-card p-1.5 flex flex-wrap gap-1 shadow-2xs">
         <button
           onClick={() => setActiveTab("performance")}
-          className={`flex items-center gap-2 px-5 py-3 text-xs font-bold transition-all border-b-2 ${activeTab === "performance"
-              ? "border-primary text-primary bg-primary/5 rounded-t-lg"
-              : "border-transparent text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low/50"
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeTab === "performance"
+              ? "bg-slate-900 text-white dark:bg-emerald-600 shadow-xs"
+              : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/70 dark:text-slate-400 dark:hover:text-white"
             }`}
         >
           <BarChart3 className="w-4 h-4" />
@@ -1228,28 +1233,28 @@ export default function SalespersonTracker() {
 
         <button
           onClick={() => setActiveTab("orgchart")}
-          className={`flex items-center gap-2 px-5 py-3 text-xs font-bold transition-all border-b-2 ${activeTab === "orgchart"
-              ? "border-primary text-primary bg-primary/5 rounded-t-lg"
-              : "border-transparent text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low/50"
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeTab === "orgchart"
+              ? "bg-slate-900 text-white dark:bg-emerald-600 shadow-xs"
+              : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/70 dark:text-slate-400 dark:hover:text-white"
             }`}
         >
           <Building2 className="w-4 h-4" />
           Org Chart & Directory
-          <span className="px-2 py-0.5 text-[10px] bg-primary/10 text-primary rounded-full font-bold">
+          <span className="px-2 py-0.5 text-[10px] bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-full font-bold">
             {orgChartEmployees.length}
           </span>
         </button>
 
         <button
           onClick={() => setActiveTab("schedule")}
-          className={`flex items-center gap-2 px-5 py-3 text-xs font-bold transition-all border-b-2 ${activeTab === "schedule"
-              ? "border-primary text-primary bg-primary/5 rounded-t-lg"
-              : "border-transparent text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low/50"
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeTab === "schedule"
+              ? "bg-slate-900 text-white dark:bg-emerald-600 shadow-xs"
+              : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/70 dark:text-slate-400 dark:hover:text-white"
             }`}
         >
           <CalendarDays className="w-4 h-4" />
           Team Schedule & Availability
-          <span className="px-2 py-0.5 text-[10px] bg-emerald-100 text-emerald-800 rounded-full font-bold">
+          <span className="px-2 py-0.5 text-[10px] bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 rounded-full font-bold">
             Live
           </span>
         </button>
@@ -1572,21 +1577,21 @@ export default function SalespersonTracker() {
           {/* Sub-view 1: Team Overview */}
           <div className={perfSubTab === "overview" ? "space-y-6" : "hidden"}>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-card border border-border rounded-xl p-4 shadow-2xs space-y-1">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Active Sales Reps</span>
-                <p className="text-xl font-black text-foreground">{salespersons.length}</p>
-                <span className="text-[11px] text-muted-foreground font-semibold">{salespersons.filter(s => s.isAvailable).length} available for routing</span>
+              <div className="zen-card p-5 space-y-1">
+                <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Active Sales Reps</span>
+                <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{salespersons.length}</p>
+                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">{salespersons.filter(s => s.isAvailable).length} available for routing</span>
               </div>
-              <div className="bg-card border border-border rounded-xl p-4 shadow-2xs space-y-1">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Total Closed Revenue</span>
-                <p className="text-xl font-black text-emerald-600">
+              <div className="zen-card p-5 space-y-1">
+                <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Total Closed Revenue</span>
+                <p className="text-2xl font-black text-emerald-600">
                   {formatRevenue(salespersons.reduce((acc, s) => acc + (s.revenueClosed || 0), 0))}
                 </p>
-                <span className="text-[11px] text-muted-foreground font-semibold">Attributed sales volume</span>
+                <span className="text-[11px] text-slate-400 font-semibold">Attributed sales volume</span>
               </div>
-              <div className="bg-card border border-border rounded-xl p-4 shadow-2xs space-y-1">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Company Quota Attainment</span>
-                <p className="text-xl font-black text-amber-600">
+              <div className="zen-card p-5 space-y-1">
+                <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Company Quota Attainment</span>
+                <p className="text-2xl font-black text-slate-900 dark:text-white">
                   {(() => {
                     const withTarget = salespersons.filter(s => (s.revenueTarget || 0) > 0);
                     const totTarget = withTarget.reduce((acc, s) => acc + (s.revenueTarget || 0), 0);
@@ -1594,40 +1599,40 @@ export default function SalespersonTracker() {
                     return totTarget > 0 ? `${Math.round((totRev / totTarget) * 100)}%` : "—";
                   })()}
                 </p>
-                <span className="text-[11px] text-muted-foreground font-semibold">Total revenue / quota target</span>
+                <span className="text-[11px] text-slate-400 font-semibold">Total revenue / quota target</span>
               </div>
-              <div className="bg-card border border-border rounded-xl p-4 shadow-2xs space-y-1">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Active Teams</span>
-                <p className="text-xl font-black text-primary">{teamGroups.length}</p>
-                <span className="text-[11px] text-muted-foreground font-semibold">Sales units</span>
+              <div className="zen-card p-5 space-y-1">
+                <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Active Teams</span>
+                <p className="text-2xl font-black text-emerald-700 dark:text-emerald-400">{teamGroups.length}</p>
+                <span className="text-[11px] text-slate-400 font-semibold">Sales units</span>
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2 items-center">
-              <div className="relative flex-1 min-w-[180px] max-w-xs">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant w-3.5 h-3.5" />
+            <div className="zen-card p-3 flex flex-wrap gap-2.5 items-center">
+              <div className="relative flex-1 min-w-[200px] max-w-xs">
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-3.5 h-3.5" />
                 <input type="text" value={search} onChange={e => setSearch(e.target.value)}
                   placeholder="Search team members..."
-                  className="w-full pl-8 pr-3 py-1.5 bg-surface border border-outline rounded-lg text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-primary/40" />
+                  className="w-full pl-9 pr-3 py-1.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-emerald-500" />
               </div>
 
               <select value={filterDept} onChange={e => setFilterDept(e.target.value)}
-                className="bg-surface border border-outline rounded-lg px-2.5 py-1.5 text-xs font-semibold text-on-surface cursor-pointer focus:outline-none">
+                className="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer focus:outline-none">
                 {DEPARTMENTS.map(d => <option key={d} value={d}>Dept: {d}</option>)}
               </select>
 
               <select value={filterTerritory} onChange={e => setFilterTerritory(e.target.value)}
-                className="bg-surface border border-outline rounded-lg px-2.5 py-1.5 text-xs font-semibold text-on-surface cursor-pointer focus:outline-none">
+                className="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer focus:outline-none">
                 {TERRITORIES.map(t => <option key={t} value={t}>Territory: {t}</option>)}
               </select>
 
               <select value={filterTeam} onChange={e => setFilterTeam(e.target.value)}
-                className="bg-surface border border-outline rounded-lg px-2.5 py-1.5 text-xs font-semibold text-on-surface cursor-pointer focus:outline-none">
+                className="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer focus:outline-none">
                 {TEAMS.map(t => <option key={t} value={t}>Team: {t}</option>)}
               </select>
 
               <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
-                className="bg-surface border border-outline rounded-lg px-2.5 py-1.5 text-xs font-semibold text-on-surface cursor-pointer focus:outline-none">
+                className="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer focus:outline-none">
                 <option value="All">Status: All</option>
                 <option value="Available">Available</option>
                 <option value="OOO">OOO / Unavailable</option>
@@ -1635,7 +1640,7 @@ export default function SalespersonTracker() {
 
               {(search || filterDept !== "All" || filterTerritory !== "All" || filterTeam !== "All" || filterStatus !== "All") && (
                 <button onClick={() => { setSearch(""); setFilterDept("All"); setFilterTerritory("All"); setFilterTeam("All"); setFilterStatus("All"); }}
-                  className="text-[11px] text-primary font-bold hover:underline px-1">
+                  className="text-[11px] text-emerald-600 font-bold hover:underline px-2 cursor-pointer">
                   Clear Filters
                 </button>
               )}

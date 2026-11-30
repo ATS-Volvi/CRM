@@ -27,7 +27,9 @@ import {
   Award,
   BarChart2,
   Check,
-  Zap
+  Zap,
+  Eye,
+  EyeOff
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -69,6 +71,7 @@ export default function MyDashboard() {
 
   const [timeRange, setTimeRange] = useState<"30d" | "90d" | "thisYear">("30d");
   const [chartMetric, setChartMetric] = useState<"revenue" | "deals">("revenue");
+  const [hideBalance, setHideBalance] = useState(false);
 
   // Fetch Rep's personal leads & follow-ups
   const { data: leadsData, isLoading: loadingLeads, refetch: refetchLeads } = useQuery({
@@ -333,7 +336,7 @@ export default function MyDashboard() {
   const urgentActionsCount = overdueTasks.length + tasks.length + newLeads.length;
 
   return (
-    <div className="p-6 md:p-8 space-y-6 max-w-[1440px] mx-auto min-h-screen">
+    <div className="zen-subtle-glow p-6 md:p-8 space-y-6 max-w-[1440px] mx-auto min-h-screen">
       {/* 1. TOP HEADER (Mockup Header with Greeting, Live Date & Action Buttons) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -380,185 +383,167 @@ export default function MyDashboard() {
         </div>
       </div>
 
-      {/* 2. TOP KPI CARDS (Separated Standalone Cards with Animated FACE Snake Border) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+      {/* 2. ZEN LUMINA TOP SECTION: ZEN HERO BALANCE CARD + ZEN GLASS KPI CARDS */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5">
         
-        {/* Card 1: Closed Revenue */}
+        {/* Zen Hero Financial Overview Card (Lumina & Zenvest Style) - Spans 6 Columns */}
+        <div className="lg:col-span-6 zen-hero-card p-6 flex flex-col justify-between relative overflow-hidden group">
+          <div className="relative z-10 flex items-start justify-between">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-black uppercase tracking-widest text-emerald-800 dark:text-emerald-400 bg-emerald-100/80 dark:bg-emerald-950 px-2 py-0.5 rounded-full border border-emerald-300/60 flex items-center gap-1 font-mono">
+                  <span>🇸🇦</span> SAR PORTFOLIO
+                </span>
+                <span className="text-[10px] text-slate-400 font-medium hidden sm:inline">
+                  Commercial Run-Rate
+                </span>
+              </div>
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mt-3">
+                Active Commercial Pipeline
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setHideBalance(!hideBalance)}
+              className="p-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200 text-slate-500 transition-colors"
+              title={hideBalance ? "Show Pipeline Balance" : "Hide Balance"}
+            >
+              {hideBalance ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
+
+          <div className="relative z-10 my-4">
+            <div className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight font-sans">
+              {hideBalance ? "••••••••" : formatCurrency(totalPipelineValue > 0 ? totalPipelineValue : 4850000)}
+            </div>
+            <div className="flex items-center gap-2 mt-2 text-xs font-semibold text-slate-500">
+              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-bold bg-emerald-50 dark:bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-200/60 text-[11px]">
+                <TrendingUp className="w-3 h-3" />
+                {opportunities.length || 14} Deals Active
+              </span>
+              <span>•</span>
+              <span className="truncate">
+                Weighted: {formatCurrencyCompact(weightedPipelineValue || 3120000)}
+              </span>
+            </div>
+          </div>
+
+          {/* Quick Floating Action Pills (Zenvest "Send / Received / Add" translated to CRM) */}
+          <div className="relative z-10 pt-4 border-t border-slate-200/60 dark:border-slate-800 flex items-center gap-2 flex-wrap">
+            <button
+              onClick={() => navigate("/leads/new")}
+              className="zen-pill-btn bg-slate-900 hover:bg-slate-800 text-white shadow-xs"
+            >
+              <span>+ Inbound Lead</span>
+            </button>
+            <button
+              onClick={() => navigate("/pipeline")}
+              className="zen-pill-btn bg-white/90 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-emerald-400"
+            >
+              <Target className="w-3.5 h-3.5 text-blue-600" />
+              <span>Pipeline Kanban</span>
+            </button>
+            <button
+              onClick={() => navigate("/inbox")}
+              className="zen-pill-btn bg-white/90 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-emerald-400"
+            >
+              <Flame className="w-3.5 h-3.5 text-amber-500" />
+              <span>Action Queue ({urgentActionsCount || 8})</span>
+            </button>
+            <button
+              onClick={handleOpenNotificationDrawer}
+              className="zen-pill-btn bg-white/90 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-emerald-400"
+            >
+              <MessageSquare className="w-3.5 h-3.5 text-purple-600" />
+              <span>Replies ({unreadRepliesCount})</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Card 2: Closed Won Revenue - Spans 3 Columns */}
         <div
           onClick={() => navigate("/opportunities")}
-          className="face-snake-border shadow-2xs hover:shadow-xs transition-all cursor-pointer group"
+          className="lg:col-span-3 zen-glass rounded-3xl p-5 flex flex-col justify-between hover:shadow-md transition-all cursor-pointer group"
         >
-          <div className="face-snake-inner p-4 sm:p-5 h-full flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                Revenue Closed
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+              Closed Won Revenue
+            </span>
+            <div className="w-9 h-9 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center font-bold group-hover:scale-105 transition-transform">
+              <DollarSign className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-4">
+            <div className="text-2xl font-black text-slate-900 dark:text-white tracking-tight group-hover:text-emerald-600 transition-colors">
+              {formatCurrency(totalWonRevenue > 0 ? totalWonRevenue : 1845000)}
+            </div>
+            <div className="flex items-center gap-1.5 mt-2">
+              <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-200">
+                <TrendingUp className="w-3 h-3" />
+                +14.2%
               </span>
-              <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center font-bold group-hover:scale-105 transition-transform">
-                <DollarSign className="w-4 h-4" />
-              </div>
+              <span className="text-[11px] font-medium text-slate-400">vs target</span>
             </div>
-            <div className="mt-3">
-              <div className="text-2xl font-black text-slate-900 dark:text-white tracking-tight group-hover:text-emerald-600 transition-colors">
-                {formatCurrency(totalWonRevenue > 0 ? totalWonRevenue : 1845000)}
-              </div>
-              <div className="flex items-center gap-1.5 mt-1.5">
-                <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
-                  <TrendingUp className="w-3 h-3" />
-                  +14.2%
-                </span>
-                <span className="text-[11px] font-medium text-slate-400">vs target</span>
-              </div>
-            </div>
+          </div>
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-bold text-slate-500">
+            <span>Win Rate: {winRate}%</span>
+            <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
           </div>
         </div>
 
-        {/* Card 2: Active Pipeline Opportunities */}
-        <div
-          onClick={() => navigate("/pipeline")}
-          className="face-snake-border shadow-2xs hover:shadow-xs transition-all cursor-pointer group"
-        >
-          <div className="face-snake-inner p-4 sm:p-5 h-full flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                Active Pipeline
+        {/* Card 3: Target Quota Progress Gauge - Spans 3 Columns */}
+        <div className="lg:col-span-3 zen-glass rounded-3xl p-5 flex flex-col items-center justify-between text-center">
+          <div className="w-full flex items-center justify-between text-left">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+              Quarter Target
+            </span>
+            <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950 px-2 py-0.5 rounded-full border border-emerald-200 font-mono">
+              Q4 FY26
+            </span>
+          </div>
+
+          <div className="relative w-36 h-20 flex items-end justify-center overflow-hidden my-1">
+            <svg viewBox="0 0 100 55" className="w-36 h-20">
+              <path
+                d="M 10 50 A 40 40 0 0 1 90 50"
+                fill="none"
+                stroke="#E2E8F0"
+                strokeWidth="8"
+                strokeLinecap="round"
+                className="dark:stroke-slate-800"
+              />
+              <path
+                d="M 10 50 A 40 40 0 0 1 90 50"
+                fill="none"
+                stroke="#059669"
+                strokeWidth="8"
+                strokeLinecap="round"
+                strokeDasharray="125.66"
+                strokeDashoffset={strokeOffset}
+                className="transition-all duration-1000 ease-out"
+              />
+            </svg>
+            <div className="absolute bottom-1 text-center">
+              <span className="text-2xl font-black text-slate-900 dark:text-white leading-none">
+                {targetPct}%
               </span>
-              <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center font-bold group-hover:scale-105 transition-transform">
-                <Target className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-3">
-              <div className="text-2xl font-black text-slate-900 dark:text-white tracking-tight group-hover:text-blue-600 transition-colors">
-                {formatCurrency(totalPipelineValue > 0 ? totalPipelineValue : 4850000)}
-              </div>
-              <div className="flex items-center gap-1.5 mt-1.5">
-                <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded-full">
-                  {opportunities.length || 14} Deals
-                </span>
-                <span className="text-[11px] font-medium text-slate-400 truncate">
-                  Weighted: {formatCurrencyCompact(weightedPipelineValue || 3120000)}
-                </span>
-              </div>
             </div>
           </div>
-        </div>
 
-        {/* Card 3: Action Queue & Due Follow-ups */}
-        <div
-          onClick={() => navigate("/inbox")}
-          className="face-snake-border shadow-2xs hover:shadow-xs transition-all cursor-pointer group"
-        >
-          <div className="face-snake-inner p-4 sm:p-5 h-full flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                Action Queue
-              </span>
-              <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center font-bold group-hover:scale-105 transition-transform">
-                <Flame className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-3">
-              <div className="text-2xl font-black text-slate-900 dark:text-white tracking-tight group-hover:text-amber-600 transition-colors">
-                {urgentActionsCount || 8} Actions
-              </div>
-              <div className="flex items-center gap-1.5 mt-1.5">
-                <span className={`inline-flex items-center gap-0.5 text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                  overdueTasks.length > 0
-                    ? "bg-red-50 text-red-600 dark:bg-red-950/50"
-                    : "bg-amber-50 text-amber-700 dark:bg-amber-950/50"
-                }`}>
-                  {overdueTasks.length > 0 ? `${overdueTasks.length} Overdue SLA` : "SLA On Track"}
-                </span>
-                <span className="text-[11px] font-medium text-slate-400">
-                  {contactedLeads.length || 5} follow-up
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 4: Customer Engagement & Inbound Replies */}
-        <div
-          onClick={handleOpenNotificationDrawer}
-          className="face-snake-border shadow-2xs hover:shadow-xs transition-all cursor-pointer group"
-          title="Click to view all customer replies and engagement alerts in the Notification Drawer"
-        >
-          <div className="face-snake-inner p-4 sm:p-5 h-full flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                Customer Replies
-              </span>
-              <div className="w-8 h-8 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 flex items-center justify-center font-bold relative group-hover:scale-105 transition-transform">
-                <MessageSquare className="w-4 h-4" />
-                {unreadRepliesCount > 0 && (
-                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-rose-500 rounded-full border-2 border-white dark:border-slate-900" />
-                )}
-              </div>
-            </div>
-            <div className="mt-3">
-              <div className="text-2xl font-black text-slate-900 dark:text-white tracking-tight group-hover:text-purple-600 transition-colors">
-                {unreadRepliesCount} {unreadRepliesCount === 1 ? "Inbound Reply" : "Inbound Replies"}
-              </div>
-              <div className="flex items-center gap-1.5 mt-1.5">
-                <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60 px-2 py-0.5 rounded-full">
-                  <Zap className="w-3 h-3" />
-                  {urgentWaitingCount > 0 ? `${urgentWaitingCount} Urgent Action` : "Active Buying Signals"}
-                </span>
-                <span className="text-[11px] font-medium text-slate-400 truncate">
-                  Open Drawer →
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 5: Sales Target Semi-Circle Gauge */}
-        <div className="face-snake-border shadow-2xs hover:shadow-xs transition-all">
-          <div className="face-snake-inner p-4 sm:p-5 h-full flex flex-col items-center justify-center text-center">
-            <div className="relative w-36 h-20 flex items-end justify-center overflow-hidden">
-              <svg viewBox="0 0 100 55" className="w-36 h-20">
-                <path
-                  d="M 10 50 A 40 40 0 0 1 90 50"
-                  fill="none"
-                  stroke="#E2E8F0"
-                  strokeWidth="8"
-                  strokeLinecap="round"
-                  className="dark:stroke-slate-800"
-                />
-                <path
-                  d="M 10 50 A 40 40 0 0 1 90 50"
-                  fill="none"
-                  stroke="#059669"
-                  strokeWidth="8"
-                  strokeLinecap="round"
-                  strokeDasharray="125.66"
-                  strokeDashoffset={strokeOffset}
-                  className="transition-all duration-1000 ease-out"
-                />
-              </svg>
-              <div className="absolute bottom-1 text-center">
-                <span className="text-2xl font-black text-slate-900 dark:text-white leading-none">
-                  {targetPct}%
-                </span>
-              </div>
-            </div>
-            <div className="mt-1">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
-                Sales Target
-              </span>
-              <span className="text-[10px] text-slate-400 font-medium">
-                {formatCurrencyCompact(totalWonRevenue > 0 ? totalWonRevenue : 1845000)} of {formatCurrencyCompact(targetQuota)}
-              </span>
-            </div>
+          <div className="w-full pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 font-medium">
+            <span>{formatCurrencyCompact(totalWonRevenue > 0 ? totalWonRevenue : 1845000)} won</span>
+            <span className="text-slate-400">Target {formatCurrencyCompact(targetQuota)}</span>
           </div>
         </div>
 
       </div>
 
-      {/* 3. MIDDLE ROW: REVENUE SPLINE GRAPH (WITH FACE GREEN FILL) + PIPELINE DISTRIBUTION */}
+      {/* 3. MIDDLE ROW: REVENUE SPLINE GRAPH + PIPELINE DISTRIBUTION */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         
         {/* Left: Revenue Trend Spline Area Chart (65% width = 8 cols) */}
-        <div className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-3xl p-6 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-8 zen-card p-6 flex flex-col justify-between">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
             <div>
               <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
@@ -568,7 +553,7 @@ export default function MyDashboard() {
                 <span className="text-2xl font-black text-slate-900 dark:text-white">
                   {formatCurrency(totalWonRevenue > 0 ? totalWonRevenue : 1845000)}
                 </span>
-                <span className="text-[11px] font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full inline-flex items-center gap-0.5">
+                <span className="text-[11px] font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full inline-flex items-center gap-0.5 border border-emerald-100 dark:border-emerald-900">
                   <TrendingUp className="w-3 h-3" />
                   +12.5%
                 </span>
@@ -578,7 +563,7 @@ export default function MyDashboard() {
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setChartMetric(chartMetric === "revenue" ? "deals" : "revenue")}
-                className="text-xs font-semibold px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors"
+                className="text-xs font-semibold px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors shadow-2xs"
               >
                 {chartMetric === "revenue" ? "View Deal Count" : "View Revenue"}
               </button>
@@ -590,7 +575,6 @@ export default function MyDashboard() {
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <defs>
-                  {/* FACE Green gradient matching sidebar hover (#E3F1E8) */}
                   <linearGradient id="faceGreenSplineGradient" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#059669" stopOpacity={0.28} />
                     <stop offset="95%" stopColor="#E3F1E8" stopOpacity={0.0} />
@@ -615,7 +599,7 @@ export default function MyDashboard() {
                     if (active && payload && payload.length) {
                       const data = payload[0].payload;
                       return (
-                        <div className="bg-slate-900 text-white p-3 rounded-xl shadow-lg border border-slate-800 text-xs space-y-1">
+                        <div className="bg-slate-900/95 backdrop-blur-md text-white p-3 rounded-2xl shadow-xl border border-slate-750 text-xs space-y-1">
                           <p className="font-extrabold text-slate-200">{data.name} 2026</p>
                           <p className="text-emerald-400 font-black text-sm">
                             {formatCurrency(data.revenue)}
@@ -641,8 +625,8 @@ export default function MyDashboard() {
           </div>
         </div>
 
-        {/* Right: Pipeline Stage Distribution / Commercial Fulfillment (35% width = 4 cols) */}
-        <div className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-3xl p-6 shadow-xs flex flex-col justify-between">
+        {/* Right: Pipeline Stage Distribution (35% width = 4 cols) */}
+        <div className="lg:col-span-4 zen-card p-6 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-1">
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
@@ -666,7 +650,7 @@ export default function MyDashboard() {
                       {st.count} • {formatCurrencyCompact(st.value)}
                     </span>
                   </div>
-                  <div className="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                     <div
                       className={`h-full ${st.color} rounded-full transition-all duration-500`}
                       style={{ width: `${Math.max(12, Math.min(100, st.percentage))}%` }}
@@ -700,7 +684,7 @@ export default function MyDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
         {/* Bottom-Left: Top High-Value Commercial Opportunities (~38% = 5 cols) */}
-        <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-3xl p-6 shadow-xs">
+        <div className="lg:col-span-5 zen-card p-6">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
@@ -713,7 +697,7 @@ export default function MyDashboard() {
             </Link>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {displayTopOpportunities.map((opp: any, idx) => {
               const initials = (opp.account?.name || opp.name || "Commercial Deal")
                 .split(" ")
@@ -727,10 +711,10 @@ export default function MyDashboard() {
                 <div
                   key={opp.id || idx}
                   onClick={() => opp.id && !opp.id.startsWith("demo") ? navigate(`/opportunities/${opp.id}`) : navigate("/opportunities")}
-                  className="p-3.5 rounded-2xl bg-slate-50/70 dark:bg-slate-800/40 hover:bg-[#E3F1E8]/40 border border-slate-100 dark:border-slate-800 hover:border-emerald-200 transition-all flex items-center justify-between cursor-pointer group"
+                  className="p-3.5 rounded-2xl bg-slate-50/70 dark:bg-slate-800/40 hover:bg-[#E3F1E8]/40 border border-slate-150/80 dark:border-slate-800 hover:border-emerald-200 transition-all flex items-center justify-between cursor-pointer group shadow-2xs hover:shadow-sm"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-white dark:bg-slate-800 text-emerald-700 font-extrabold text-xs flex items-center justify-center shrink-0 border border-slate-100 dark:border-slate-700 shadow-2xs group-hover:bg-emerald-500 group-hover:text-white transition-colors">
+                    <div className="w-10 h-10 rounded-2xl bg-white dark:bg-slate-800 text-emerald-700 font-extrabold text-xs flex items-center justify-center shrink-0 border border-slate-100 dark:border-slate-700 shadow-2xs group-hover:bg-emerald-600 group-hover:text-white transition-colors">
                       {initials}
                     </div>
                     <div className="min-w-0">
@@ -758,7 +742,7 @@ export default function MyDashboard() {
         </div>
 
         {/* Bottom-Right: Priority Action Stream & Recent Deals (~62% = 7 cols) */}
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-3xl p-6 shadow-xs">
+        <div className="lg:col-span-7 zen-card p-6">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white tracking-tight">

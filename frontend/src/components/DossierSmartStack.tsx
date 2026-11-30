@@ -77,8 +77,8 @@ export const DossierSmartStack: React.FC<DossierSmartStackProps> = ({
       {/* Visual iOS Stack 3D Layered Cards (visible when collapsed) */}
       {!isExpanded && (
         <>
-          <div className="absolute -bottom-1.5 left-4 right-4 h-3 bg-slate-200/70 dark:bg-slate-800/60 rounded-b-2xl -z-10 border-b border-x border-slate-300/40 dark:border-slate-700/40 shadow-xs pointer-events-none transition-all duration-200" />
-          <div className="absolute -bottom-3 left-8 right-8 h-3 bg-slate-100/80 dark:bg-slate-800/30 rounded-b-xl -z-20 border-b border-x border-slate-200/50 dark:border-slate-800/40 shadow-xs pointer-events-none transition-all duration-200" />
+          <div className="absolute -bottom-1.5 left-4 right-4 h-3 bg-slate-200/70 dark:bg-slate-800/60 rounded-b-3xl -z-10 border-b border-x border-slate-300/40 dark:border-slate-700/40 shadow-xs pointer-events-none transition-all duration-200" />
+          <div className="absolute -bottom-3 left-8 right-8 h-3 bg-slate-100/80 dark:bg-slate-800/30 rounded-b-2xl -z-20 border-b border-x border-slate-200/50 dark:border-slate-800/40 shadow-xs pointer-events-none transition-all duration-200" />
         </>
       )}
 
@@ -86,12 +86,12 @@ export const DossierSmartStack: React.FC<DossierSmartStackProps> = ({
       <div 
         onTouchStart={!isExpanded ? onTouchStart : undefined}
         onTouchEnd={!isExpanded ? onTouchEnd : undefined}
-        className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05),0_1px_3px_rgba(0,0,0,0.03)] p-4 sm:p-5 relative overflow-hidden transition-all duration-200 select-text"
+        className="zen-card rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-xl p-5 sm:p-6 relative overflow-hidden transition-all duration-200 select-text"
       >
         {/* Top Header: Bundle Title & Expand/Collapse Toggle */}
-        <div className="flex items-center justify-between gap-3 pb-3.5 mb-3.5 border-b border-slate-100 dark:border-slate-800/80">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#17614A] to-emerald-600 text-white flex items-center justify-center shadow-2xs shrink-0">
+        <div className="flex items-center justify-between gap-3 pb-3.5 mb-4 border-b border-slate-100 dark:border-slate-800/80">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-2xl bg-gradient-to-br from-[#17614A] to-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-700/20 shrink-0">
               <Layers className="w-4 h-4" />
             </div>
             <div>
@@ -107,7 +107,7 @@ export const DossierSmartStack: React.FC<DossierSmartStackProps> = ({
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => setIsExpanded(!isExpanded)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-400 bg-slate-50 dark:bg-slate-800/80 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/30 transition-all cursor-pointer border border-slate-200/80 dark:border-slate-700 hover:border-emerald-300 dark:hover:border-emerald-700 shadow-2xs active:scale-95"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-400 bg-white/80 dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer border border-slate-200/80 dark:border-slate-700 shadow-2xs active:scale-95"
               title={isExpanded ? "Collapse to single card bundle" : "Expand all cards in full"}
             >
               {isExpanded ? (
@@ -129,16 +129,16 @@ export const DossierSmartStack: React.FC<DossierSmartStackProps> = ({
         {!isExpanded ? (
           <div className="space-y-4">
             {/* Segmented Pill Switcher */}
-            <div className="bg-slate-100/80 dark:bg-slate-800/70 p-1 rounded-xl flex items-center gap-1 border border-slate-200/70 dark:border-slate-700/70 overflow-x-auto no-scrollbar">
+            <div className="bg-slate-100/90 dark:bg-slate-800/90 backdrop-blur-md p-1 rounded-full flex items-center gap-1 border border-slate-200/60 dark:border-slate-700/60 shadow-2xs overflow-x-auto no-scrollbar">
               {items.map((item, idx) => {
                 const isActive = idx === activeIndex;
                 return (
                   <button
                     key={item.id}
                     onClick={() => setActiveIndex(idx)}
-                    className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs transition-all cursor-pointer font-bold whitespace-nowrap ${
+                    className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-full text-xs transition-all duration-200 cursor-pointer font-bold whitespace-nowrap ${
                       isActive
-                        ? "bg-[#17614A] text-white shadow-xs"
+                        ? "bg-gradient-to-r from-[#17614A] to-emerald-600 text-white shadow-sm shadow-emerald-700/20"
                         : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/80 dark:hover:bg-slate-700/60"
                     }`}
                   >
@@ -171,7 +171,7 @@ export const DossierSmartStack: React.FC<DossierSmartStackProps> = ({
             <div className="pt-3.5 mt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-400">
               <button
                 onClick={(e) => handlePrev(e)}
-                className="px-2.5 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-semibold text-xs transition cursor-pointer flex items-center gap-1 active:scale-95"
+                className="px-3 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold text-xs transition-all cursor-pointer flex items-center gap-1 shadow-2xs hover:bg-slate-50 active:scale-95"
                 title="Previous card in stack"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -201,7 +201,7 @@ export const DossierSmartStack: React.FC<DossierSmartStackProps> = ({
 
               <button
                 onClick={(e) => handleNext(e)}
-                className="px-2.5 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-semibold text-xs transition cursor-pointer flex items-center gap-1 active:scale-95"
+                className="px-3 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold text-xs transition-all cursor-pointer flex items-center gap-1 shadow-2xs hover:bg-slate-50 active:scale-95"
                 title="Next card in stack"
               >
                 <span className="text-[11px] font-medium hidden sm:inline">Next</span>

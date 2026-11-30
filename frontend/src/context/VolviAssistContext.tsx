@@ -479,34 +479,34 @@ export function VolviAssistProvider({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={() => setIsMinimized(false)}
-            className="flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-white hover:bg-slate-50 text-[var(--crm-text-heading)] shadow-[0_8px_24px_rgba(37,99,235,0.18)] border border-[var(--crm-primary)] cursor-pointer active:scale-95 transition-all group"
+            className="flex items-center gap-3 px-4 py-2.5 rounded-full bg-white/90 dark:bg-slate-900/90 hover:bg-white text-[var(--crm-text-heading)] shadow-[0_12px_36px_-6px_rgba(0,0,0,0.15)] border border-slate-200/80 dark:border-slate-700/80 backdrop-blur-xl cursor-pointer active:scale-95 transition-all group"
             title="Expand Volvi Guide Next Step Guidance"
           >
-            <div className="w-6 h-6 rounded-lg bg-[var(--crm-primary-soft)] border border-[var(--crm-chip-light)] flex items-center justify-center text-[var(--crm-primary)] shadow-2xs">
-              {isPaused ? <Pause className="w-3.5 h-3.5 text-amber-600" /> : <Bot className="w-3.5 h-3.5 animate-pulse text-[var(--crm-primary)]" />}
+            <div className="w-7 h-7 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-[#059669] shadow-2xs">
+              {isPaused ? <Pause className="w-3.5 h-3.5 text-amber-600" /> : <Bot className="w-3.5 h-3.5 animate-pulse text-[#059669]" />}
             </div>
             <div className="text-left">
               <div className="text-[9px] font-black uppercase tracking-wider text-[#64748B] flex items-center gap-1.5">
                 <span>{isPaused ? "Volvi Guide • Paused" : `Volvi Guide • Step ${currentStep} of 8`}</span>
                 {parkedTasks.length > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black shadow-xs border border-amber-200">
+                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black shadow-xs border border-amber-200">
                     {parkedTasks.length} Paused
                   </span>
                 )}
               </div>
-              <div className="text-xs font-black text-[#0F172A] flex items-center gap-1">
+              <div className="text-xs font-black text-[#0F172A] dark:text-white flex items-center gap-1">
                 <span>{isPaused ? "Free Exploration Mode" : displayedGuidance.actionLabel}</span>
-                {!isPaused && <ArrowRight className="w-3 h-3 text-[var(--crm-primary)] group-hover:translate-x-0.5 transition-transform" />}
+                {!isPaused && <ArrowRight className="w-3 h-3 text-[#059669] group-hover:translate-x-0.5 transition-transform" />}
               </div>
             </div>
-            <Maximize2 className="w-3.5 h-3.5 text-[#64748B] ml-1 group-hover:text-[var(--crm-primary)] transition-colors" />
+            <Maximize2 className="w-3.5 h-3.5 text-[#64748B] ml-1 group-hover:text-[#059669] transition-colors" />
           </button>
         </aside>
       ) : (
         /* Full Floating Step Box Pop-up (Permanently Docked) */
         <aside
           aria-label="Volvi Guide Next Step Guidance"
-          className="fixed bottom-6 right-6 z-50 max-w-sm sm:max-w-md w-full bg-white text-[var(--crm-text-body)] rounded-3xl shadow-[0_8px_24px_rgba(37,99,235,0.18)] border border-[var(--crm-primary)] p-5 animate-fade-in transition-all pointer-events-auto"
+          className="fixed bottom-6 right-6 z-50 max-w-sm sm:max-w-md w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl text-[var(--crm-text-body)] rounded-3xl shadow-[0_16px_48px_-8px_rgba(0,0,0,0.18)] border border-slate-200/80 dark:border-slate-700/80 p-5 animate-fade-in transition-all pointer-events-auto"
         >
           {/* Header */}
           <div className="flex items-center justify-between pb-3 border-b border-[var(--crm-row-divider)]">

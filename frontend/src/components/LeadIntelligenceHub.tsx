@@ -232,39 +232,43 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
   const recommendedAction = data?.recommendedAction || (lead?.firstName ? `Schedule product demo & confirm quote parameters with ${lead.firstName}.` : "Prepare and review quotation package based on customer scope.");
 
   return (
-    <div className={`bg-white dark:bg-slate-900 border-2 border-emerald-400/60 dark:border-emerald-600/50 ring-4 ring-emerald-500/10 rounded-[22px] p-4 sm:p-5 shadow-[0_8px_28px_-6px_rgba(5,150,105,0.12)] text-slate-900 dark:text-slate-100 relative overflow-hidden transition-all duration-200 ${className}`}>
+    <div className={`zen-card rounded-3xl p-5 sm:p-6 shadow-xl relative overflow-hidden transition-all duration-200 border border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl text-slate-900 dark:text-slate-100 ${className}`}>
+      {/* ── Zenvest Soft Aurora Ambient Glows ── */}
+      <div className="absolute -top-32 -right-32 w-80 h-80 bg-gradient-to-br from-emerald-400/15 via-teal-300/10 to-transparent rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-32 -left-32 w-80 h-80 bg-gradient-to-tr from-cyan-400/15 via-blue-300/10 to-transparent rounded-full blur-3xl pointer-events-none" />
+
       {/* ── Top Header Bar: Title + Segmented Switcher + Intent & Win Prob Pills ── */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 mb-3.5 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-xl bg-gradient-to-r from-[#1D4ED8] via-[#0D9488] to-[#10B981] text-white flex items-center justify-center shrink-0 shadow-2xs">
-            <Sparkles className="w-3.5 h-3.5" />
+      <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 mb-4 border-b border-slate-100 dark:border-slate-800/80">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-2xl bg-gradient-to-br from-[#17614A] to-emerald-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-emerald-700/20">
+            <Sparkles className="w-4 h-4" />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
                 Lead Intelligence &amp; Playbook Hub
               </h3>
-              <span className="text-[9px] font-black uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950 text-[#059669] dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-900/60 px-2 py-0.5 rounded-full font-mono">
+              <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 font-mono">
                 AI Copilot
               </span>
             </div>
-            <p className="text-[10px] text-slate-400 hidden sm:block">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block mt-0.5">
               Synthesized commercial scope, 5-minute technical discovery &amp; copilot guidance.
             </p>
           </div>
         </div>
 
-        {/* ── Segmented Pill Switcher & Metrics ── */}
+        {/* ── Segmented Pill Switcher & Metrics (Zenvest Pill Floating Controls) ── */}
         <div className="flex items-center gap-2 flex-wrap">
           {/* Segmented Switcher */}
-          <div className="bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl flex items-center gap-1 border border-slate-200/80 dark:border-slate-700/80">
+          <div className="bg-slate-100/90 dark:bg-slate-800/90 backdrop-blur-md p-1 rounded-full flex items-center gap-1 border border-slate-200/60 dark:border-slate-700/60 shadow-2xs">
             <button
               type="button"
               onClick={() => handleTabSelect("scope")}
-              className={`flex items-center gap-1.5 py-1 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 py-1.5 px-3.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer ${
                 currentTab === "scope"
-                  ? "bg-gradient-to-r from-[#1D4ED8] via-[#0D9488] to-[#10B981] text-white shadow-xs font-black"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60"
+                  ? "bg-gradient-to-r from-[#17614A] to-emerald-600 text-white shadow-sm shadow-emerald-700/20"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/80 dark:hover:bg-slate-700/60"
               }`}
             >
               <Package className="w-3.5 h-3.5" />
@@ -274,10 +278,10 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
             <button
               type="button"
               onClick={() => handleTabSelect("discovery")}
-              className={`flex items-center gap-1.5 py-1 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 py-1.5 px-3.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer ${
                 currentTab === "discovery"
-                  ? "bg-gradient-to-r from-[#1D4ED8] via-[#0D9488] to-[#10B981] text-white shadow-xs font-black"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60"
+                  ? "bg-gradient-to-r from-[#17614A] to-emerald-600 text-white shadow-sm shadow-emerald-700/20"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/80 dark:hover:bg-slate-700/60"
               }`}
             >
               <Phone className="w-3.5 h-3.5" />
@@ -288,10 +292,10 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
             <button
               type="button"
               onClick={() => handleTabSelect("playbook")}
-              className={`flex items-center gap-1.5 py-1 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 py-1.5 px-3.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer ${
                 currentTab === "playbook"
-                  ? "bg-gradient-to-r from-[#1D4ED8] via-[#0D9488] to-[#10B981] text-white shadow-xs font-black"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60"
+                  ? "bg-gradient-to-r from-[#17614A] to-emerald-600 text-white shadow-sm shadow-emerald-700/20"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/80 dark:hover:bg-slate-700/60"
               }`}
             >
               <Bot className="w-3.5 h-3.5" />
@@ -301,7 +305,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
 
           {/* Win Probability Pill */}
           {winProbability !== undefined && winProbability !== null && (
-            <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-200">
+            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-700/80 text-xs font-bold text-emerald-800 dark:text-emerald-200 shadow-2xs">
               <span className="text-[10px] text-slate-400 font-semibold">Win Prob:</span>
               <strong className="font-extrabold text-[#059669]">
                 {typeof winProbability === "number" ? `${winProbability}%` : winProbability}
@@ -310,7 +314,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
           )}
 
           {/* Intent Pill */}
-          <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/70 border border-blue-200 dark:border-blue-800 text-xs font-bold text-blue-800 dark:text-blue-200">
+          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-700/80 text-xs font-bold text-slate-800 dark:text-slate-200 shadow-2xs">
             <TrendingUp className="w-3.5 h-3.5 text-[#1D4ED8]" />
             <span className="text-[11px]">
               Intent: <strong className="font-extrabold text-[#1D4ED8]">{intentScore !== null ? `${intentScore}%` : "85%"}</strong>
@@ -321,7 +325,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
 
       {/* ── Active Tab View 1: Customer Scope & Requirements Insight ── */}
       {currentTab === "scope" && (
-        <div className="space-y-3.5 animate-fade-in">
+        <div className="space-y-4 animate-fade-in relative z-10">
           {/* Main Inbound Quote Callout */}
           <div className="bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/40 rounded-xl p-3 sm:p-3.5 flex items-start gap-2.5">
             <span className="text-base leading-none text-emerald-600 dark:text-emerald-400 font-serif">&ldquo;</span>
@@ -385,30 +389,30 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
 
       {/* ── Active Tab View 2: 5-Minute Consultative Discovery Call Guide ── */}
       {currentTab === "discovery" && (
-        <div className="space-y-3.5 animate-fade-in bg-amber-50/50 dark:bg-amber-950/20 p-3.5 rounded-xl border border-amber-200/70 dark:border-amber-900/50">
-          <div className="flex items-center justify-between gap-2 border-b border-amber-200/60 dark:border-amber-900/50 pb-2">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
-              <span className="font-black text-amber-900 dark:text-amber-300 uppercase tracking-wider text-[11px]">
+        <div className="space-y-4 animate-fade-in bg-gradient-to-br from-amber-50/40 via-white/80 to-amber-50/20 dark:from-amber-950/20 dark:via-slate-900/60 dark:to-amber-950/10 p-4 sm:p-5 rounded-2xl border border-amber-200/60 dark:border-amber-900/40 backdrop-blur-md shadow-sm relative z-10">
+          <div className="flex items-center justify-between gap-2 border-b border-amber-200/50 dark:border-amber-900/40 pb-3">
+            <div className="flex items-center gap-2.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0 ring-4 ring-amber-400/20" />
+              <span className="font-extrabold text-amber-950 dark:text-amber-200 uppercase tracking-wider text-xs">
                 Consultative Discovery Checklist ({user?.name || "Pre-Sales"} ➔ {lead?.firstName || "Client"})
               </span>
             </div>
-            <span className="text-[10px] text-amber-700 dark:text-amber-400 font-medium hidden sm:inline">
+            <span className="text-[11px] text-amber-800/80 dark:text-amber-400/80 font-medium hidden sm:inline">
               Zero-Callback Verification • Technical Scope, Gate Access &amp; Fleet Readiness
             </span>
           </div>
 
           {/* 4 Top-Level Gatekeeping & Location Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             {/* Question 1: Service Division */}
-            <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-amber-200/70 dark:border-amber-800/50 space-y-1.5 shadow-2xs">
-              <label className="text-[10px] font-bold text-amber-900 dark:text-amber-300 uppercase tracking-wider block">
+            <div className="p-3.5 rounded-2xl bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm border border-amber-200/60 dark:border-amber-800/40 space-y-2 shadow-xs hover:border-amber-300 transition-all">
+              <label className="text-[10px] font-black text-amber-900 dark:text-amber-300 uppercase tracking-wider block">
                 1. Service Division &amp; Scope
               </label>
               <select
                 value={discoveryService}
                 onChange={(e: any) => setDiscoveryService(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-1.5 text-xs text-slate-900 dark:text-white font-medium"
+                className="w-full bg-slate-50/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 rounded-xl p-2 text-xs text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all cursor-pointer"
               >
                 <optgroup label="Core Industrial Divisions">
                   <option value="industrial_hydrojetting">Industrial Services &amp; High-Pressure Hydrojetting (40,000 PSI)</option>
@@ -439,18 +443,18 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
             </div>
 
             {/* Question 2: Project Site Location */}
-            <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-amber-200/70 dark:border-amber-800/50 space-y-1.5 shadow-2xs">
+            <div className="p-3.5 rounded-2xl bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm border border-amber-200/60 dark:border-amber-800/40 space-y-2 shadow-xs hover:border-amber-300 transition-all">
               <div className="flex items-center justify-between">
-                <label className="text-[10px] font-bold text-amber-900 dark:text-amber-300 uppercase tracking-wider block">
+                <label className="text-[10px] font-black text-amber-900 dark:text-amber-300 uppercase tracking-wider block">
                   2. Project Site Location
                 </label>
-                <span className="text-[9px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950 px-1.5 py-0.2 rounded border border-emerald-200 dark:border-emerald-800">
+                <span className="text-[9px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
                   Mob/Demob
                 </span>
               </div>
 
               {/* Dynamic 1-Click Industrial Zone Chips from Project Site Master */}
-              <div className="flex flex-wrap gap-1">
+              <div className="flex flex-wrap gap-1.5">
                 {(dynamicLocations.filter((l: any) => l.isQuickChip).length > 0
                   ? dynamicLocations.filter((l: any) => l.isQuickChip)
                   : [
@@ -468,10 +472,10 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                       key={areaName}
                       type="button"
                       onClick={() => handleLocationUpdate(areaName)}
-                      className={`text-[9px] px-1.5 py-0.5 rounded font-bold transition cursor-pointer border ${
+                      className={`text-[10px] px-2.5 py-1 rounded-xl font-bold transition-all cursor-pointer border ${
                         isSelected
-                          ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs"
-                          : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                          ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/20"
+                          : "bg-slate-100/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/70 dark:border-slate-700/70 hover:border-emerald-500 hover:bg-emerald-50/20"
                       }`}
                       title={locItem.gateAccessProtocol ? `${locItem.gateAccessProtocol} (${locItem.baseDistanceKm} km)` : undefined}
                     >
@@ -486,7 +490,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                 value={currentLocation}
                 onChange={(e) => handleLocationUpdate(e.target.value)}
                 placeholder="Type gate or paste map link..."
-                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-1.5 text-xs text-slate-900 dark:text-white font-medium placeholder:text-slate-400 focus:outline-hidden focus:ring-1 focus:ring-emerald-500"
+                className="w-full bg-slate-50/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 rounded-xl p-2 text-xs text-slate-900 dark:text-white font-medium placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
               />
 
               {/* Matched Site Location Distance & Security Helper */}
@@ -496,7 +500,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                 );
                 if (matched) {
                   return (
-                    <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-md p-1.5 text-[9px] text-emerald-900 dark:text-emerald-300 flex items-center justify-between">
+                    <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-xl p-2 text-[9px] text-emerald-900 dark:text-emerald-300 flex items-center justify-between">
                       <span><strong>{matched.baseDistanceKm} km</strong> from operations yard ({matched.travelTimeHours || 1}h transit)</span>
                       <span className="font-semibold text-slate-600 dark:text-slate-400">{matched.zoneLabel || matched.zoneType}</span>
                     </div>
@@ -511,14 +515,14 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
             </div>
 
             {/* Question 3: Plant Access & Gate Permits */}
-            <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-amber-200/70 dark:border-amber-800/50 space-y-1.5 shadow-2xs">
-              <label className="text-[10px] font-bold text-amber-900 dark:text-amber-300 uppercase tracking-wider block">
+            <div className="p-3.5 rounded-2xl bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm border border-amber-200/60 dark:border-amber-800/40 space-y-2 shadow-xs hover:border-amber-300 transition-all">
+              <label className="text-[10px] font-black text-amber-900 dark:text-amber-300 uppercase tracking-wider block">
                 3. Plant Access &amp; Permits (PTW)
               </label>
               <select
                 value={discoveryFacility}
                 onChange={(e: any) => setDiscoveryFacility(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-1.5 text-xs text-slate-900 dark:text-white font-medium"
+                className="w-full bg-slate-50/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 rounded-xl p-2 text-xs text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all cursor-pointer"
               >
                 <option value="aramco_restricted">Saudi Aramco Facility (Restricted Zone)</option>
                 <option value="sabic_rcjy">SABIC / Royal Commission (Jubail / Yanbu)</option>
@@ -551,38 +555,38 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
             </div>
 
             {/* Question 4: Mobilization Window */}
-            <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-amber-200/70 dark:border-amber-800/50 space-y-1.5 shadow-2xs">
-              <label className="text-[10px] font-bold text-amber-900 dark:text-amber-300 uppercase tracking-wider block">
+            <div className="p-3.5 rounded-2xl bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm border border-amber-200/60 dark:border-amber-800/40 space-y-2 shadow-xs hover:border-amber-300 transition-all">
+              <label className="text-[10px] font-black text-amber-900 dark:text-amber-300 uppercase tracking-wider block">
                 4. Mobilization Window &amp; Readiness
               </label>
               <select
                 value={discoveryUrgency}
                 onChange={(e: any) => setDiscoveryUrgency(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-1.5 text-xs text-slate-900 dark:text-white font-medium"
+                className="w-full bg-slate-50/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 rounded-xl p-2 text-xs text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all cursor-pointer"
               >
                 <option value="emergency_shutdown">Emergency Outage (&lt; 24h Rapid Mobilization)</option>
                 <option value="scheduled_tam">Scheduled Turnaround / TAM (2–4 Weeks Notice)</option>
                 <option value="recurring_contract">Ongoing Operations (Monthly / Annual Framework)</option>
                 <option value="spot_project">Spot Job / Pre-Commissioning Phase</option>
               </select>
-              <div className="space-y-1 pt-0.5">
-                <label className="flex items-center gap-1.5 cursor-pointer">
+              <div className="space-y-1.5 pt-0.5">
+                <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={discoverySowCheck}
                     onChange={(e) => setDiscoverySowCheck(e.target.checked)}
-                    className="rounded accent-emerald-600"
+                    className="rounded-md accent-emerald-600 w-3.5 h-3.5"
                   />
                   <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold">
                     ✓ SOW / MSDS / Drawings verified
                   </span>
                 </label>
-                <label className="flex items-center gap-1.5 cursor-pointer">
+                <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={discoveryUtilitiesCheck}
                     onChange={(e) => setDiscoveryUtilitiesCheck(e.target.checked)}
-                    className="rounded accent-emerald-600"
+                    className="rounded-md accent-emerald-600 w-3.5 h-3.5"
                   />
                   <span className="text-[10px] text-slate-700 dark:text-slate-300 font-bold">
                     ✓ Utilities verified at site battery limit
@@ -593,39 +597,39 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
           </div>
 
           {/* ── DYNAMIC TECHNICAL SCOPING CHECKLIST (ZERO-CALLBACK QUESTIONNAIRE) ── */}
-          <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-amber-300/80 dark:border-amber-800/60 shadow-xs space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
-              <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
-                  {discoveryService === "industrial_hydrojetting" && <Droplets className="w-3.5 h-3.5" />}
-                  {discoveryService === "wms_waste_management" && <Truck className="w-3.5 h-3.5" />}
-                  {discoveryService === "heavy_equipment" && <Wrench className="w-3.5 h-3.5" />}
-                  {discoveryService === "tcf_modular_camp" && <Building2 className="w-3.5 h-3.5" />}
-                  {discoveryService === "industrial_chem_tank" && <Droplets className="w-3.5 h-3.5" />}
+          <div className="p-4 sm:p-5 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 flex items-center justify-center shrink-0">
+                  {discoveryService === "industrial_hydrojetting" && <Droplets className="w-4 h-4 text-[#059669]" />}
+                  {discoveryService === "wms_waste_management" && <Truck className="w-4 h-4 text-[#059669]" />}
+                  {discoveryService === "heavy_equipment" && <Wrench className="w-4 h-4 text-[#059669]" />}
+                  {discoveryService === "tcf_modular_camp" && <Building2 className="w-4 h-4 text-[#059669]" />}
+                  {discoveryService === "industrial_chem_tank" && <Droplets className="w-4 h-4 text-[#059669]" />}
                 </div>
                 <div>
-                  <h4 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
+                  <h4 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
                     Operational Technical Discovery
-                    <span className="text-[9px] font-bold px-1.5 py-0.2 bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 rounded border border-emerald-300/50">
+                    <span className="text-[9px] font-bold px-2 py-0.5 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 rounded-full border border-emerald-500/20 font-mono">
                       Eliminates 2nd Calls
                     </span>
                   </h4>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                     Pre-sales rep must ask these specific engineering questions to formulate an immediate commercial quote.
                   </p>
                 </div>
               </div>
 
               {/* Counter Pill */}
-              <div className="flex items-center gap-1.5 self-start sm:self-center">
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-2 self-start sm:self-center">
+                <span className="text-[10px] font-bold px-3 py-1 rounded-full bg-slate-100/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs">
                   {selectedSpecs.length} specs captured
                 </span>
                 {selectedSpecs.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setSelectedSpecs([])}
-                    className="text-[10px] text-slate-400 hover:text-rose-500 underline cursor-pointer"
+                    className="text-[10px] text-slate-400 hover:text-rose-500 font-semibold underline cursor-pointer transition-colors"
                   >
                     Clear
                   </button>
@@ -638,7 +642,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
             {discoveryService === "industrial_hydrojetting" && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {/* Q1 */}
-                <div className="p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="text-[11px] font-bold text-slate-900 dark:text-white">
                       1. Target Asset &amp; Fouling Hardness
@@ -666,13 +670,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => toggleSpecChip(opt)}
-                          className={`text-[10px] font-medium px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 border ${
+                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                             isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
                           }`}
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           <span>{opt}</span>
                         </button>
                       );
@@ -681,7 +685,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                 </div>
 
                 {/* Q2 */}
-                <div className="p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="text-[11px] font-bold text-slate-900 dark:text-white">
                       2. Line Diameter &amp; Lance System Tooling
@@ -708,13 +712,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => toggleSpecChip(opt)}
-                          className={`text-[10px] font-medium px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 border ${
+                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                             isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
                           }`}
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           <span>{opt}</span>
                         </button>
                       );
@@ -723,7 +727,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                 </div>
 
                 {/* Q3 */}
-                <div className="p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="text-[11px] font-bold text-slate-900 dark:text-white">
                       3. Site Water Supply (Utility Point)
@@ -747,13 +751,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => toggleSpecChip(opt)}
-                          className={`text-[10px] font-medium px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 border ${
+                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                             isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
                           }`}
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           <span>{opt}</span>
                         </button>
                       );
@@ -762,7 +766,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                 </div>
 
                 {/* Q4 */}
-                <div className="p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="text-[11px] font-bold text-slate-900 dark:text-white">
                       4. Effluent Washout &amp; Vacuum Evacuation
@@ -786,13 +790,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => toggleSpecChip(opt)}
-                          className={`text-[10px] font-medium px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 border ${
+                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                             isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
                           }`}
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           <span>{opt}</span>
                         </button>
                       );
@@ -806,7 +810,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
             {discoveryService === "wms_waste_management" && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {/* Q1 */}
-                <div className="p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="text-[11px] font-bold text-slate-900 dark:text-white">
                       1. Physical State &amp; Storage Containment
@@ -833,13 +837,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => toggleSpecChip(opt)}
-                          className={`text-[10px] font-medium px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 border ${
+                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                             isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
                           }`}
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           <span>{opt}</span>
                         </button>
                       );
@@ -848,7 +852,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                 </div>
 
                 {/* Q2 */}
-                <div className="p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="text-[11px] font-bold text-slate-900 dark:text-white">
                       2. Hazard Classification &amp; MSDS Lab Report
@@ -874,13 +878,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => toggleSpecChip(opt)}
-                          className={`text-[10px] font-medium px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 border ${
+                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                             isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
                           }`}
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           <span>{opt}</span>
                         </button>
                       );
@@ -889,7 +893,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                 </div>
 
                 {/* Q3 */}
-                <div className="p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="text-[11px] font-bold text-slate-900 dark:text-white">
                       3. Total Volume &amp; Removal Frequency
@@ -915,13 +919,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => toggleSpecChip(opt)}
-                          className={`text-[10px] font-medium px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 border ${
+                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                             isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
                           }`}
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           <span>{opt}</span>
                         </button>
                       );
@@ -930,7 +934,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                 </div>
 
                 {/* Q4 */}
-                <div className="p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="text-[11px] font-bold text-slate-900 dark:text-white">
                       4. Disposal Facility &amp; Destruction Certificate
@@ -955,13 +959,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => toggleSpecChip(opt)}
-                          className={`text-[10px] font-medium px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 border ${
+                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                             isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
                           }`}
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           <span>{opt}</span>
                         </button>
                       );
@@ -975,7 +979,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
             {discoveryService === "heavy_equipment" && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {/* Q1 */}
-                <div className="p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="text-[11px] font-bold text-slate-900 dark:text-white">
                       1. Single Lift Weight &amp; Working Radius
@@ -1002,13 +1006,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => toggleSpecChip(opt)}
-                          className={`text-[10px] font-medium px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 border ${
+                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                             isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
                           }`}
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           <span>{opt}</span>
                         </button>
                       );
@@ -1017,7 +1021,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                 </div>
 
                 {/* Q2 */}
-                <div className="p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="text-[11px] font-bold text-slate-900 dark:text-white">
                       2. Third-Party Inspection &amp; Operator Badging
@@ -1042,13 +1046,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => toggleSpecChip(opt)}
-                          className={`text-[10px] font-medium px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 border ${
+                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                             isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
                           }`}
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           <span>{opt}</span>
                         </button>
                       );
@@ -1057,7 +1061,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                 </div>
 
                 {/* Q3 */}
-                <div className="p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="text-[11px] font-bold text-slate-900 dark:text-white">
                       3. Ground Compaction &amp; Outrigger Pad Area
@@ -1081,13 +1085,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => toggleSpecChip(opt)}
-                          className={`text-[10px] font-medium px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 border ${
+                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                             isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
                           }`}
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           <span>{opt}</span>
                         </button>
                       );
@@ -1096,7 +1100,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                 </div>
 
                 {/* Q4 */}
-                <div className="p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="text-[11px] font-bold text-slate-900 dark:text-white">
                       4. Rental Terms &amp; Operating Shift Schedule
@@ -1121,13 +1125,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => toggleSpecChip(opt)}
-                          className={`text-[10px] font-medium px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 border ${
+                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                             isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
                           }`}
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           <span>{opt}</span>
                         </button>
                       );
@@ -1141,7 +1145,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
             {discoveryService === "tcf_modular_camp" && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {/* Q1 */}
-                <div className="p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="text-[11px] font-bold text-slate-900 dark:text-white">
                       1. Unit Type &amp; Floor Plan Configuration
@@ -1167,13 +1171,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => toggleSpecChip(opt)}
-                          className={`text-[10px] font-medium px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 border ${
+                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                             isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
                           }`}
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           <span>{opt}</span>
                         </button>
                       );
@@ -1182,7 +1186,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                 </div>
 
                 {/* Q2 */}
-                <div className="p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="text-[11px] font-bold text-slate-900 dark:text-white">
                       2. Power Generation &amp; Electrical Distribution
@@ -1206,13 +1210,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => toggleSpecChip(opt)}
-                          className={`text-[10px] font-medium px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 border ${
+                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                             isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
                           }`}
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           <span>{opt}</span>
                         </button>
                       );
@@ -1221,7 +1225,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                 </div>
 
                 {/* Q3 */}
-                <div className="p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="text-[11px] font-bold text-slate-900 dark:text-white">
                       3. Potable Water &amp; Sewage Servicing Cycle
@@ -1245,13 +1249,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => toggleSpecChip(opt)}
-                          className={`text-[10px] font-medium px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 border ${
+                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                             isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
                           }`}
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           <span>{opt}</span>
                         </button>
                       );
@@ -1260,7 +1264,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                 </div>
 
                 {/* Q4 */}
-                <div className="p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="text-[11px] font-bold text-slate-900 dark:text-white">
                       4. Site Pad Grading &amp; Crane Offloading
@@ -1284,13 +1288,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => toggleSpecChip(opt)}
-                          className={`text-[10px] font-medium px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 border ${
+                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                             isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
                           }`}
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           <span>{opt}</span>
                         </button>
                       );
@@ -1303,7 +1307,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
             {/* 5. CHEMICAL CLEANING & INDUSTRIAL TANK DECON (BACKWARD COMPATIBLE) */}
             {discoveryService === "industrial_chem_tank" && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
                   <span className="text-[11px] font-bold text-slate-900 dark:text-white block">
                     1. System Metallurgy &amp; Chemical Loop
                   </span>
@@ -1321,13 +1325,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => toggleSpecChip(opt)}
-                          className={`text-[10px] font-medium px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 border ${
+                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                             isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
                           }`}
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           <span>{opt}</span>
                         </button>
                       );
@@ -1335,7 +1339,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                   </div>
                 </div>
 
-                <div className="p-2.5 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
                   <span className="text-[11px] font-bold text-slate-900 dark:text-white block">
                     2. Chemical Waste &amp; Safety Permits
                   </span>
@@ -1352,13 +1356,13 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                           key={opt}
                           type="button"
                           onClick={() => toggleSpecChip(opt)}
-                          className={`text-[10px] font-medium px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 border ${
+                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
                             isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
                           }`}
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5" />}
+                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           <span>{opt}</span>
                         </button>
                       );
@@ -1369,17 +1373,17 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
             )}
 
             {/* Custom Notes Input & Sync Button */}
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
               <input
                 type="text"
                 value={customDiscoveryNotes}
                 onChange={(e) => setCustomDiscoveryNotes(e.target.value)}
                 placeholder="Additional client details (e.g., tube bundle OD 32mm, 420 tubes, requires 48h emergency mobilization)..."
-                className="w-full text-xs p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-amber-500/30"
+                className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/90 dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
               />
 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
-                <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                   <FileCheck2 className="w-3.5 h-3.5 text-emerald-600" />
                   <span>Saves directly to <strong>Activity Timeline &amp; Internal Notes</strong> for Commercial Estimators</span>
                 </div>
@@ -1394,7 +1398,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                     type="button"
                     onClick={handleSaveDiscoverySpecs}
                     disabled={isSavingSpecs}
-                    className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
+                    className="px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-md shadow-emerald-600/20 flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
                   >
                     <Save className={`w-3.5 h-3.5 ${isSavingSpecs ? "animate-spin" : ""}`} />
                     <span>{isSavingSpecs ? "Saving Specs..." : "Save Specs to Lead Timeline"}</span>
@@ -1408,30 +1412,30 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
 
       {/* ── Active Tab View 3: AI Sales Copilot & Next Best Step ── */}
       {currentTab === "playbook" && (
-        <div className="space-y-3.5 animate-fade-in">
+        <div className="space-y-4 animate-fade-in relative z-10">
           {/* AI Sales Copilot Card Contents */}
-          <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/80 dark:border-slate-700/80 space-y-2.5">
-            <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-slate-700/70 pb-2">
-              <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+          <div className="p-4 bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm rounded-2xl border border-slate-200/80 dark:border-slate-700/80 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-slate-700/70 pb-2.5">
+              <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-2">
                 <Bot className="w-4 h-4 text-[#059669]" /> AI Sales Copilot &amp; Deal Guidance
               </span>
-              <span className="text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950 text-[#059669] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-full">
+              <span className="text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950 text-[#059669] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 px-2.5 py-0.5 rounded-full">
                 Real-time
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-700/70 flex justify-between items-center">
+              <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/70 dark:border-slate-700/70 flex justify-between items-center shadow-2xs">
                 <div>
                   <span className="text-slate-500 font-medium block">Win Probability:</span>
                   <span className="text-[10px] text-slate-400">Score-based estimate</span>
                 </div>
-                <span className="font-extrabold text-emerald-600 bg-emerald-50 dark:bg-emerald-950 px-2.5 py-1 rounded-full border border-emerald-200 dark:border-emerald-800 text-xs">
+                <span className="font-extrabold text-emerald-600 bg-emerald-50 dark:bg-emerald-950 px-3 py-1 rounded-full border border-emerald-200 dark:border-emerald-800 text-xs">
                   {winProbability !== undefined && winProbability !== null ? (typeof winProbability === "number" ? `${winProbability}%` : winProbability) : "95%"}
                 </span>
               </div>
 
-              <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-700/70">
+              <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/70 dark:border-slate-700/70 shadow-2xs">
                 <span className="text-slate-500 font-semibold block mb-0.5">Recommended Action:</span>
                 <p className="font-medium text-slate-800 dark:text-slate-200 text-[11px] leading-snug">
                   {recommendedAction}
@@ -1440,7 +1444,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
             </div>
 
             {riskIndicator && (
-              <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 flex items-center gap-2 text-xs text-amber-800 dark:text-amber-300">
+              <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 flex items-center gap-2 text-xs text-amber-800 dark:text-amber-300">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
                 <span className="text-[11px] font-medium">{riskIndicator.label}</span>
               </div>
@@ -1449,7 +1453,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
 
           {/* Action Recommendations Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div className="p-3 bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl space-y-1">
+            <div className="p-3.5 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-2xl space-y-1 backdrop-blur-sm">
               <span className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-[#059669]" /> Primary Recommended Action
               </span>
@@ -1458,7 +1462,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
               </p>
             </div>
 
-            <div className="p-3 bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-xl space-y-1">
+            <div className="p-3.5 bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-2xl space-y-1 backdrop-blur-sm">
               <span className="font-bold text-blue-800 dark:text-blue-300 flex items-center gap-1.5">
                 <FileText className="w-4 h-4 text-blue-600" /> Quote Readiness
               </span>
@@ -1471,9 +1475,9 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
       )}
 
       {/* ── Persistent Bottom Action Bar ── */}
-      <div className="pt-3 mt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 min-w-0">
-          <Sparkles className="w-3.5 h-3.5 text-[#059669] shrink-0" />
+      <div className="pt-3.5 mt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/60 dark:bg-slate-800/40 p-3 rounded-2xl backdrop-blur-sm relative z-10">
+        <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 min-w-0 font-medium">
+          <Sparkles className="w-4 h-4 text-[#059669] shrink-0" />
           <span className="truncate">
             <strong className="text-slate-900 dark:text-white">Recommended:</strong>{" "}
             {recommendedAction}
@@ -1485,7 +1489,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
             type="button"
             onClick={() => refetch()}
             disabled={isFetching}
-            className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95"
+            className="px-3.5 py-1.5 rounded-full border border-slate-200/80 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95"
             title="Re-run AI extraction query"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? "animate-spin text-[#059669]" : ""}`} />
@@ -1495,7 +1499,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
           <button
             type="button"
             onClick={onLogCallClick}
-            className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold transition-all border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 cursor-pointer active:scale-95"
+            className="px-4 py-1.5 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold transition-all border border-slate-200/80 dark:border-slate-700 flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
           >
             <Phone className="w-3.5 h-3.5 text-[#059669]" />
             <span>Log Call</span>
@@ -1504,7 +1508,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
           <button
             type="button"
             onClick={() => onActionClick && onActionClick(recommendedAction)}
-            className="px-3.5 py-1 rounded-lg bg-gradient-to-r from-[#1D4ED8] via-[#0D9488] to-[#10B981] text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer active:scale-95"
+            className="px-5 py-2 rounded-full bg-gradient-to-r from-[#17614A] to-emerald-600 hover:from-emerald-700 hover:to-emerald-800 text-white text-xs font-bold transition-all shadow-md shadow-emerald-700/20 flex items-center gap-1.5 cursor-pointer active:scale-95"
           >
             <FileText className="w-3.5 h-3.5" />
             <span>Generate All Quotes</span>

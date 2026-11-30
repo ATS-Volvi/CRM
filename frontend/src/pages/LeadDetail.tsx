@@ -956,23 +956,23 @@ export default function LeadDetail() {
   return (
     <div className="w-full px-6 md:px-8 py-6 space-y-6">
       
-      {/* 1. Sleek Compact Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
-        <div className="space-y-1">
+      {/* 1. Sleek Compact Header (Zenvest Glassmorphic Command Card) */}
+      <div className="zen-card rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-md relative overflow-hidden flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1.5 relative z-10">
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-400">
-            <Link to="/leads" className="hover:text-blue-600 flex items-center gap-1 font-bold">
+            <Link to="/leads" className="hover:text-emerald-600 flex items-center gap-1 font-bold transition-colors">
               <ArrowLeft className="w-3.5 h-3.5" /> Leads
             </Link>
             <ChevronRight className="w-3.5 h-3.5" />
             <span className="font-mono text-slate-500">{lead.leadNumber || "LEAD-360"}</span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
               {lead.status || "NEW"}
             </span>
             <LeadCampaignBadge attribution={lead.campaignAttribution} />
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
               {lead.firstName || lead.lastName ? `${lead.firstName || ""} ${lead.lastName || ""}`.trim() : "Unnamed Lead"}
             </h1>
             {lead.company && (
@@ -983,17 +983,17 @@ export default function LeadDetail() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 relative z-10">
           {lead.status !== "CONVERTED" && lead.status !== "NOT_CONVERTED" && lead.status !== "Won" && lead.status !== "Lost" ? (
             <button 
               onClick={handleOpenConversionModal}
-              className="enterprise-btn-primary text-xs shadow-xs flex items-center gap-1.5"
+              className="zen-pill-btn rounded-full px-5 py-2.5 bg-gradient-to-r from-[#17614A] to-emerald-600 hover:from-emerald-700 hover:to-emerald-800 text-white font-bold text-xs shadow-md shadow-emerald-700/20 flex items-center gap-2 cursor-pointer active:scale-95 transition-all"
             >
               <Target className="w-4 h-4" />
               <span>Convert to Deal</span>
             </button>
           ) : (
-            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+            <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950 border border-emerald-200 dark:border-emerald-800 px-4 py-2 rounded-full flex items-center gap-1.5 shadow-2xs">
               <CheckCircle2 className="w-4 h-4" /> {lead.status === "CONVERTED" || lead.status === "Won" ? "Converted" : "Not Converted"}
             </span>
           )}
@@ -1080,9 +1080,9 @@ export default function LeadDetail() {
         </div>
       )}
 
-      {/* 3. Modern Segmented Milestone Stepper (FACE Signature Theme) */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-2 sm:p-2.5 shadow-sm">
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2">
+      {/* 3. Modern Segmented Milestone Stepper (Zenvest Frosted Capsule Bar) */}
+      <div className="zen-card rounded-2xl p-2.5 sm:p-3 border border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 shadow-sm backdrop-blur-xl">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5">
           
           {/* Linked Stage Nodes */}
           {(() => {
@@ -1114,7 +1114,7 @@ export default function LeadDetail() {
             const totalStages = workflowStages.length;
             const gridCols = totalStages === 5 ? "grid-cols-2 sm:grid-cols-5" : "grid-cols-2 sm:grid-cols-4";
             return (
-          <div className={`flex-1 grid ${gridCols} gap-1.5 bg-slate-50/90 dark:bg-slate-950/50 rounded-xl p-1.5 border border-slate-200/70 dark:border-slate-800`}>
+          <div className={`flex-1 grid ${gridCols} gap-2 bg-slate-100/70 dark:bg-slate-950/40 rounded-xl p-1.5 border border-slate-200/60 dark:border-slate-800/60`}>
             {workflowStages.map((stage) => {
               const currentStatus = (lead.status || "NEW").toUpperCase();
               const isNotConverted = currentStatus === "NOT_CONVERTED" || currentStatus === "LOST";
@@ -1186,10 +1186,10 @@ export default function LeadDetail() {
                   onClick={handleStageClick}
                   className={`group relative flex items-center gap-2.5 py-2 px-3 rounded-xl transition-all duration-200 cursor-pointer select-none text-left border ${
                     isCurrent
-                      ? "bg-gradient-to-r from-[#1D4ED8] via-[#0D9488] to-[#10B981] text-white font-bold shadow-sm shadow-emerald-600/20 ring-1 ring-white/30 border-transparent z-10"
+                      ? "bg-gradient-to-r from-[#17614A] to-emerald-600 text-white font-bold shadow-sm shadow-emerald-700/20 ring-1 ring-white/30 border-transparent z-10"
                       : isPast
                       ? "bg-emerald-50/80 hover:bg-emerald-100/70 dark:bg-emerald-950/30 dark:hover:bg-emerald-950/50 text-slate-800 dark:text-slate-100 border-emerald-200/60 dark:border-emerald-800/60"
-                      : "bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-500 dark:text-slate-400 border-slate-200/60 dark:border-slate-800/70"
+                      : "bg-white/80 dark:bg-slate-900/60 hover:bg-white dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200/60 dark:border-slate-800/70"
                   }`}
                   title={`Click to set stage to ${stage.label}`}
                 >
@@ -1241,14 +1241,14 @@ export default function LeadDetail() {
             );
           })()}
 
-          {/* 5-Min Discovery Call Hub Switcher Button */}
+          {/* 5-Min Discovery Call Hub Switcher Button (Zenvest Pill) */}
           <button
             type="button"
             onClick={() => setIntelligenceTab(intelligenceTab === "discovery" ? "scope" : "discovery")}
-            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shrink-0 border active:scale-95 cursor-pointer ${
+            className={`px-4 py-2.5 rounded-full text-xs font-bold transition-all flex items-center justify-center gap-2 shrink-0 border active:scale-95 cursor-pointer shadow-2xs ${
               intelligenceTab === "discovery"
-                ? "bg-gradient-to-r from-[#1D4ED8] via-[#0D9488] to-[#10B981] text-white border-transparent shadow-sm shadow-emerald-500/20"
-                : "bg-emerald-50/80 hover:bg-emerald-100 text-[#059669] dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800"
+                ? "bg-gradient-to-r from-[#17614A] to-emerald-600 text-white border-transparent shadow-sm shadow-emerald-700/20"
+                : "bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-700"
             }`}
             title="Open 5-Minute Technical Discovery Call Checklist in Hub"
           >
@@ -1264,10 +1264,10 @@ export default function LeadDetail() {
             return (
               <button
                 onClick={() => updateStatusMutation.mutate("NOT_CONVERTED")}
-                className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all duration-150 flex items-center justify-center gap-1.5 shrink-0 cursor-pointer border ${
+                className={`px-4 py-2.5 rounded-full text-xs font-bold transition-all duration-150 flex items-center justify-center gap-2 shrink-0 cursor-pointer border shadow-2xs ${
                   isNotConverted
                     ? "bg-rose-600 text-white shadow-md shadow-rose-600/25 ring-2 ring-rose-500/50 border-rose-600"
-                    : "bg-white hover:bg-rose-50 hover:text-rose-600 dark:bg-slate-800 text-slate-500 dark:text-slate-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 border-slate-200 dark:border-slate-700"
+                    : "bg-white hover:bg-rose-50 hover:text-rose-600 dark:bg-slate-800 text-slate-500 dark:text-slate-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 border-slate-200/80 dark:border-slate-700"
                 }`}
                 title="Mark lead as Not Converted / Lost"
               >
@@ -1897,27 +1897,29 @@ export default function LeadDetail() {
         <div id="activity-timeline" className="col-span-12 lg:col-span-8 flex flex-col gap-4">
 
           {/* Clean Horizontal Tabs Header: 2 Core Workspace Tabs */}
-          <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold overflow-x-auto no-scrollbar bg-white dark:bg-slate-900 px-4 pt-1 rounded-t-2xl border-t border-x border-slate-200/90 dark:border-slate-800">
+          <div className="flex items-center gap-2 text-xs font-semibold overflow-x-auto no-scrollbar bg-slate-100/90 dark:bg-slate-800/90 p-1.5 rounded-full border border-slate-200/60 dark:border-slate-700/60 shadow-2xs backdrop-blur-md">
             <button
               onClick={() => setActiveTab("timeline")}
-              className={`px-4 py-3 border-b-2 transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+              className={`px-4 py-2 rounded-full transition-all duration-200 cursor-pointer whitespace-nowrap flex items-center gap-2 font-bold ${
                 activeTab === "timeline"
-                  ? "border-emerald-600 text-emerald-700 dark:text-emerald-400 font-bold"
-                  : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                  ? "bg-gradient-to-r from-[#17614A] to-emerald-600 text-white shadow-sm shadow-emerald-700/20"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-700/60"
               }`}
             >
-              <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Customer Messages & Notes</span>
-              <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 px-1.5 py-0.2 rounded-full font-extrabold">
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Customer Messages &amp; Notes</span>
+              <span className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
+                activeTab === "timeline" ? "bg-white/20 text-white" : "bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300"
+              }`}>
                 {humanActivities.length}
               </span>
             </button>
             <button
               onClick={() => setActiveTab("handoff_chat")}
-              className={`px-4 py-3 border-b-2 transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+              className={`px-4 py-2 rounded-full transition-all duration-200 cursor-pointer whitespace-nowrap flex items-center gap-2 font-bold ${
                 activeTab === "handoff_chat"
-                  ? "border-blue-600 text-blue-600 font-bold"
-                  : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                  ? "bg-gradient-to-r from-[#17614A] to-emerald-600 text-white shadow-sm shadow-emerald-700/20"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-700/60"
               }`}
             >
               <Users className="w-3.5 h-3.5" />
@@ -1928,7 +1930,7 @@ export default function LeadDetail() {
           {/* TAB 1: CUSTOMER CONVERSATION & HUMAN NOTES */}
           {activeTab === "timeline" && (
             <div className="space-y-4">
-              <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-b-2xl p-5 space-y-4 flex flex-col shadow-xs border-t-0">
+              <div className="zen-card rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 shadow-md backdrop-blur-xl space-y-4 flex flex-col">
                 
                 {/* Segmented Filter Pills */}
                 <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 flex-wrap gap-2">
@@ -1946,18 +1948,18 @@ export default function LeadDetail() {
                         <button
                           key={f.key}
                           onClick={() => setActivityFilter(f.key)}
-                          className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                          className={`px-3.5 py-1.5 rounded-full border text-xs font-bold transition-all duration-150 flex items-center gap-1.5 shrink-0 cursor-pointer shadow-2xs ${
                             isActive
                               ? f.key === "whatsapp"
-                                ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
-                                : "bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100 shadow-xs"
-                              : "bg-white dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                                ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/20"
+                                : "bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100 shadow-sm"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300"
                           }`}
                         >
                           <Icon className="w-3.5 h-3.5" />
                           <span>{f.label}</span>
                           {f.count > 0 && (
-                            <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-extrabold ${
+                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold ${
                               isActive ? "bg-white/20 text-white" : "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
                             }`}>
                               {f.count}

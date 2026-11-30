@@ -239,12 +239,12 @@ export default function SalespersonDetail() {
   );
 
   return (
-    <div className="min-h-screen bg-[#fafafa] dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans selection:bg-slate-900 selection:text-white">
+    <div className="min-h-screen text-slate-900 dark:text-slate-100 font-sans zen-subtle-glow">
       
       {/* ── TOP ACTION BAR (Breadcrumb & Employee Drawer Trigger) ── */}
-      <div className="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200/80 dark:border-slate-800 px-8 py-3.5 flex items-center justify-between">
+      <div className="sticky top-0 z-30 zen-card rounded-none border-x-0 border-t-0 px-8 py-3.5 flex items-center justify-between shadow-xs">
         <div className="flex items-center gap-3">
-          <button onClick={() => navigate("/salespersons")} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 dark:hover:text-white transition-all">
+          <button onClick={() => navigate("/salespersons")} className="p-1.5 rounded-xl text-slate-400 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 dark:hover:text-white transition-all cursor-pointer">
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div className="h-4 w-px bg-slate-200 dark:bg-slate-800" />
@@ -252,14 +252,14 @@ export default function SalespersonDetail() {
             <span className="text-slate-400">Sales Executives</span>
             <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
             <span className="text-slate-900 dark:text-white">{activeRep.name}</span>
-            <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+            <span className="ml-2 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800">
               Command Center
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <button onClick={() => setShowInfoDrawer(true)} className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5">
+        <div className="flex items-center gap-2.5">
+          <button onClick={() => setShowInfoDrawer(true)} className="px-3.5 py-1.5 bg-slate-100/90 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs">
             <Info className="w-3.5 h-3.5 text-slate-500" />
             Employee Information
           </button>
@@ -267,7 +267,7 @@ export default function SalespersonDetail() {
             <Sliders className="w-3.5 h-3.5" />
             Configure Limits
           </button>
-          <button onClick={() => navigate(`/approvals?repId=${activeRep.id}&status=Pending`)} className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 dark:text-slate-900 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer">
+          <button onClick={() => navigate(`/approvals?repId=${activeRep.id}&status=Pending`)} className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer">
             <Shield className="w-3.5 h-3.5" />
             Approvals ({pendingApprovalsCount})
           </button>
@@ -308,46 +308,46 @@ export default function SalespersonDetail() {
           {/* Card 1: Assigned Leads & Conversion Rate */}
           <div
             onClick={() => setActiveTab("active-deals")}
-            className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-1 cursor-pointer hover:border-primary/40 hover:shadow-md transition-all active:scale-[0.99] group"
+            className="zen-card p-5 space-y-1 cursor-pointer hover:border-emerald-300 dark:hover:border-emerald-700 hover:shadow-md transition-all active:scale-[0.99] group"
           >
-            <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block group-hover:text-primary transition-colors">📋 Assigned Leads</span>
-            <p className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">{activeDealsCount} Assigned Leads</p>
+            <span className="text-[10px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider block group-hover:text-emerald-600 transition-colors">📋 Assigned Leads</span>
+            <p className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">{activeDealsCount} Leads</p>
             <span className="text-[10px] text-emerald-600 font-extrabold flex items-center gap-1">
-              ⚡ 40% Lead Conversion Rate
+              ⚡ 40% Conversion
             </span>
           </div>
 
           {/* Card 2: Pipeline Value */}
           <div
             onClick={() => navigate(`/pipeline?ownerId=${activeRep.id}`)}
-            className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-1 cursor-pointer hover:border-primary/40 hover:shadow-md transition-all active:scale-[0.99] group"
+            className="zen-card p-5 space-y-1 cursor-pointer hover:border-emerald-300 dark:hover:border-emerald-700 hover:shadow-md transition-all active:scale-[0.99] group"
           >
-            <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block group-hover:text-primary transition-colors">💰 Pipeline Value</span>
-            <p className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">SAR 5.2M</p>
+            <span className="text-[10px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider block group-hover:text-emerald-600 transition-colors">💰 Pipeline Value</span>
+            <p className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">SAR 5.2M</p>
             <span className="text-[10px] text-slate-400 font-medium">Total Open Volume</span>
           </div>
 
           {/* Card 3: Revenue Closed */}
           <div
             onClick={() => navigate(`/pipeline?ownerId=${activeRep.id}&stage=Won`)}
-            className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-1 cursor-pointer hover:border-primary/40 hover:shadow-md transition-all active:scale-[0.99] group"
+            className="zen-card p-5 space-y-1 cursor-pointer hover:border-emerald-300 dark:hover:border-emerald-700 hover:shadow-md transition-all active:scale-[0.99] group"
           >
-            <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block group-hover:text-primary transition-colors">📈 Revenue Closed (Month)</span>
-            <p className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 tracking-tight">SAR 1.8M</p>
+            <span className="text-[10px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider block group-hover:text-emerald-600 transition-colors">📈 Revenue Closed</span>
+            <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight">SAR 1.8M</p>
             <span className="text-[10px] text-emerald-600 font-medium">+12% vs last month</span>
           </div>
 
           {/* Card 4: Target Achievement */}
           <div
             onClick={() => setActiveTab("performance")}
-            className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-2 cursor-pointer hover:border-primary/40 hover:shadow-md transition-all active:scale-[0.99] group"
+            className="zen-card p-5 space-y-2 cursor-pointer hover:border-emerald-300 dark:hover:border-emerald-700 hover:shadow-md transition-all active:scale-[0.99] group"
           >
             <div className="flex justify-between items-baseline">
-              <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider group-hover:text-primary transition-colors">🎯 Target Progress</span>
+              <span className="text-[10px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider group-hover:text-emerald-600 transition-colors">🎯 Target Progress</span>
               <span className="text-xs font-black text-slate-900 dark:text-white">{targetAchievementPct}%</span>
             </div>
             <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-              <div className="bg-slate-900 dark:bg-white h-full rounded-full transition-all duration-700" style={{ width: `${targetAchievementPct}%` }} />
+              <div className="bg-emerald-600 dark:bg-emerald-500 h-full rounded-full transition-all duration-700" style={{ width: `${targetAchievementPct}%` }} />
             </div>
             <span className="text-[9px] text-slate-400 block text-right">Goal: SAR 2.3M</span>
           </div>
@@ -355,20 +355,20 @@ export default function SalespersonDetail() {
           {/* Card 5: Pending Approvals */}
           <div
             onClick={() => navigate(`/approvals?repId=${activeRep.id}&status=Pending`)}
-            className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-1 cursor-pointer hover:border-primary/40 hover:shadow-md transition-all active:scale-[0.99] group"
+            className="zen-card p-5 space-y-1 cursor-pointer hover:border-emerald-300 dark:hover:border-emerald-700 hover:shadow-md transition-all active:scale-[0.99] group"
           >
-            <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block group-hover:text-primary transition-colors">⏳ Pending Approvals</span>
-            <p className="text-2xl font-extrabold text-amber-600 dark:text-amber-400 tracking-tight">{pendingApprovalsCount} Pending</p>
+            <span className="text-[10px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider block group-hover:text-emerald-600 transition-colors">⏳ Pending Approvals</span>
+            <p className="text-2xl font-black text-amber-600 dark:text-amber-400 tracking-tight">{pendingApprovalsCount} Pending</p>
             <span className="text-[10px] text-amber-600 font-medium">Requires Signoff</span>
           </div>
 
           {/* Card 6: Follow-ups Due Today */}
           <div
             onClick={() => setActiveTab("todays-tasks")}
-            className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-1 cursor-pointer hover:border-primary/40 hover:shadow-md transition-all active:scale-[0.99] group"
+            className="zen-card p-5 space-y-1 cursor-pointer hover:border-emerald-300 dark:hover:border-emerald-700 hover:shadow-md transition-all active:scale-[0.99] group"
           >
-            <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block group-hover:text-primary transition-colors">📞 Follow-ups Today</span>
-            <p className="text-2xl font-extrabold text-blue-600 dark:text-blue-400 tracking-tight">{followupsTodayCount} Follow-ups</p>
+            <span className="text-[10px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider block group-hover:text-emerald-600 transition-colors">📞 Follow-ups Today</span>
+            <p className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">{followupsTodayCount} Tasks</p>
             <span className="text-[10px] text-slate-400 font-medium">3 Meetings Scheduled</span>
           </div>
 

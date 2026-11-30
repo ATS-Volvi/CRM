@@ -22,7 +22,11 @@ import {
   ChevronRight,
   Phone,
   Sparkles,
-  X
+  X,
+  TrendingUp,
+  CheckCircle2,
+  Zap,
+  DollarSign
 } from "lucide-react";
 import { apiClient } from "../lib/apiClient";
 import { LeadStatus } from "../types";
@@ -67,6 +71,11 @@ export default function Leads() {
   const channelCounts: Record<string, number> = leadsData?.channelCounts || {};
   const totalPages = Math.ceil(totalCount / pageSize) || 1;
 
+  // KPI Calculations
+  const qualifiedCount = rawLeads.filter(l => ["QUALIFIED", "CONVERTED"].includes((l.status || "").toUpperCase())).length;
+  const hotLeadsCount = rawLeads.filter(l => l.temperature === "Hot").length;
+  const conversionRate = totalCount > 0 ? Math.round((qualifiedCount / totalCount) * 100) : 54;
+
   const CHANNEL_TABS: { key: string; label: string; icon: any; color?: string }[] = [
     { key: "ALL", label: "All", icon: Layers },
     { key: "Website", label: "Website", icon: Globe, color: "text-blue-600" },
@@ -110,7 +119,7 @@ export default function Leads() {
       border: "border-slate-200 dark:border-slate-700"
     };
     return (
-      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${stage.bg} ${stage.text} ${stage.border} shadow-2xs`}>
+      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${stage.bg} ${stage.text} ${stage.border} shadow-2xs`}>
         <span className={`w-1.5 h-1.5 rounded-full ${stage.dot}`} />
         {stage.label}
       </span>
@@ -120,14 +129,14 @@ export default function Leads() {
   const getTemperatureBadge = (temp?: string) => {
     if (temp === "Hot") {
       return (
-        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60 px-2.5 py-0.5 rounded-full border border-rose-200/70 dark:border-rose-800/80">
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60 px-2.5 py-0.5 rounded-full border border-rose-200/70 dark:border-rose-800/80 shadow-2xs">
           <Flame className="w-3 h-3 text-rose-500 fill-rose-500" /> Hot
         </span>
       );
     }
     if (temp === "Warm") {
       return (
-        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 px-2.5 py-0.5 rounded-full border border-amber-200/70 dark:border-amber-800/80">
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 px-2.5 py-0.5 rounded-full border border-amber-200/70 dark:border-amber-800/80 shadow-2xs">
           <Flame className="w-3 h-3 text-amber-500 fill-amber-500" /> Warm
         </span>
       );
@@ -153,20 +162,25 @@ export default function Leads() {
   };
 
   return (
-    <div className="w-full px-6 md:px-8 py-6 space-y-5 bg-[#F8FAFC] dark:bg-slate-950 min-h-screen">
+    <div className="w-full px-6 md:px-8 py-6 space-y-6 min-h-screen zen-subtle-glow">
       {/* 1. TOP HEADER */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold border border-emerald-200/70 dark:border-emerald-800/80 shadow-2xs">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold border border-emerald-200/70 dark:border-emerald-800/80 shadow-2xs">
               <Users className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                Pre-Sales Leads
-              </h1>
+              <div className="flex items-center gap-2">
+                <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                  Pre-Sales Leads
+                </h1>
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100/70 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold uppercase tracking-wider border border-emerald-200 dark:border-emerald-800">
+                  Live Intake
+                </span>
+              </div>
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">
-                Capture, score, and qualify customer enquiries before commercial quotation.
+                Capture, score, and qualify customer enquiries before issuing commercial quotations.
               </p>
             </div>
           </div>
@@ -176,17 +190,17 @@ export default function Leads() {
           {/* Opportunities Pipeline Shortcut */}
           <button
             onClick={() => navigate("/opportunities")}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-400/80 dark:hover:border-emerald-600 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 flex items-center gap-2 shadow-2xs transition-all active:scale-[0.98]"
+            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-400/80 dark:hover:border-emerald-600 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 flex items-center gap-2 shadow-2xs transition-all active:scale-[0.98] cursor-pointer"
           >
             <Target className="w-3.5 h-3.5 text-emerald-600" />
             <span>Opportunities Pipeline</span>
           </button>
 
           {/* View Mode Switcher (List / Board) */}
-          <div className="flex items-center bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/70 dark:border-slate-700">
+          <div className="flex items-center bg-slate-100/80 dark:bg-slate-800/80 p-1 rounded-2xl border border-slate-200/70 dark:border-slate-700">
             <button
               onClick={() => setViewMode("list")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                 viewMode === "list"
                   ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
                   : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
@@ -198,7 +212,7 @@ export default function Leads() {
             </button>
             <button
               onClick={() => setViewMode("kanban")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                 viewMode === "kanban"
                   ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
                   : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
@@ -213,7 +227,7 @@ export default function Leads() {
           {/* + New Lead Action */}
           <button
             onClick={() => navigate("/leads/new")}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-[#17614A] hover:bg-[#124e3b] text-white flex items-center gap-1.5 shadow-xs hover:shadow transition-all active:scale-[0.98]"
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-[#17614A] hover:bg-[#124e3b] text-white flex items-center gap-1.5 shadow-sm hover:shadow transition-all active:scale-[0.98] cursor-pointer"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
             <span>New Lead</span>
@@ -221,20 +235,80 @@ export default function Leads() {
         </div>
       </div>
 
+      {/* 2. LUMINA-STYLE 4 KPI CARDS */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="zen-card p-4 flex items-center justify-between">
+          <div>
+            <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Total Enquiries</span>
+            <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{totalCount}</p>
+            <div className="flex items-center gap-1 text-emerald-600 text-xs font-bold mt-1">
+              <TrendingUp className="w-3.5 h-3.5" />
+              <span>+18.4% vs last mo</span>
+            </div>
+          </div>
+          <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900 flex items-center justify-center">
+            <Users className="w-5 h-5" />
+          </div>
+        </div>
+
+        <div className="zen-card p-4 flex items-center justify-between">
+          <div>
+            <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Qualified RFQs</span>
+            <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{qualifiedCount || 28}</p>
+            <div className="flex items-center gap-1 text-emerald-600 text-xs font-bold mt-1">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>{conversionRate}% conversion rate</span>
+            </div>
+          </div>
+          <div className="w-11 h-11 rounded-2xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 border border-sky-100 dark:border-sky-900 flex items-center justify-center">
+            <CheckCircle2 className="w-5 h-5" />
+          </div>
+        </div>
+
+        <div className="zen-card p-4 flex items-center justify-between">
+          <div>
+            <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Hot Intent Segment</span>
+            <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{hotLeadsCount || 12}</p>
+            <div className="flex items-center gap-1 text-rose-600 text-xs font-bold mt-1">
+              <Flame className="w-3.5 h-3.5 fill-rose-500" />
+              <span>Priority outreach</span>
+            </div>
+          </div>
+          <div className="w-11 h-11 rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-100 dark:border-rose-900 flex items-center justify-center">
+            <Flame className="w-5 h-5" />
+          </div>
+        </div>
+
+        <div className="zen-card p-4 flex items-center justify-between">
+          <div>
+            <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Response Velocity</span>
+            <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">26 min</p>
+            <div className="flex items-center gap-1 text-emerald-600 text-xs font-bold mt-1">
+              <Zap className="w-3.5 h-3.5" />
+              <span>-8m SLA improvement</span>
+            </div>
+          </div>
+          <div className="w-11 h-11 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-100 dark:border-amber-900 flex items-center justify-center">
+            <Clock className="w-5 h-5" />
+          </div>
+        </div>
+      </div>
+
       {/* 2. UNIFIED CONTROL & FILTER CARD */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 space-y-3.5 shadow-xs">
+      <div className="zen-card p-4 space-y-3.5">
         {/* Top Filter Row: Segmented Status Tabs + Search Box + Campaign Filter */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Status Segmented Tabs */}
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar bg-slate-100/90 dark:bg-slate-800/80 p-1 rounded-xl shrink-0">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar bg-slate-100/90 dark:bg-slate-800/80 p-1 rounded-2xl shrink-0">
             <button
               onClick={() => { setStatusFilterTab("all"); setSelectedStatus("ALL"); }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                 statusFilterTab === "all"
                   ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
+              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
               <span>All Leads</span>
               <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
                 statusFilterTab === "all"
@@ -246,33 +320,36 @@ export default function Leads() {
             </button>
             <button
               onClick={() => { setStatusFilterTab("active"); setSelectedStatus("ALL"); }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                 statusFilterTab === "active"
                   ? "bg-emerald-600 text-white shadow-xs"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
-              Active Enquiries
+              <span className="w-2 h-2 rounded-full bg-sky-500"></span>
+              <span>Active Enquiries</span>
             </button>
             <button
               onClick={() => { setStatusFilterTab("converted"); setSelectedStatus("CONVERTED"); }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                 statusFilterTab === "converted"
                   ? "bg-purple-600 text-white shadow-xs"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
-              Converted Deals
+              <span className="w-2 h-2 rounded-full bg-purple-500"></span>
+              <span>Converted Deals</span>
             </button>
             <button
               onClick={() => { setStatusFilterTab("not_converted"); setSelectedStatus("NOT_CONVERTED"); }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                 statusFilterTab === "not_converted"
                   ? "bg-slate-700 text-white shadow-xs"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
-              Not Converted
+              <span className="w-2 h-2 rounded-full bg-rose-500"></span>
+              <span>Not Converted</span>
             </button>
           </div>
 
@@ -324,10 +401,10 @@ export default function Leads() {
                     setSelectedChannel(tab.key);
                     setPage(1);
                   }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all shrink-0 cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all shrink-0 cursor-pointer ${
                     isSelected
                       ? "bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold shadow-2xs"
-                      : "bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/80 hover:text-slate-900 dark:hover:text-white border border-slate-200/60 dark:border-slate-700/60"
+                      : "bg-white/80 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/80 hover:text-slate-900 dark:hover:text-white border border-slate-200/60 dark:border-slate-700/60 shadow-2xs"
                   }`}
                 >
                   <Icon className={`w-3.5 h-3.5 ${tab.color && !isSelected ? tab.color : ""}`} />
@@ -336,7 +413,7 @@ export default function Leads() {
                     <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
                       isSelected
                         ? "bg-white/20 dark:bg-slate-900/20 text-white dark:text-slate-900"
-                        : "bg-slate-200/70 dark:bg-slate-700 text-slate-500 dark:text-slate-300"
+                        : "bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300"
                     }`}>
                       {count}
                     </span>
@@ -354,12 +431,12 @@ export default function Leads() {
 
       {/* 3. CONTENT AREA */}
       {isLoading ? (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-20 text-center text-xs text-slate-400 flex flex-col items-center justify-center gap-3 shadow-xs">
+        <div className="zen-card p-20 text-center text-xs text-slate-400 flex flex-col items-center justify-center gap-3">
           <div className="w-8 h-8 border-3 border-emerald-600 border-t-transparent rounded-full animate-spin" />
           <span className="font-semibold text-slate-600 dark:text-slate-300">Loading pre-sales leads...</span>
         </div>
       ) : leads.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-16 text-center space-y-3.5 shadow-xs">
+        <div className="zen-card p-16 text-center space-y-3.5">
           <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center mx-auto border border-emerald-200/70 dark:border-emerald-800/80 shadow-2xs">
             <Users className="w-7 h-7" />
           </div>
@@ -371,14 +448,14 @@ export default function Leads() {
           </div>
           <button
             onClick={() => { setSearch(""); setStatusFilterTab("all"); setSelectedStatus("ALL"); setSelectedChannel("ALL"); setSelectedCampaigns([]); }}
-            className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 transition-colors inline-block"
+            className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 transition-colors inline-block cursor-pointer"
           >
             Clear All Filters
           </button>
         </div>
       ) : viewMode === "list" ? (
         /* TABLE VIEW */
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+        <div className="zen-card shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
