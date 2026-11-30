@@ -35,6 +35,7 @@ import MessageTemplates from "./pages/master-data/MessageTemplates";
 import LineItemCatalog from "./pages/master-data/LineItemCatalog";
 import ProjectSiteLocations from "./pages/master-data/ProjectSiteLocations";
 import DiscountRules from "./pages/master-data/DiscountRules";
+import DiscoveryQuestions from "./pages/master-data/DiscoveryQuestions";
 import Accounts from "./pages/Accounts";
 import Contacts from "./pages/Contacts";
 
@@ -220,6 +221,7 @@ function App() {
                 <Route path="/master-data/kpi-assignments" element={<KpiAssignments />} />
                 <Route path="/master-data/message-templates" element={<MessageTemplates />} />
                 <Route path="/master-data/discount-rules" element={<DiscountRules />} />
+                <Route path="/master-data/discovery-questions" element={<DiscoveryQuestions />} />
               </Route>
             </Route>
           </Route>

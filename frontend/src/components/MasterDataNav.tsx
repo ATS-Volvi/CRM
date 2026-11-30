@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import {
   Package, BookOpen, LayoutTemplate, Target, ChevronRight,
   MessageSquare, Database, MapPin, Percent, Wrench, Layers, BarChart2,
-  List, Building2, ShieldCheck
+  List, Building2, ShieldCheck, PhoneCall
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
@@ -32,6 +32,7 @@ const MASTER_DATA_CATEGORIES: NavCategory[] = [
     icon: Package,
     items: [
       { name: "Line Item Catalog", path: "/master-data/catalog", icon: Package, badge: "Primary" },
+      { name: "5-Min Call Questions", path: "/master-data/discovery-questions", icon: PhoneCall, badge: "Playbook" },
       { name: "Site Locations", path: "/master-data/locations", icon: MapPin, badge: "Mob/Demob" },
       { name: "Price Lists", path: "/price-book", icon: BookOpen },
       { name: "Message Templates", path: "/master-data/message-templates", icon: MessageSquare, badge: "WhatsApp" },

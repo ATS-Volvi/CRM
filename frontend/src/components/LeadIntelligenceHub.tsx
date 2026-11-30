@@ -23,6 +23,10 @@ import {
   HelpCircle
 } from "lucide-react";
 import { apiClient } from "../lib/apiClient";
+import {
+  DEFAULT_DISCOVERY_DIVISIONS,
+  useDiscoveryPlaybooks
+} from "../utils/discoveryPlaybooks";
 
 export type IntelligenceTab = "scope" | "discovery" | "playbook";
 
@@ -97,6 +101,10 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
     }
   };
 
+  // Dynamic 5-Min Discovery Call Playbooks from Master Data
+  const { data: discoveryDivisions = DEFAULT_DISCOVERY_DIVISIONS } = useDiscoveryPlaybooks();
+  const activeDiscoveryDivision = discoveryDivisions.find((d) => d.id === discoveryService);
+
   // Selected technical scoping chips for zero-callback discovery
   const [selectedSpecs, setSelectedSpecs] = useState<string[]>([]);
   const [customDiscoveryNotes, setCustomDiscoveryNotes] = useState<string>("");
@@ -113,13 +121,10 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
     if (!leadId) return;
     setIsSavingSpecs(true);
     try {
-      const divisionLabels: Record<string, string> = {
-        industrial_hydrojetting: "Industrial Services & High-Pressure Hydrojetting (40,000 PSI)",
-        wms_waste_management: "Waste Management Solutions (WMS - NCEC HazMat & Recycling)",
-        heavy_equipment: "Heavy & Light Equipment Rental (Cranes, Super Suckers, Rig Fleet)",
-        tcf_modular_camp: "Temporary Construction Facilities (TCF & Modular Units)",
-        industrial_chem_tank: "Chemical Cleaning & Industrial Tank Decon"
-      };
+      const divisionLabels: Record<string, string> = {};
+      discoveryDivisions.forEach((d) => {
+        divisionLabels[d.id] = d.name;
+      });
 
       masterRequirements.forEach((r: any) => {
         if (r.id && r.name) {
@@ -415,11 +420,11 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                 className="w-full bg-slate-50/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 rounded-xl p-2 text-xs text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all cursor-pointer"
               >
                 <optgroup label="Core Industrial Divisions">
-                  <option value="industrial_hydrojetting">Industrial Services &amp; High-Pressure Hydrojetting (40,000 PSI)</option>
-                  <option value="wms_waste_management">Waste Management Solutions (WMS - NCEC HazMat &amp; Recycling)</option>
-                  <option value="heavy_equipment">Heavy &amp; Light Equipment Rental (Cranes, Super Suckers, Rig Fleet)</option>
-                  <option value="tcf_modular_camp">Temporary Construction Facilities (TCF &amp; Modular Units)</option>
-                  <option value="industrial_chem_tank">Chemical Cleaning &amp; Industrial Tank Decon</option>
+                  {discoveryDivisions.map((div) => (
+                    <option key={div.id} value={div.id}>
+                      {div.name}
+                    </option>
+                  ))}
                 </optgroup>
                 {masterRequirements.length > 0 && (
                   <optgroup label="Commercial Category Masters (11 Categories)">
@@ -432,13 +437,9 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                 )}
               </select>
               <p className="text-[10px] text-slate-600 dark:text-slate-400 leading-tight">
-                {discoveryService === "industrial_hydrojetting" && "➔ Hydrojetting: Confirm line diameter, scale hardness & water point (40k PSI certified lance)."}
-                {discoveryService === "wms_waste_management" && "➔ WMS Sludge: Confirm waste classification (Hazardous/RCJY) & NCEC manifest."}
-                {discoveryService === "heavy_equipment" && "➔ Heavy Equipment: Confirm load tonnage chart, boom radius & Aramco/TUV operator certs."}
-                {discoveryService === "tcf_modular_camp" && "➔ Modular / TCF: Confirm workforce headcount & sewage pumping schedule."}
-                {discoveryService === "industrial_chem_tank" && "➔ Chemical / Decon: Verify metallurgy, volume & H₂S purge standards."}
-                {!["industrial_hydrojetting", "wms_waste_management", "heavy_equipment", "tcf_modular_camp", "industrial_chem_tank"].includes(discoveryService) &&
-                  "➔ Master Division: Commercial scoping & line-item rates mapped from quotation catalog."}
+                {activeDiscoveryDivision
+                  ? `➔ ${activeDiscoveryDivision.hint}`
+                  : "➔ Master Division: Commercial scoping & line-item rates mapped from quotation catalog."}
               </p>
             </div>
 
@@ -637,738 +638,51 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
               </div>
             </div>
 
-            {/* Division-Specific Question Blocks */}
-            {/* 1. INDUSTRIAL SERVICES & HIGH-PRESSURE HYDROJETTING (40,000 PSI) */}
-            {discoveryService === "industrial_hydrojetting" && (
+            {/* Division-Specific Question Blocks (Configured in Master Data -> 5-Min Call Questions) */}
+            {activeDiscoveryDivision && activeDiscoveryDivision.questions.length > 0 && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {/* Q1 */}
-                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
-                  <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-[11px] font-bold text-slate-900 dark:text-white">
-                      1. Target Asset &amp; Fouling Hardness
-                    </span>
-                    <span className="text-[9px] text-amber-700 dark:text-amber-400 font-semibold shrink-0">
-                      Determines PSI &amp; Pump
-                    </span>
+                {activeDiscoveryDivision.questions.map((q, qIdx) => (
+                  <div
+                    key={q.id}
+                    className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all"
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-900 dark:text-white">
+                        {qIdx + 1}. {q.title}
+                      </span>
+                      {q.tag && (
+                        <span className="text-[9px] text-amber-700 dark:text-amber-400 font-semibold shrink-0">
+                          {q.tag}
+                        </span>
+                      )}
+                    </div>
+                    {q.prompt && (
+                      <p className="text-[10px] text-slate-500 leading-tight">
+                        &quot;{q.prompt}&quot;
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {q.options.map((opt) => {
+                        const isSelected = selectedSpecs.includes(opt);
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => toggleSpecChip(opt)}
+                            className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
+                              isSelected
+                                ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
+                                : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
+                            }`}
+                          >
+                            {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                            <span>{opt}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <p className="text-[10px] text-slate-500 leading-tight">
-                    "What asset are we jetting, and what is the fouling material (polymer coke vs scale)?"
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      "Asset: Shell & Tube Exchanger",
-                      "Asset: Process Piping / Headers",
-                      "Asset: Storage Tank Shell",
-                      "Asset: Boiler / Economizer Tubes",
-                      "Fouling: Baked Coke / Polymer (Mandates 40,000 PSI UHP)",
-                      "Fouling: Hard Mineral Scale (25k–35k PSI)",
-                      "Fouling: Soft Sludge / Wax (15k PSI)"
-                    ].map((opt) => {
-                      const isSelected = selectedSpecs.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => toggleSpecChip(opt)}
-                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                            isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
-                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Q2 */}
-                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
-                  <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-[11px] font-bold text-slate-900 dark:text-white">
-                      2. Line Diameter &amp; Lance System Tooling
-                    </span>
-                    <span className="text-[9px] text-cyan-700 dark:text-cyan-400 font-semibold shrink-0">
-                      Nozzle Metallurgy
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 leading-tight">
-                    "What is internal pipe/tube ID, and do we need automated 2-lance / 3-lance indexers?"
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      "Exchanger Tubes: 1/2\" to 1\" ID",
-                      "Process Pipe: 2\" to 6\" ID",
-                      "Main Header: 8\" to 24\" ID",
-                      "Tooling: Automated 2/3-Lance Indexer",
-                      "Tooling: Rigid Lance Machine",
-                      "Tooling: Flexible High-Pressure Hose"
-                    ].map((opt) => {
-                      const isSelected = selectedSpecs.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => toggleSpecChip(opt)}
-                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                            isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
-                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Q3 */}
-                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
-                  <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-[11px] font-bold text-slate-900 dark:text-white">
-                      3. Site Water Supply (Utility Point)
-                    </span>
-                    <span className="text-[9px] text-blue-700 dark:text-blue-400 font-semibold shrink-0">
-                      Stops Idle Charges
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 leading-tight">
-                    "Is continuous fresh water available within 50m, or must we mobilize water tanker shuttles?"
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      "Continuous Fresh Water Supply Available on Site (< 50m)",
-                      "Contractor Water Tanker Shuttle Required (Supplied by Us)",
-                      "Closed-Loop Effluent Recycling Filter Required"
-                    ].map((opt) => {
-                      const isSelected = selectedSpecs.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => toggleSpecChip(opt)}
-                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                            isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
-                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Q4 */}
-                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
-                  <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-[11px] font-bold text-slate-900 dark:text-white">
-                      4. Effluent Washout &amp; Vacuum Evacuation
-                    </span>
-                    <span className="text-[9px] text-purple-700 dark:text-purple-400 font-semibold shrink-0">
-                      Waste Containment
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 leading-tight">
-                    "Can washout water drain into plant trench, or is a Super Sucker vacuum truck needed in tandem?"
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      "Washout Drains into Plant Effluent Trench",
-                      "Super Sucker Tandem Evacuation Required (Concurrent Vacuum)",
-                      "Poly Containment Berm Required"
-                    ].map((opt) => {
-                      const isSelected = selectedSpecs.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => toggleSpecChip(opt)}
-                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                            isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
-                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 2. WASTE MANAGEMENT SOLUTIONS (WMS - NCEC HAZMAT & RECYCLING) */}
-            {discoveryService === "wms_waste_management" && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {/* Q1 */}
-                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
-                  <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-[11px] font-bold text-slate-900 dark:text-white">
-                      1. Physical State &amp; Storage Containment
-                    </span>
-                    <span className="text-[9px] text-amber-700 dark:text-amber-400 font-semibold shrink-0">
-                      Vehicle Selection
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 leading-tight">
-                    "Is waste pumpable liquid, thick sludge, or solid cake? In sumps, IBCs, or drums?"
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      "State: Pumpable Liquid / Slurry",
-                      "State: Viscous Heavy Sludge",
-                      "State: Dry Solid / Centrifuge Cake",
-                      "Storage: Underground Sump / Concrete Pit",
-                      "Storage: 1,000L Intermediate Bulk Containers (IBC)",
-                      "Storage: 55-Gallon UN Steel Drums"
-                    ].map((opt) => {
-                      const isSelected = selectedSpecs.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => toggleSpecChip(opt)}
-                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                            isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
-                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Q2 */}
-                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
-                  <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-[11px] font-bold text-slate-900 dark:text-white">
-                      2. Hazard Classification &amp; MSDS Lab Report
-                    </span>
-                    <span className="text-[9px] text-rose-700 dark:text-rose-400 font-semibold shrink-0">
-                      Mandatory Gate Pass
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 leading-tight">
-                    "Do you have an MSDS or lab assay? Is it hydrocarbon, acidic/caustic, or toxic H2S?"
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      "MSDS / Certified Lab Assay Available",
-                      "Hazard: Hydrocarbon / Heavy Oily Sludge",
-                      "Hazard: Acidic / Caustic Corrosive Waste",
-                      "Hazard: High H2S / Toxic Volatiles Present",
-                      "Non-Hazardous Industrial Waste"
-                    ].map((opt) => {
-                      const isSelected = selectedSpecs.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => toggleSpecChip(opt)}
-                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                            isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
-                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Q3 */}
-                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
-                  <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-[11px] font-bold text-slate-900 dark:text-white">
-                      3. Total Volume &amp; Removal Frequency
-                    </span>
-                    <span className="text-[9px] text-blue-700 dark:text-blue-400 font-semibold shrink-0">
-                      Fleet Logistics
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 leading-tight">
-                    "What is total quantity (m³ or tons), and is it a 1-time emergency or recurring hauling?"
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      "Volume: 10 to 50 m³",
-                      "Volume: 50 to 200 m³",
-                      "Volume: 200+ m³ Large Batch Project",
-                      "Cadence: One-Time Rapid Clearance (< 48h)",
-                      "Cadence: Recurring Scheduled Hauling Contract"
-                    ].map((opt) => {
-                      const isSelected = selectedSpecs.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => toggleSpecChip(opt)}
-                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                            isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
-                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Q4 */}
-                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
-                  <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-[11px] font-bold text-slate-900 dark:text-white">
-                      4. Disposal Facility &amp; Destruction Certificate
-                    </span>
-                    <span className="text-[9px] text-emerald-700 dark:text-emerald-400 font-semibold shrink-0">
-                      NCEC Compliance
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 leading-tight">
-                    "Do you require certified NCEC Green Manifests, and is disposal mandated at Bee'ah or EDCO?"
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      "NCEC Green Manifest & Certificate of Destruction Required",
-                      "Mandated Facility: Bee'ah Jubail",
-                      "Mandated Facility: EDCO Dammam/Jubail",
-                      "Mandated Facility: SEPCO Yanbu / Western Province"
-                    ].map((opt) => {
-                      const isSelected = selectedSpecs.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => toggleSpecChip(opt)}
-                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                            isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
-                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 3. HEAVY & LIGHT EQUIPMENT RENTAL (CRANES, SUPER SUCKERS, RIG FLEET) */}
-            {discoveryService === "heavy_equipment" && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {/* Q1 */}
-                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
-                  <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-[11px] font-bold text-slate-900 dark:text-white">
-                      1. Single Lift Weight &amp; Working Radius
-                    </span>
-                    <span className="text-[9px] text-amber-700 dark:text-amber-400 font-semibold shrink-0">
-                      Load Chart Sizing
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 leading-tight">
-                    "What is max single lift weight (tons) AND working radius (meters from crane center)?"
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      "Single Lift Weight: < 15 Metric Tons",
-                      "Single Lift Weight: 15 to 45 Metric Tons",
-                      "Single Lift Weight: 50 to 100+ Metric Tons",
-                      "Working Radius: < 12m from Center Pin",
-                      "Working Radius: 15 to 30 Meters",
-                      "Boom Tip Height: 20 to 50+ Meters"
-                    ].map((opt) => {
-                      const isSelected = selectedSpecs.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => toggleSpecChip(opt)}
-                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                            isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
-                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Q2 */}
-                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
-                  <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-[11px] font-bold text-slate-900 dark:text-white">
-                      2. Third-Party Inspection &amp; Operator Badging
-                    </span>
-                    <span className="text-[9px] text-purple-700 dark:text-purple-400 font-semibold shrink-0">
-                      Gate Rejection Risk
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 leading-tight">
-                    "Does machine and operator require Aramco-approved cards, TUV, or SABIC plant stickers?"
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      "Saudi Aramco Certified Operator & Machine Sticker",
-                      "TUV Third-Party Certified & Valid Sticker",
-                      "SABIC Plant Security Entry Induction Badge",
-                      "Standard Commercial Civil Contractor Induction"
-                    ].map((opt) => {
-                      const isSelected = selectedSpecs.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => toggleSpecChip(opt)}
-                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                            isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
-                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Q3 */}
-                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
-                  <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-[11px] font-bold text-slate-900 dark:text-white">
-                      3. Ground Compaction &amp; Outrigger Pad Area
-                    </span>
-                    <span className="text-[9px] text-slate-700 dark:text-slate-400 font-semibold shrink-0">
-                      Civil Ground Safety
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 leading-tight">
-                    "Is ground paved concrete/asphalt, or uncompacted desert soil requiring steel outrigger mats?"
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      "Setup Ground: Paved Concrete / Heavy Asphalt",
-                      "Setup Ground: Uncompacted Soil (Steel Spreader Mats Required)",
-                      "Overhead Power Line / Underground Utility Clearance Confirmed"
-                    ].map((opt) => {
-                      const isSelected = selectedSpecs.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => toggleSpecChip(opt)}
-                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                            isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
-                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Q4 */}
-                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
-                  <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-[11px] font-bold text-slate-900 dark:text-white">
-                      4. Rental Terms &amp; Operating Shift Schedule
-                    </span>
-                    <span className="text-[9px] text-emerald-700 dark:text-emerald-400 font-semibold shrink-0">
-                      Commercial Rate Basis
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 leading-tight">
-                    "Is rate 'Wet' (operator + fuel included) or 'Dry', and is it single shift vs 24/7 continuous?"
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      "Wet Rate (Certified Operator + Fuel + Maintenance Included)",
-                      "Dry Rate (Bare Equipment Only - Client Supplies Fuel & Driver)",
-                      "Shift: Single Shift (10 Hours / Day)",
-                      "Shift: 24/7 Continuous Double Shift"
-                    ].map((opt) => {
-                      const isSelected = selectedSpecs.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => toggleSpecChip(opt)}
-                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                            isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
-                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 4. TEMPORARY CONSTRUCTION FACILITIES (TCF & MODULAR UNITS) */}
-            {discoveryService === "tcf_modular_camp" && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {/* Q1 */}
-                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
-                  <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-[11px] font-bold text-slate-900 dark:text-white">
-                      1. Unit Type &amp; Floor Plan Configuration
-                    </span>
-                    <span className="text-[9px] text-indigo-700 dark:text-indigo-400 font-semibold shrink-0">
-                      Civil Blueprint
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 leading-tight">
-                    "What specific modular layout is needed (12x3m office, ensuite executive, ablution block, guard house)?"
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      "Layout: 12m x 3m Open Workstation Office",
-                      "Layout: Executive Site Cabin with Ensuite Restroom",
-                      "Layout: 40-Man Ablution / Restroom Block",
-                      "Layout: Workforce Dining Mess Hall & Kitchen",
-                      "Layout: Security Guard House & Gate Office"
-                    ].map((opt) => {
-                      const isSelected = selectedSpecs.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => toggleSpecChip(opt)}
-                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                            isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
-                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Q2 */}
-                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
-                  <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-[11px] font-bold text-slate-900 dark:text-white">
-                      2. Power Generation &amp; Electrical Distribution
-                    </span>
-                    <span className="text-[9px] text-amber-700 dark:text-amber-400 font-semibold shrink-0">
-                      HVAC &amp; Generator
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 leading-tight">
-                    "Is grid power available at boundary, or do we provide a diesel generator + fuel tanker package?"
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      "Dedicated Diesel Generator + Fuel Tanker Service Required",
-                      "Synchronized Generator Package with Main DB Distribution",
-                      "Grid Power Hookup Available at Site Boundary"
-                    ].map((opt) => {
-                      const isSelected = selectedSpecs.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => toggleSpecChip(opt)}
-                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                            isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
-                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Q3 */}
-                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
-                  <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-[11px] font-bold text-slate-900 dark:text-white">
-                      3. Potable Water &amp; Sewage Servicing Cycle
-                    </span>
-                    <span className="text-[9px] text-cyan-700 dark:text-cyan-400 font-semibold shrink-0">
-                      Recurring Service
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 leading-tight">
-                    "Do you require external water booster tanks &amp; sewage holding tanks with scheduled vacuum pumping?"
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      "Potable Water Booster Tank + Scheduled Refill Service",
-                      "Underground Sewage Holding Tank + Scheduled Vacuum Pumping",
-                      "Client Self-Manages Utilities & Sanitary Drainage"
-                    ].map((opt) => {
-                      const isSelected = selectedSpecs.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => toggleSpecChip(opt)}
-                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                            isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
-                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Q4 */}
-                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
-                  <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-[11px] font-bold text-slate-900 dark:text-white">
-                      4. Site Pad Grading &amp; Crane Offloading
-                    </span>
-                    <span className="text-[9px] text-slate-700 dark:text-slate-400 font-semibold shrink-0">
-                      Rigging &amp; Placement
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 leading-tight">
-                    "Is pad leveled/compacted, and will site crane offload flatbeds or do we mobilize a boom truck?"
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      "Pad is Leveled & Compacted Gravel/Concrete (Client Offloads)",
-                      "Mobilize Contractor Boom Truck / Mobile Crane for Placement",
-                      "Aramco Camp Security Fence & Lighting Required"
-                    ].map((opt) => {
-                      const isSelected = selectedSpecs.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => toggleSpecChip(opt)}
-                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                            isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
-                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 5. CHEMICAL CLEANING & INDUSTRIAL TANK DECON (BACKWARD COMPATIBLE) */}
-            {discoveryService === "industrial_chem_tank" && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
-                  <span className="text-[11px] font-bold text-slate-900 dark:text-white block">
-                    1. System Metallurgy &amp; Chemical Loop
-                  </span>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      "Metallurgy: Carbon Steel Loop",
-                      "Metallurgy: Stainless Steel 304/316",
-                      "Target: H2S Scavenging & Degassing",
-                      "Target: Pyrophoric Iron Sulfide Neutralization",
-                      "Target: Pickling & Passivation"
-                    ].map((opt) => {
-                      const isSelected = selectedSpecs.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => toggleSpecChip(opt)}
-                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                            isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
-                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/60 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/70 space-y-2 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-all">
-                  <span className="text-[11px] font-bold text-slate-900 dark:text-white block">
-                    2. Chemical Waste &amp; Safety Permits
-                  </span>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      "Effluent Neutralization Required on Site",
-                      "Off-Site Acid/Caustic HazMat Hauling to EDCO/Bee'ah",
-                      "Confined Space Entry (CSE) with Breathing Air Trailer",
-                      "Aramco Hot/Cold Work Permit Verified"
-                    ].map((opt) => {
-                      const isSelected = selectedSpecs.includes(opt);
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => toggleSpecChip(opt)}
-                          className={`text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all duration-150 cursor-pointer flex items-center gap-1.5 border ${
-                            isSelected
-                              ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25 font-bold"
-                              : "bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-emerald-500 hover:bg-emerald-50/20 shadow-2xs"
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                ))}
               </div>
             )}
 
