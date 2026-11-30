@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate, Link } from "react-router-dom";
@@ -29,7 +29,8 @@ import {
   Check,
   Zap,
   Eye,
-  EyeOff
+  EyeOff,
+  X
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -106,7 +107,18 @@ export default function MyDashboard() {
     queryFn: async () => {
       const res = await apiClient.get("/api/v1/notifications");
       return Array.isArray(res) ? res : res?.data || [];
-    }
+    },
+    refetchInterval: 8000
+  });
+
+  // Fetch Real Customer Inbound Replies (WhatsApp, Email, etc.)
+  const { data: inboundRepliesData, refetch: refetchInboundReplies } = useQuery({
+    queryKey: ["inbound-customer-replies"],
+    queryFn: async () => {
+      const res = await apiClient.get("/api/v1/activities?direction=inbound&limit=30");
+      return Array.isArray(res) ? res : res?.data || [];
+    },
+    refetchInterval: 8000 // Poll every 8s for live incoming replies
   });
 
   const handleRefreshAll = () => {
@@ -114,11 +126,89 @@ export default function MyDashboard() {
     refetchOpps();
     refetchTasks();
     refetchNotifications();
+    refetchInboundReplies();
   };
 
   const leads: any[] = Array.isArray(leadsData) ? leadsData : [];
   const opportunities: any[] = Array.isArray(oppsData) ? oppsData : [];
   const notifications: any[] = Array.isArray(notificationsData) ? notificationsData : [];
+
+  // Inbound customer replies aggregation
+  const inboundReplies: any[] = useMemo(() => {
+    const raw = Array.isArray(inboundRepliesData) ? inboundRepliesData : [];
+    // Also extract inbound notification replies if any exists in notifications
+    const notifReplies = notifications
+      .filter((n: any) => n.type === "whatsapp_inbound" || (n.title && n.title.toLowerCase().includes("reply")))
+      .map((n: any) => {
+        const leadId = n.link ? n.link.replace("/leads/", "") : (n.actionUrl ? n.actionUrl.replace("/leads/", "") : "");
+        const senderName = n.title ? n.title.replace("💬 WhatsApp Reply from ", "").replace("🛑 WhatsApp Opt-Out: ", "").replace("📲 New WhatsApp Lead: ", "") : "Customer";
+        return {
+          id: `notif-${n.id}`,
+          leadId,
+          type: "whatsapp_sms",
+          direction: "inbound",
+          notes: n.message,
+          outcome: n.title,
+          createdAt: n.createdAt,
+          isRead: n.isRead,
+          lead: {
+            id: leadId,
+            company: senderName,
+            firstName: senderName
+          }
+        };
+      });
+
+    const combined = [...raw];
+    notifReplies.forEach(nr => {
+      if (!combined.some(c => (c.leadId && c.leadId === nr.leadId) || (c.notes && c.notes === nr.notes))) {
+        combined.push(nr);
+      }
+    });
+
+    return combined.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [inboundRepliesData, notifications]);
+
+  // Dropdown open state
+  const [isRepliesDropdownOpen, setIsRepliesDropdownOpen] = useState(false);
+  const repliesDropdownRef = useRef<HTMLDivElement>(null);
+
+  // Real-time pop-up state when a new reply arrives
+  const [activeReplyPopup, setActiveReplyPopup] = useState<any | null>(null);
+  const previousLatestReplyIdRef = useRef<string | null>(null);
+
+  // Click outside listener for replies dropdown
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (repliesDropdownRef.current && !repliesDropdownRef.current.contains(event.target as Node)) {
+        setIsRepliesDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // Detect newly arriving replies in real-time and trigger pop-up
+  useEffect(() => {
+    if (inboundReplies.length > 0) {
+      const latest = inboundReplies[0];
+      if (previousLatestReplyIdRef.current && previousLatestReplyIdRef.current !== latest.id) {
+        // A brand new reply arrived! Show instant pop-up toast banner
+        setActiveReplyPopup(latest);
+      }
+      previousLatestReplyIdRef.current = latest.id;
+    }
+  }, [inboundReplies]);
+
+  // Auto-dismiss the popup banner after 12 seconds
+  useEffect(() => {
+    if (activeReplyPopup) {
+      const timer = setTimeout(() => {
+        setActiveReplyPopup(null);
+      }, 12000);
+      return () => clearTimeout(timer);
+    }
+  }, [activeReplyPopup]);
 
   // Metrics Calculation
   const newLeads = leads.filter((l) => (l.status || "").toUpperCase() === "NEW");
@@ -336,7 +426,73 @@ export default function MyDashboard() {
   const urgentActionsCount = overdueTasks.length + tasks.length + newLeads.length;
 
   return (
-    <div className="zen-subtle-glow p-6 md:p-8 space-y-6 max-w-[1440px] mx-auto min-h-screen">
+    <div className="zen-subtle-glow p-6 md:p-8 space-y-6 max-w-[1440px] mx-auto min-h-screen relative">
+      {/* ── REAL-TIME NEW REPLY POP-UP BANNER ────────────────────────────────── */}
+      {activeReplyPopup && (
+        <div className="fixed top-6 right-6 z-50 max-w-md w-full animate-fade-in pointer-events-auto">
+          <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-2 border-emerald-500/70 shadow-2xl rounded-3xl p-4 sm:p-5 space-y-3 ring-4 ring-emerald-500/10">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#17614A] to-emerald-600 text-white flex items-center justify-center font-bold shadow-md shadow-emerald-700/20 shrink-0 animate-pulse">
+                  <MessageSquare className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-black uppercase tracking-wider bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-300/60 font-mono">
+                      New Customer Reply
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-semibold">
+                      {formatDateSafe(activeReplyPopup.createdAt, "h:mm a", "Just now")}
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white mt-1">
+                    {activeReplyPopup.lead?.company || `${activeReplyPopup.lead?.firstName || ''} ${activeReplyPopup.lead?.lastName || ''}`.trim() || activeReplyPopup.outcome?.replace("💬 WhatsApp Reply from ", "") || "Customer"}
+                  </h3>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setActiveReplyPopup(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                title="Dismiss"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 rounded-xl p-3 border border-slate-100 dark:border-slate-800 leading-relaxed font-normal">
+              "{activeReplyPopup.notes || "Customer responded on WhatsApp."}"
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setActiveReplyPopup(null)}
+                className="px-3.5 py-1.5 text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 rounded-xl transition-colors cursor-pointer"
+              >
+                Dismiss
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const targetLeadId = activeReplyPopup.leadId || activeReplyPopup.lead?.id;
+                  setActiveReplyPopup(null);
+                  if (targetLeadId) {
+                    navigate(`/leads/${targetLeadId}`);
+                  } else {
+                    navigate("/leads");
+                  }
+                }}
+                className="px-4 py-2 bg-gradient-to-r from-[#17614A] to-emerald-600 hover:from-emerald-700 hover:to-emerald-800 text-white text-xs font-black rounded-xl shadow-md shadow-emerald-700/20 flex items-center gap-1.5 transition-all cursor-pointer"
+              >
+                <span>Open Lead &amp; Reply</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* 1. TOP HEADER (Mockup Header with Greeting, Live Date & Action Buttons) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -432,18 +588,6 @@ export default function MyDashboard() {
           {/* Quick Floating Action Pills for Active Pipeline Management */}
           <div className="relative z-10 pt-4 border-t border-slate-200/60 dark:border-slate-800 flex items-center gap-2.5 flex-wrap">
             <button
-              onClick={() => navigate("/pipeline")}
-              className="group flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/95 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 shadow-2xs hover:border-blue-400 hover:bg-blue-50/50 dark:hover:bg-slate-700 hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer"
-            >
-              <div className="w-6 h-6 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
-                <Target className="w-3.5 h-3.5" />
-              </div>
-              <span className="text-xs font-bold text-slate-700 dark:text-slate-200 group-hover:text-blue-700 dark:group-hover:text-blue-300">
-                Pipeline Kanban
-              </span>
-            </button>
-
-            <button
               onClick={() => navigate("/quotes")}
               className="group flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/95 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 shadow-2xs hover:border-emerald-400 hover:bg-emerald-50/50 dark:hover:bg-slate-700 hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer"
             >
@@ -477,22 +621,147 @@ export default function MyDashboard() {
               )}
             </button>
 
-            <button
-              onClick={handleOpenNotificationDrawer}
-              className="group flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/95 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 shadow-2xs hover:border-purple-400 hover:bg-purple-50/50 dark:hover:bg-slate-700 hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer"
-            >
-              <div className="w-6 h-6 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
-                <MessageSquare className="w-3.5 h-3.5" />
-              </div>
-              <span className="text-xs font-bold text-slate-700 dark:text-slate-200 group-hover:text-purple-700 dark:group-hover:text-purple-300">
-                Replies
-              </span>
-              {unreadRepliesCount > 0 && (
-                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-200/60">
-                  {unreadRepliesCount}
+            {/* 3. REPLIES PILL & LIVE INBOUND FLYOUT */}
+            <div className="relative" ref={repliesDropdownRef}>
+              <button
+                type="button"
+                onClick={() => setIsRepliesDropdownOpen(!isRepliesDropdownOpen)}
+                className={`group flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/95 dark:bg-slate-800/90 border shadow-2xs hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer ${
+                  isRepliesDropdownOpen 
+                    ? "border-purple-500 ring-2 ring-purple-500/20 bg-purple-50/40" 
+                    : "border-slate-200/90 dark:border-slate-700/80 hover:border-purple-400 hover:bg-purple-50/50"
+                }`}
+              >
+                <div className="w-6 h-6 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                  <MessageSquare className="w-3.5 h-3.5" />
+                </div>
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-200 group-hover:text-purple-700 dark:group-hover:text-purple-300">
+                  Replies
                 </span>
+                {inboundReplies.length > 0 && (
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-200/60 animate-pulse">
+                    {inboundReplies.length}
+                  </span>
+                )}
+                <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${isRepliesDropdownOpen ? "rotate-180 text-purple-600" : ""}`} />
+              </button>
+
+              {/* INBOUND REPLIES FLYOUT DROPDOWN */}
+              {isRepliesDropdownOpen && (
+                <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl shadow-2xl z-50 p-4 space-y-3 animate-fade-in backdrop-blur-xl">
+                  {/* Header */}
+                  <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 flex items-center justify-center">
+                        <MessageSquare className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h4 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
+                          Customer Inbound Replies
+                        </h4>
+                        <p className="text-[10px] text-slate-400">
+                          Live WhatsApp &amp; Email replies
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-200">
+                      {inboundReplies.length} Messages
+                    </span>
+                  </div>
+
+                  {/* Replies List */}
+                  <div className="max-h-80 overflow-y-auto space-y-2 no-scrollbar pr-0.5">
+                    {inboundReplies.length === 0 ? (
+                      <div className="py-8 text-center space-y-2">
+                        <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto">
+                          <Inbox className="w-5 h-5" />
+                        </div>
+                        <p className="text-xs font-bold text-slate-600 dark:text-slate-300">No customer replies yet</p>
+                        <p className="text-[10px] text-slate-400 max-w-[200px] mx-auto">
+                          Inbound messages from WhatsApp and Email will appear here in real-time.
+                        </p>
+                      </div>
+                    ) : (
+                      inboundReplies.map((reply: any) => {
+                        const targetLeadId = reply.leadId || reply.lead?.id;
+                        const clientName = reply.lead?.company || `${reply.lead?.firstName || ''} ${reply.lead?.lastName || ''}`.trim() || reply.outcome?.replace("💬 WhatsApp Reply from ", "") || "Customer";
+                        const channelLabel = reply.type === "email" ? "Email" : "WhatsApp";
+                        const isWhatsApp = reply.type === "whatsapp_sms" || !reply.type || reply.type.includes("whatsapp");
+
+                        return (
+                          <div
+                            key={reply.id}
+                            onClick={() => {
+                              setIsRepliesDropdownOpen(false);
+                              if (targetLeadId) {
+                                navigate(`/leads/${targetLeadId}`);
+                              } else {
+                                navigate("/leads");
+                              }
+                            }}
+                            className="p-3 rounded-2xl border border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-800/40 hover:bg-purple-50/60 dark:hover:bg-purple-950/30 hover:border-purple-200 dark:hover:border-purple-800/60 transition-all cursor-pointer group space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                                <span className="font-extrabold text-xs text-slate-900 dark:text-white truncate group-hover:text-purple-700 dark:group-hover:text-purple-300">
+                                  {clientName}
+                                </span>
+                              </div>
+                              <span className="text-[10px] font-semibold text-slate-400 shrink-0 whitespace-nowrap">
+                                {formatDateSafe(reply.createdAt, "MMM d, h:mm a")}
+                              </span>
+                            </div>
+
+                            <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+                              "{reply.notes || "Customer sent a new message."}"
+                            </p>
+
+                            <div className="flex items-center justify-between pt-1">
+                              <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                isWhatsApp 
+                                  ? "bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60" 
+                                  : "bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200/60"
+                              }`}>
+                                {isWhatsApp ? "💬 WhatsApp" : "✉️ Email"}
+                              </span>
+                              <span className="text-[10px] font-bold text-purple-600 dark:text-purple-400 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                                Open Lead &amp; Chat <ArrowRight className="w-3 h-3" />
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {/* Footer */}
+                  {inboundReplies.length > 0 && (
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsRepliesDropdownOpen(false);
+                          navigate("/leads");
+                        }}
+                        className="text-slate-500 hover:text-slate-900 dark:hover:text-white font-bold transition-colors text-[11px] cursor-pointer"
+                      >
+                        View All Leads →
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          refetchInboundReplies();
+                        }}
+                        className="text-purple-600 hover:text-purple-700 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+                      >
+                        <RefreshCw className="w-3 h-3" /> Refresh Feed
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
-            </button>
+            </div>
           </div>
         </div>
 

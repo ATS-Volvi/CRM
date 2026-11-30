@@ -1,6 +1,6 @@
 import { useAuth } from "../context/AuthContext";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { apiClient } from "../lib/apiClient";
 import { 
@@ -21,11 +21,8 @@ import {
   Mail,
   Share2,
   PackagePlus,
-  Search,
   Check,
-  Plus,
-  Tag,
-  Boxes
+  Plus
 } from "lucide-react";
 
 // Master Data Fallback Presets ensuring instant zero-lag rendering
@@ -135,23 +132,6 @@ export default function LeadCreate() {
   const [source, setSource] = useState("Direct Phone Call");
   const [expectedValue, setExpectedValue] = useState("");
   const [notes, setNotes] = useState("");
-  const [customerSearch, setCustomerSearch] = useState("");
-
-  // Deliverables package selector popover state
-  const [isPackagePickerOpen, setIsPackagePickerOpen] = useState(false);
-  const [packageSearch, setPackageSearch] = useState("");
-  const packagePickerRef = useRef<HTMLDivElement>(null);
-
-  // Close package picker on outside click
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (packagePickerRef.current && !packagePickerRef.current.contains(event.target as Node)) {
-        setIsPackagePickerOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
 
   useEffect(() => {
     if (!salespersonId && user?.id) {
@@ -211,7 +191,7 @@ export default function LeadCreate() {
     }
   });
 
-  // Master Data Queries - staleTime 0 ensures fresh live sync
+  // Master Data Queries
   const { data: rawCustomers, isLoading: isLoadingCustomers } = useQuery<any>({
     queryKey: ["masterData_accounts"],
     queryFn: async () => {
@@ -233,7 +213,7 @@ export default function LeadCreate() {
     refetchOnMount: "always"
   });
 
-  const { data: rawSalespersons, isLoading: isLoadingSalespersons } = useQuery<any>({
+  const { data: rawSalespersons } = useQuery<any>({
     queryKey: ["masterData_salespersons"],
     queryFn: async () => {
       try {
@@ -268,7 +248,7 @@ export default function LeadCreate() {
     refetchOnMount: "always"
   });
 
-  const { data: rawRequirements, isLoading: isLoadingReqs } = useQuery<any>({
+  const { data: rawRequirements } = useQuery<any>({
     queryKey: ["masterData_requirements"],
     queryFn: async () => {
       try {
@@ -290,7 +270,6 @@ export default function LeadCreate() {
     else if (rawCustomers?.accounts && Array.isArray(rawCustomers.accounts) && rawCustomers.accounts.length > 0) list = rawCustomers.accounts;
     else list = FALLBACK_MASTER_ACCOUNTS;
 
-    // Merge any missing fallback items
     FALLBACK_MASTER_ACCOUNTS.forEach(fb => {
       if (!list.some(item => item.id === fb.id || item.name.toLowerCase() === fb.name.toLowerCase())) {
         list.push(fb);
@@ -328,7 +307,7 @@ export default function LeadCreate() {
     return list;
   }, [rawRequirements]);
 
-  // Lead Sources combined from master data + standard presets
+  // Lead Sources
   const leadSourceOptions = useMemo(() => {
     const list: string[] = [];
     if (Array.isArray(rawLeadSources)) {
@@ -347,31 +326,9 @@ export default function LeadCreate() {
     return list;
   }, [rawLeadSources]);
 
-  // Filtered customer list for search
-  const filteredCustomers = useMemo(() => {
-    if (!customerSearch.trim()) return customers;
-    const q = customerSearch.toLowerCase();
-    return customers.filter(c => 
-      (c.name && c.name.toLowerCase().includes(q)) ||
-      (c.primaryContactName && c.primaryContactName.toLowerCase().includes(q)) ||
-      (c.email && c.email.toLowerCase().includes(q))
-    );
-  }, [customers, customerSearch]);
-
   const selectedClient = useMemo(() => {
     return customers.find(c => c.id === clientId);
   }, [customers, clientId]);
-
-  // Filtered packages for picker
-  const filteredRequirements = useMemo(() => {
-    if (!packageSearch.trim()) return requirements;
-    const q = packageSearch.toLowerCase();
-    return requirements.filter(r => 
-      (r.name && r.name.toLowerCase().includes(q)) ||
-      (r.category && r.category.toLowerCase().includes(q)) ||
-      (r.description && r.description.toLowerCase().includes(q))
-    );
-  }, [requirements, packageSearch]);
 
   // Auto-select salesperson if not set
   useEffect(() => {
@@ -453,8 +410,6 @@ export default function LeadCreate() {
         items
       }
     ]);
-    setIsPackagePickerOpen(false);
-    setPackageSearch("");
   };
 
   const handleRemoveGroup = (requirementId: string) => {
@@ -490,11 +445,16 @@ export default function LeadCreate() {
     "• Budget pre-approved by client procurement"
   ];
 
+  // Quick packages for one-click add
+  const popularPackages = useMemo(() => {
+    return requirements.slice(0, 4);
+  }, [requirements]);
+
   // Compute total item count
   const totalItemCount = selectedGroups.reduce((acc, g) => acc + g.items.reduce((sum: number, it: any) => sum + (it.quantity || 0), 0), 0);
 
   return (
-    <div className="w-full max-w-[1380px] mx-auto p-4 md:p-6 space-y-6 animate-fade-in font-sans">
+    <div className="w-full max-w-[1380px] mx-auto pt-2 pb-8 px-4 md:px-6 space-y-6 animate-fade-in font-sans">
       
       {/* Top Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/80 dark:border-slate-800">
@@ -508,7 +468,7 @@ export default function LeadCreate() {
             <h1 className="text-2xl md:text-3xl font-black text-slate-900 dark:text-white tracking-tight">Create New Lead</h1>
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 shadow-2xs">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              Connected to Master Data
+              High-Speed Intake
             </span>
           </div>
         </div>
@@ -550,12 +510,7 @@ export default function LeadCreate() {
               <Briefcase className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">1. Lead & Account Details</h2>
-                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-200/60">
-                  Master Data Linked
-                </span>
-              </div>
+              <h2 className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">1. Lead & Account Details</h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">Core client relationship, commercial value, and attribution channel</p>
             </div>
           </div>
@@ -653,91 +608,59 @@ export default function LeadCreate() {
           </div>
         )}
 
-        {/* Input Grid */}
+        {/* Harmonious Balanced Grid Layout */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
           
           {/* Row 1: Client Account (8 cols) & Salesperson (4 cols) */}
-          <div className="md:col-span-8 space-y-2">
-            <div className="flex justify-between items-center">
-              <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
-                Client / Customer Account <span className="text-rose-500">*</span>
-              </label>
-              <div className="flex items-center gap-2">
-                {isLoadingCustomers && (
-                  <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                    <Loader2 className="w-3 h-3 animate-spin" /> Syncing Master Accounts...
-                  </span>
-                )}
-                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200/80">
-                  {customers.length} Master Accounts
-                </span>
-              </div>
-            </div>
+          <div className="md:col-span-8 space-y-1.5">
+            <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+              Client / Customer Account <span className="text-rose-500">*</span>
+            </label>
 
-            {/* Account Search & Select */}
-            <div className="space-y-1.5">
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                  <Building2 className="w-4 h-4 text-emerald-600" />
-                </div>
-                <select 
-                  value={clientId} 
-                  onChange={e => setClientId(e.target.value)}
-                  className="w-full appearance-none pl-10 pr-10 bg-slate-50/90 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-xl py-2.5 text-xs text-slate-900 dark:text-white font-bold focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs cursor-pointer transition-all hover:bg-slate-100/70"
-                >
-                  <option value="">Select an Existing Customer ({customers.length} accounts loaded)...</option>
-                  {filteredCustomers.map(c => (
-                    <option key={c.id} value={c.id} className="text-slate-900 bg-white dark:text-white dark:bg-slate-800 py-1 font-semibold">
-                      {c.name} {c.primaryContactName ? `• ${c.primaryContactName}` : ""}
-                    </option>
-                  ))}
-                </select>
-                <div className="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-slate-400">
-                  <ChevronDown className="w-4 h-4" />
-                </div>
+            <div className="relative">
+              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                <Building2 className="w-4 h-4 text-emerald-600" />
               </div>
-
-              {/* Quick Filter Search */}
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                  <Search className="w-3.5 h-3.5" />
-                </div>
-                <input 
-                  type="text"
-                  value={customerSearch}
-                  onChange={e => setCustomerSearch(e.target.value)}
-                  placeholder="Quick search master accounts (e.g. Al-Fanar, Aramco, NEOM)..."
-                  className="w-full pl-9 pr-3 py-1.5 bg-slate-100/60 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                />
+              <select 
+                value={clientId} 
+                onChange={e => setClientId(e.target.value)}
+                className="w-full appearance-none pl-10 pr-10 bg-slate-50/90 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-xl py-2.5 text-xs text-slate-900 dark:text-white font-bold focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs cursor-pointer transition-all hover:bg-slate-100/70"
+              >
+                <option value="">Select an Existing Customer...</option>
+                {customers.map(c => (
+                  <option key={c.id} value={c.id} className="text-slate-900 bg-white dark:text-white dark:bg-slate-800 py-1 font-semibold">
+                    {c.name} {c.primaryContactName ? `• ${c.primaryContactName}` : ""}
+                  </option>
+                ))}
+              </select>
+              <div className="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-slate-400">
+                <ChevronDown className="w-4 h-4" />
               </div>
             </div>
 
             {/* Selected Client Dossier Pill */}
             {selectedClient && (
-              <div className="mt-2 p-3.5 bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/90 dark:border-emerald-800/80 rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs animate-fade-in shadow-2xs">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white font-black text-xs flex items-center justify-center shadow-xs">
+              <div className="mt-2 p-3 bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/90 dark:border-emerald-800/80 rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs animate-fade-in shadow-2xs">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white font-black text-xs flex items-center justify-center shadow-xs">
                     {(selectedClient.name || "C").charAt(0).toUpperCase()}
                   </div>
                   <div>
-                    <div className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      {selectedClient.name}
-                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 dark:bg-emerald-900 px-1.5 py-0.2 rounded">Master Record</span>
-                    </div>
+                    <div className="font-extrabold text-slate-900 dark:text-white">{selectedClient.name}</div>
                     <div className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
-                      Primary Contact: <strong className="text-slate-800 dark:text-slate-200">{selectedClient.primaryContactName || "Eng. Field Officer"}</strong>
+                      Primary Contact: <strong className="text-slate-800 dark:text-slate-200">{selectedClient.primaryContactName || "Standard Contact"}</strong>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 text-[11px] text-slate-600 dark:text-slate-300">
+                <div className="flex items-center gap-2.5 text-[11px] text-slate-600 dark:text-slate-300">
                   {selectedClient.phone && (
-                    <span className="flex items-center gap-1 font-semibold bg-white dark:bg-slate-800 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700">
+                    <span className="flex items-center gap-1 font-semibold bg-white dark:bg-slate-800 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700">
                       <Phone className="w-3 h-3 text-emerald-600" /> {selectedClient.phone}
                     </span>
                   )}
                   {selectedClient.email && (
-                    <span className="flex items-center gap-1 font-semibold bg-white dark:bg-slate-800 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700">
+                    <span className="flex items-center gap-1 font-semibold bg-white dark:bg-slate-800 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700">
                       <Mail className="w-3 h-3 text-emerald-600" /> {selectedClient.email}
                     </span>
                   )}
@@ -755,15 +678,10 @@ export default function LeadCreate() {
           </div>
 
           {/* Assigned Representative (4 cols) */}
-          <div className="md:col-span-4 space-y-2">
-            <div className="flex justify-between items-center">
-              <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
-                Assigned Representative <span className="text-rose-500">*</span>
-              </label>
-              <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200/80">
-                {salespersons.length} Reps
-              </span>
-            </div>
+          <div className="md:col-span-4 space-y-1.5">
+            <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+              Assigned Representative <span className="text-rose-500">*</span>
+            </label>
 
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -785,14 +703,10 @@ export default function LeadCreate() {
                 <ChevronDown className="w-4 h-4" />
               </div>
             </div>
-
-            <div className="text-[11px] text-slate-400 font-medium">
-              Representative assigned for customer follow-up & quota tracking
-            </div>
           </div>
 
           {/* Row 2: Project Name (8 cols) & Expected Value (4 cols) */}
-          <div className="md:col-span-8 space-y-2">
+          <div className="md:col-span-8 space-y-1.5">
             <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
               Project / Requirement Name <span className="text-rose-500">*</span>
             </label>
@@ -805,7 +719,7 @@ export default function LeadCreate() {
             />
           </div>
 
-          <div className="md:col-span-4 space-y-2">
+          <div className="md:col-span-4 space-y-1.5">
             <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
               Expected Value (SAR)
             </label>
@@ -826,7 +740,7 @@ export default function LeadCreate() {
           </div>
 
           {/* Row 3: Industry & Chips (8 cols) & Source Channel (4 cols) */}
-          <div className="md:col-span-8 space-y-2">
+          <div className="md:col-span-8 space-y-1.5">
             <div className="flex items-center justify-between">
               <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
                 Lead Type / Industry
@@ -838,7 +752,7 @@ export default function LeadCreate() {
                     key={tag}
                     type="button"
                     onClick={() => setLeadType(tag)}
-                    className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
+                    className={`text-[10px] font-bold px-2.5 py-0.5 rounded-lg border transition-all cursor-pointer ${
                       leadType === tag 
                         ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs" 
                         : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200/70"
@@ -858,16 +772,11 @@ export default function LeadCreate() {
             />
           </div>
 
-          {/* Source Channel (4 cols) with custom styled select */}
-          <div className="md:col-span-4 space-y-2">
-            <div className="flex justify-between items-center">
-              <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
-                Source Channel <span className="text-rose-500">*</span>
-              </label>
-              <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200/80">
-                {leadSourceOptions.length} Channels
-              </span>
-            </div>
+          {/* Source Channel (4 cols) */}
+          <div className="md:col-span-4 space-y-1.5">
+            <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+              Source Channel <span className="text-rose-500">*</span>
+            </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                 <Share2 className="w-4 h-4 text-emerald-600" />
@@ -893,7 +802,7 @@ export default function LeadCreate() {
 
       </div>
 
-      {/* SECTION 2: SERVICE SPECIFICATIONS & DELIVERABLES (CONNECTED TO MASTER DATA) */}
+      {/* SECTION 2: SERVICE SPECIFICATIONS & SCOPE DELIVERABLES */}
       <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5">
         
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
@@ -906,8 +815,8 @@ export default function LeadCreate() {
                 <h2 className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">
                   2. Service Specifications & Scope Deliverables
                 </h2>
-                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200/80">
-                  {requirements.length} Master Packages
+                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
+                  Optional
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -916,121 +825,65 @@ export default function LeadCreate() {
             </div>
           </div>
           
-          {/* Robust Custom Interactive Master Data Package Picker */}
-          <div className="relative" ref={packagePickerRef}>
-            <button
-              type="button"
-              onClick={() => setIsPackagePickerOpen(!isPackagePickerOpen)}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 rounded-xl text-xs font-black shadow-2xs cursor-pointer transition-all active:scale-95"
+          {/* Robust Native Select Dropdown for Master Deliverable Packages */}
+          <div className="relative min-w-[280px]">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-emerald-700 dark:text-emerald-400">
+              <PackagePlus className="w-4 h-4" />
+            </div>
+            <select
+              value=""
+              onChange={e => {
+                if (e.target.value) {
+                  handleAddServiceCategory(e.target.value);
+                }
+              }}
+              className="w-full appearance-none pl-9 pr-9 py-2 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 rounded-xl text-xs font-bold focus:outline-none cursor-pointer shadow-2xs hover:bg-emerald-100/70 transition-all"
             >
-              <PackagePlus className="w-4 h-4 text-emerald-600" />
-              <span>+ Add Deliverable Package</span>
-              <span className="ml-1 px-1.5 py-0.2 bg-emerald-200/60 dark:bg-emerald-800/80 rounded-md text-[10px] font-bold">
-                {requirements.length}
-              </span>
-              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isPackagePickerOpen ? "rotate-180" : ""}`} />
-            </button>
-
-            {/* Dropdown Menu Popover */}
-            {isPackagePickerOpen && (
-              <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-50 p-3 space-y-2.5 animate-fade-in">
-                <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-                  <span className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <Boxes className="w-3.5 h-3.5 text-emerald-600" /> Master Data Catalog
-                  </span>
-                  <span className="text-[10px] text-slate-400 font-bold">
-                    {filteredRequirements.length} available
-                  </span>
-                </div>
-
-                {/* Search in packages */}
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
-                    <Search className="w-3.5 h-3.5" />
-                  </div>
-                  <input
-                    type="text"
-                    value={packageSearch}
-                    onChange={e => setPackageSearch(e.target.value)}
-                    placeholder="Search package (e.g. 250kVA, BESS, Camp)..."
-                    className="w-full pl-8 pr-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                    autoFocus
-                  />
-                </div>
-
-                {/* Package List */}
-                <div className="max-h-64 overflow-y-auto space-y-1.5 pr-1">
-                  {filteredRequirements.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-slate-400">
-                      No packages match your search
-                    </div>
-                  ) : (
-                    filteredRequirements.map(pkg => {
-                      const isAdded = selectedGroups.some(g => g.requirementId === pkg.id);
-                      return (
-                        <div 
-                          key={pkg.id}
-                          onClick={() => !isAdded && handleAddServiceCategory(pkg.id)}
-                          className={`p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2.5 cursor-pointer ${
-                            isAdded 
-                              ? "bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 opacity-60 cursor-default" 
-                              : "bg-slate-50/70 dark:bg-slate-800/60 hover:bg-emerald-50/80 dark:hover:bg-emerald-950/40 border-slate-200/80 dark:border-slate-700 hover:border-emerald-300"
-                          }`}
-                        >
-                          <div className="space-y-0.5">
-                            <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                              {pkg.name}
-                              {isAdded && (
-                                <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1.5 rounded">
-                                  Added
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-2 text-[10px] text-slate-500">
-                              <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                                {pkg.category || "General Scope"}
-                              </span>
-                              <span>•</span>
-                              <span>{pkg.lineItems?.length || 0} line items</span>
-                            </div>
-                          </div>
-
-                          {!isAdded && (
-                            <button
-                              type="button"
-                              className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-black shadow-2xs"
-                            >
-                              + Add
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            )}
+              <option value="">+ Add Deliverable Package ({requirements.length} available)...</option>
+              {requirements.map(pkg => (
+                <option key={pkg.id} value={pkg.id} className="text-slate-900 bg-white dark:text-white dark:bg-slate-800 font-semibold py-1">
+                  {pkg.name} ({pkg.category || "Catalog"} • {pkg.lineItems?.length || 0} items)
+                </option>
+              ))}
+            </select>
+            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-emerald-700 dark:text-emerald-400">
+              <ChevronDown className="w-4 h-4" />
+            </div>
           </div>
         </div>
 
         {selectedGroups.length === 0 ? (
-          <div className="p-6 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl bg-slate-50/50 dark:bg-slate-850/30 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
-            <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
-              <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
-                <Layers className="w-4 h-4 text-slate-400" />
+          <div className="p-6 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl bg-slate-50/50 dark:bg-slate-850/30 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
+                <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+                  <Layers className="w-4 h-4 text-slate-400" />
+                </div>
+                <div>
+                  <div className="font-bold text-slate-700 dark:text-slate-200">No deliverable packages attached yet</div>
+                  <div className="text-[11px] text-slate-400">Use the dropdown above or click a popular package below to attach catalog line items.</div>
+                </div>
               </div>
-              <div>
-                <div className="font-bold text-slate-700 dark:text-slate-200">No deliverable packages attached yet</div>
-                <div className="text-[11px] text-slate-400">Click "+ Add Deliverable Package" above to attach structured line items from Master Data.</div>
+              <div className="text-slate-400 text-[11px] font-semibold bg-white dark:bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 self-start sm:self-auto">
+                Can be tuned later
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsPackagePickerOpen(true)}
-              className="text-emerald-700 dark:text-emerald-300 font-bold text-xs bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100/70 transition-all cursor-pointer"
-            >
-              Browse Catalog ({requirements.length} packages)
-            </button>
+
+            {/* Quick add popular packages chips */}
+            <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/60 flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Quick Add:</span>
+              {popularPackages.map(pkg => (
+                <button
+                  key={pkg.id}
+                  type="button"
+                  onClick={() => handleAddServiceCategory(pkg.id)}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 bg-white dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-emerald-300 transition-all cursor-pointer shadow-2xs"
+                >
+                  <Plus className="w-3 h-3 text-emerald-600" />
+                  {pkg.name}
+                </button>
+              ))}
+            </div>
           </div>
         ) : (
           <div className="space-y-4">
@@ -1124,7 +977,7 @@ export default function LeadCreate() {
         )}
       </div>
 
-      {/* SECTION 3: DISCOVERY SCOPE & DETAILED NOTES */}
+      {/* SECTION 3: SCOPE SPECIFICATIONS & DISCOVERY NOTES */}
       <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
@@ -1164,7 +1017,7 @@ export default function LeadCreate() {
       </div>
 
       {/* Floating Bottom Quick Action Dock */}
-      <div className="flex items-center justify-between p-4 bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-xl sticky bottom-4 z-20">
+      <div className="flex items-center justify-between p-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-xl sticky bottom-4 z-20">
         <div className="text-xs font-semibold text-slate-600 dark:text-slate-300 hidden sm:flex items-center gap-2">
           {selectedClient ? (
             <span className="flex items-center gap-1.5">

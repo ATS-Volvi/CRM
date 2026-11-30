@@ -1,13 +1,17 @@
 import { Request, Response } from "express";
-import { Activity, User } from "@nexus-crm/database";
+import { Activity, User, Lead } from "@nexus-crm/database";
 import { checkRecordAccess } from "../services/handoffAccessService";
 import { checkAndAutoAdvanceLead } from "../services/leadStageAutomationService";
 
 export const getLeadActivities = async (req: Request, res: Response) => {
   try {
     const { leadId } = req.params;
-    const { accountId, dealId } = req.query;
+    const { accountId, dealId, direction, limit } = req.query;
     const where: any = {};
+
+    if (direction) {
+      where.direction = direction;
+    }
 
     if (leadId && leadId !== "all") {
       where.leadId = leadId;
@@ -24,12 +28,14 @@ export const getLeadActivities = async (req: Request, res: Response) => {
     const activities = await Activity.findAll({ 
       where,
       include: [
-        { model: User, as: "createdBy", attributes: ["id", "name", "email", "role"] }
+        { model: User, as: "createdBy", attributes: ["id", "name", "email", "role"] },
+        { model: Lead, as: "lead", attributes: ["id", "firstName", "lastName", "company", "phone", "email"] }
       ],
       order: [
         ['pinned', 'DESC'],
         ['createdAt', 'DESC']
-      ]
+      ],
+      limit: limit ? Math.min(Number(limit), 100) : 50
     });
     res.json(activities);
   } catch (error: any) {
