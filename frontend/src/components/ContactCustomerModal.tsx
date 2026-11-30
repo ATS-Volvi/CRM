@@ -307,9 +307,6 @@ export const ContactCustomerModal: React.FC<ContactCustomerModalProps> = ({
                       Site Visit
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                    Field technician must visit the facility for equipment staging, UHP hydrojetting measurement, or Aramco/RCJY gate access.
-                  </p>
                 </div>
 
                 <div className="mt-3 pt-2 border-t border-emerald-200/60 dark:border-emerald-900/60 text-[10px] font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1">
@@ -342,9 +339,6 @@ export const ContactCustomerModal: React.FC<ContactCustomerModalProps> = ({
                       Direct Quote
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                    Standard catalog pricing, remote specifications, or client-provided drawings. No physical field survey required.
-                  </p>
                 </div>
 
                 <div className="mt-3 pt-2 border-t border-blue-200/60 dark:border-blue-900/60 text-[10px] font-bold text-blue-800 dark:text-blue-300 flex items-center gap-1">
