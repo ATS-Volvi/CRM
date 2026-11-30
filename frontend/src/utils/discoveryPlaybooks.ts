@@ -22,58 +22,59 @@ export const DEFAULT_DISCOVERY_DIVISIONS: DiscoveryDivision[] = [
   {
     id: "cat_01_portable_cabins",
     name: "CAT-01: Portable Cabins – Sale & Modification (FACEC)",
-    hint: "Portable Cabins (Per SQM / Unit): Confirm cabin dimensions, layout, AC/electrical specs, and modification scope.",
+    hint: "Portable Cabins (Per SQM / Unit): Confirm cabin type, built-up SQM, Split AC 1.5T qty, modification works & mobilization.",
     questions: [
       {
         id: "cat01_q1",
-        title: "Cabin Purpose & Scope Type",
-        tag: "Pricing Basis (SQM / Unit)",
-        prompt: "Is this a new cabin purchase (office/accommodation/electrical), or modification/repair of an existing cabin?",
+        title: "Cabin Type & Work Scope",
+        tag: "Exact Catalogue Item",
+        prompt: "Are you purchasing a new office/accommodation cabin, a special-purpose electrical unit, or modifying an existing cabin?",
         options: [
-          "Cabin Sale: Site Office / Accommodation (Per SQM)",
-          "Cabin Sale: Special Purpose / Electrical Unit (Per Unit)",
-          "Cabin Modification: Door Relocation & Gypsum Board Works",
-          "Cabin Repair / Refurbishment Works",
-          "Cabin Accessories: Split AC Supply & Installation"
+          "Portable Cabin Office / Accommodation – Sale (Per SQM)",
+          "Special Purpose / Electrical Unit Cabin – Sale (Per Unit)",
+          "Cabin Modification – Door Relocation & Gypsum Board Works",
+          "Add-On: Split AC 1.5 Ton with Installation"
         ]
       },
       {
         id: "cat01_q2",
-        title: "Dimensions, Quantity & Built-Up Area",
-        tag: "SQM Calculation",
-        prompt: "What are the cabin dimensions (e.g. 12x3m, 6x3m), total units needed, and approximate SQM?",
+        title: "Dimensions, Built-Up Area (SQM) & Quantity",
+        tag: "SQM Pricing",
+        prompt: "What are the cabin dimensions (e.g. 12×3m = 36 SQM, 6×3m = 18 SQM) and total number of units?",
         options: [
           "Size: 12m × 3m (36 SQM Standard Office)",
-          "Size: 6m × 3m (18 SQM Compact Unit)",
-          "Size: Custom / Multi-Unit Joined Complex",
-          "Qty: 1 to 3 Units",
-          "Qty: 4 to 10 Units",
-          "Qty: 10+ Units Project Batch"
+          "Size: 6m × 3m (18 SQM Compact Cabin)",
+          "Size: Custom / Joined Multi-Cabin Complex",
+          "Quantity: 1 to 3 Units",
+          "Quantity: 4 to 10 Units",
+          "Quantity: 10+ Units Project Batch"
         ]
       },
       {
         id: "cat01_q3",
-        title: "Fit-Out, AC & Electrical Specifications",
-        tag: "MEP & Accessories",
-        prompt: "Do you require split AC units, partition walls, pantry/washroom, or Aramco/SABIC fire-rated spec?",
+        title: "AC, Electrical & Interior Fit-Out",
+        tag: "Accessories & Spec",
+        prompt: "How many 1.5T Split ACs per cabin, and do you need partitions, pantry/washroom, or Aramco/SABIC fire-rated spec?",
         options: [
-          "Standard Commercial Spec (Sandwich Panel + Vinyl Floor)",
-          "Aramco / SABIC Fire-Rated Spec Required",
-          "Include Split AC Units (1.5T / 2T)",
-          "Include Internal Partitions & Executive Restroom",
-          "Include Electrical DB, Lighting & Data Points"
+          "1× Split AC 1.5 Ton per Cabin",
+          "2× Split AC 1.5 Ton per Cabin",
+          "Internal Partitions / Executive Restroom / Pantry",
+          "Standard Commercial Spec (Sandwich Panel + Vinyl)",
+          "Aramco / SABIC Fire-Rated Spec Required"
         ]
       },
       {
         id: "cat01_q4",
-        title: "Delivery, Crane Offloading & Site Pad",
-        tag: "CAT-11 Mob/Demob",
-        prompt: "Is the site pad leveled, and should we include flatbed transport + crane offloading?",
+        title: "Delivery, Crane Offloading & Timeline",
+        tag: "CAT-11 Mob + Timeline",
+        prompt: "Should we include cabin mobilization to site, is the pad ready, and when is delivery needed?",
         options: [
-          "Include Flatbed Transport & Crane Offloading",
-          "Client Handles Offloading at Site (Delivery Only)",
-          "Site Pad Leveled & Compacted Ready",
-          "Site Inspection Required Before Fabrication"
+          "Include Cabin Mobilization to Site (Per Trip)",
+          "Client Pickup / Handles Offloading at Site",
+          "Urgent Delivery (< 1 Week)",
+          "Scheduled Delivery (2–4 Weeks)",
+          "PO Ready / Immediate Approval",
+          "Budgetary / Tender Stage Quote"
         ]
       }
     ]
@@ -81,44 +82,45 @@ export const DEFAULT_DISCOVERY_DIVISIONS: DiscoveryDivision[] = [
   {
     id: "cat_02_portable_toilets_sale",
     name: "CAT-02: Portable Toilets – Sale (FACEC)",
-    hint: "Portable Toilets Sale (Per Unit): Confirm unit count, Western/Eastern spec, water/waste tank capacity & delivery.",
+    hint: "Portable Toilets Sale (1.2×1.8×3m on wheels, single occupancy): Confirm quantity, fixture spec, delivery & timeline.",
     questions: [
       {
         id: "cat02_q1",
-        title: "Unit Type & Quantity",
-        tag: "Unit Pricing",
-        prompt: "How many single-occupancy mobile toilets are required, and what fixture type?",
+        title: "Unit Specification & Quantity",
+        tag: "Per Unit Sale",
+        prompt: "How many mobile single-occupancy toilets (1.2 × 1.8 × 3m on wheels) do you need, and Western or Eastern fixture?",
         options: [
-          "Mobile Toilet – Single Occupancy (Western Seat)",
-          "Mobile Toilet – Single Occupancy (Eastern / Squat)",
-          "VIP / Executive Portable Toilet with Washbasin",
-          "Qty: 1 to 5 Units",
-          "Qty: 6 to 20 Units",
-          "Qty: 20+ Units Bulk Order"
+          "Mobile Toilet (1.2 × 1.8 × 3m, On Wheels, Single Occupancy)",
+          "Fixture: Western Seat",
+          "Fixture: Eastern / Squat",
+          "Quantity: 1 to 5 Units",
+          "Quantity: 6 to 15 Units",
+          "Quantity: 15+ Units Bulk Order"
         ]
       },
       {
         id: "cat02_q2",
-        title: "Build Spec, Tanks & Accessories",
-        tag: "Spec & Compliance",
-        prompt: "Do units need integrated freshwater/holding tanks, exhaust fan, lighting, or heavy-duty fiberglass?",
+        title: "Water/Waste Tank & Accessories",
+        tag: "Technical Spec",
+        prompt: "Do you need standard onboard fresh/septic tanks, exhaust fan/lighting, or direct sewer hookup?",
         options: [
-          "Integrated Fresh Water & Waste Holding Tanks",
-          "Direct Plumbing / Sewer Hookup Ready",
-          "Heavy-Duty FRP / Industrial Grade Body",
-          "Include LED Light, Exhaust Fan & Mirror"
+          "Integrated Fresh Water & Septic Holding Tanks",
+          "Direct Site Plumbing / Sewer Hookup",
+          "Include Exhaust Fan, LED Light & Washbasin",
+          "Heavy-Duty Industrial / Aramco Site Grade"
         ]
       },
       {
         id: "cat02_q3",
-        title: "Delivery & Mobilization",
-        tag: "Logistics",
-        prompt: "Where is delivery required, and do you need us to offload & position units on site?",
+        title: "Delivery, Mobilization & Decision Timeline",
+        tag: "Logistics & PO",
+        prompt: "Should we quote site mobilization per trip or client yard pickup, and how soon do you need delivery?",
         options: [
-          "Include Delivery & Positioning to Site",
+          "Include Transportation / Mobilization to Site",
           "Client Pickup from FACEC Yard",
           "Urgent Delivery (< 48 Hours)",
-          "Standard Lead Time (3–7 Days)"
+          "Standard Lead Time (3–7 Days)",
+          "PO Ready / Ready to Order"
         ]
       }
     ]
@@ -126,45 +128,46 @@ export const DEFAULT_DISCOVERY_DIVISIONS: DiscoveryDivision[] = [
   {
     id: "cat_03_portable_toilets_rental",
     name: "CAT-03: Portable Toilets – Rental & Service (FFHAT)",
-    hint: "Portable Toilets Rental (Monthly Rent + Per Service): Confirm unit count, rental duration, sewage/water service frequency.",
+    hint: "4ft Portable Toilet Rental (Monthly Rent + Sewage Removal + 300L Water Fill): Confirm qty, months, service frequency & mob/demob.",
     questions: [
       {
         id: "cat03_q1",
-        title: "Rental Quantity & Duration",
-        tag: "Monthly Rent Basis",
-        prompt: "How many 4ft portable toilets do you need, and for how many months?",
+        title: "4ft Toilet Quantity & Rental Duration",
+        tag: "Monthly Rent",
+        prompt: "How many 4-feet portable toilets do you need, and for how many months?",
         options: [
-          "4 Feet Portable Toilet – Monthly Rental",
-          "Qty: 1 to 5 Units",
-          "Qty: 6 to 15 Units",
-          "Qty: 15+ Units Site Deployment",
+          "4 Feet Portable Toilet – Monthly Rent",
+          "Quantity: 1 to 5 Units",
+          "Quantity: 6 to 15 Units",
+          "Quantity: 15+ Units Site Deployment",
           "Duration: 1 to 3 Months",
-          "Duration: 3 to 12+ Months (Long-Term)"
+          "Duration: 3 to 12+ Months"
         ]
       },
       {
         id: "cat03_q2",
-        title: "Sewage Removal & Water Filling Cadence",
-        tag: "Recurring Servicing",
-        prompt: "How frequently do you need vacuum sewage removal, freshwater refill, and chemical sanitization?",
+        title: "Sewage Removal & 300L Water Refill Frequency",
+        tag: "Per-Service Add-Ons",
+        prompt: "How often do you need septic tank sewage removal and 300L freshwater refilling?",
         options: [
-          "Servicing: Daily (High-Headcount Site)",
-          "Servicing: 3 Times / Week",
-          "Servicing: Weekly Standard Service",
-          "Servicing: On-Call / Per Service Basis",
-          "Include Water Refill + Deodorizer & Consumables"
+          "Include Sewage Removal from 4ft Septic Tank",
+          "Include 300L Fresh Water Tank Refill",
+          "Service Cadence: Daily (High Headcount)",
+          "Service Cadence: 3 Times / Week",
+          "Service Cadence: Weekly",
+          "Service Cadence: On-Call / Per Service"
         ]
       },
       {
         id: "cat03_q3",
-        title: "Mobilization, Site Access & Placement",
-        tag: "Mob/Demob & Gate Pass",
-        prompt: "Are units placed in a single zone or multiple gates, and does the service truck need Aramco/RCJY access?",
+        title: "Mob / Demob & Site Access",
+        tag: "CAT-11 Mob/Demob",
+        prompt: "Should we include both mobilization & de-mobilization per trip, and does the service truck need plant gate passes?",
         options: [
-          "Single Location Cluster Placement",
-          "Multiple Spread-Out Locations on Site",
-          "Service Vacuum Truck Requires Aramco/SABIC Gate Pass",
-          "Include Mob & Demob Charges in Quote"
+          "Include Mobilization + De-Mobilization to Site",
+          "Single Cluster Placement on Site",
+          "Multiple Spread-Out Zones on Site",
+          "Service Truck Requires Aramco / SABIC Gate Pass"
         ]
       }
     ]
@@ -172,56 +175,57 @@ export const DEFAULT_DISCOVERY_DIVISIONS: DiscoveryDivision[] = [
   {
     id: "cat_04_equipment_rental",
     name: "CAT-04: Equipment & Vehicle Rental (FACEC / FFHAT)",
-    hint: "Equipment Rental (Monthly / Lump Sum): Confirm machine/truck type, wet vs dry rate, operator certs & shift schedule.",
+    hint: "Equipment Rental (Min 260 hrs/month day shift, or 2-week Pump LS): Confirm machine type, TUV/Aramco certs, fuel & duration.",
     questions: [
       {
         id: "cat04_q1",
-        title: "Equipment / Vehicle Category",
-        tag: "Fleet Selection",
-        prompt: "Which equipment or vehicles do you need (earthmoving/lifting, trucks with driver, or dewatering/transfer pumps)?",
+        title: "Exact Machine / Truck / Pump Needed",
+        tag: "Fleet Catalogue",
+        prompt: "Which equipment or vehicle from our fleet do you need?",
         options: [
-          "Earthmoving & Lifting (Crane / Forklift / Loader / Excavator)",
-          "Trucks with Driver (Flatbed / Boom Truck / Tipper / Tanker)",
-          "Pumps – Lump Sum Rental (Dewatering / Transfer)",
-          "Super Sucker / Vacuum Tanker Unit",
-          "Light Commercial Vehicles / Crew Buses"
+          "Skid Loader with TUV Operator (Monthly)",
+          "Excavator with TUV Operator (Monthly)",
+          "10 Ton Boom Truck with TUV Operator (Monthly)",
+          "Wheel Loader with TUV Operator (Monthly)",
+          "16 M³ Dump Truck with Driver (Monthly)",
+          "Diesel Centrifugal Pump 100 m³/hr + 100m×2\" Hoses (2-Week LS)"
         ]
       },
       {
         id: "cat04_q2",
-        title: "Capacity, Tonnage & Working Spec",
-        tag: "Sizing & Rate",
-        prompt: "What tonnage/capacity is required (e.g. 25T/50T crane, 3T/7T forklift, pump flow rate)?",
+        title: "Rental Duration & Minimum Hours (260 hrs/mo)",
+        tag: "Commercial Rule",
+        prompt: "What is the expected rental duration, and does our standard 260 hrs/month day shift fit your schedule?",
         options: [
-          "Light Capacity (< 15 Tons / 3T–5T Forklift)",
-          "Medium Capacity (25T to 50T Crane / Boom Truck)",
-          "Heavy Capacity (50T to 100T+ Crane / Heavy Loader)",
-          "Pump: High-Flow Dewatering / Slurry Pump"
+          "Standard Monthly: Min 260 hrs/month (Day Shift)",
+          "24/7 Continuous Double Shift (2 Operators)",
+          "Pump Lump Sum: 2 Weeks Minimum",
+          "Duration: 1 to 3 Months",
+          "Duration: 3 to 12+ Months"
         ]
       },
       {
         id: "cat04_q3",
-        title: "Third-Party Inspection & Operator Badging",
-        tag: "Gate Rejection Risk",
-        prompt: "Does machine and operator require Saudi Aramco sticker/cards, TUV certification, or SABIC plant induction?",
+        title: "Operator Certification & Gate Stickers",
+        tag: "Gate Compliance",
+        prompt: "Is TUV certification sufficient, or do you also require Saudi Aramco / SABIC / RCJY operator & machine stickers?",
         options: [
+          "TUV Certified Operator & Machine (Standard)",
           "Saudi Aramco Certified Operator & Machine Sticker",
-          "TUV Third-Party Certified & Valid Sticker",
-          "SABIC / RCJY Plant Entry Induction Badge",
-          "Standard Commercial Site Induction"
+          "SABIC / RCJY Plant Security Induction Required",
+          "Standard Commercial Civil Site Access"
         ]
       },
       {
         id: "cat04_q4",
-        title: "Rental Terms & Shift Schedule",
-        tag: "Commercial Rate Basis",
-        prompt: "Is this Wet Rate (operator + fuel) or Dry Rate, monthly vs lump sum, and 10h single shift or 24/7?",
+        title: "Fuel, Standby & Mobilization Terms",
+        tag: "Rate Basis",
+        prompt: "Will client supply diesel fuel on site, or should we quote Wet Rate (fuel + maintenance included)?",
         options: [
-          "Wet Rate (Certified Operator/Driver + Fuel + Maintenance)",
-          "Dry Rate (Bare Equipment – Client Supplies Fuel & Driver)",
-          "Monthly Rental (260 Hours / 10h Single Shift)",
-          "24/7 Continuous Double Shift",
-          "Lump Sum / Short-Term Spot Rental"
+          "Wet Rate (Operator + Fuel + Maintenance Included)",
+          "Operator Included – Client Supplies Diesel Fuel",
+          "Include Lowbed Mobilization & De-Mobilization",
+          "Immediate Mobilization (< 48 Hours)"
         ]
       }
     ]
@@ -229,43 +233,44 @@ export const DEFAULT_DISCOVERY_DIVISIONS: DiscoveryDivision[] = [
   {
     id: "cat_05_fabrication_industrial",
     name: "CAT-05: Fabrication & Industrial Works (FACEC)",
-    hint: "Fabrication Works (Per Ton): Confirm steel tonnage, drawings/BOQ, welding standard & material supply scope.",
+    hint: "Fabrication Works (Per Ton on actual total tonnage): Confirm cutting/welding scope, tonnage, material supply & drawings.",
     questions: [
       {
         id: "cat05_q1",
-        title: "Fabrication Scope & Work Type",
-        tag: "Per Ton / Job Basis",
-        prompt: "What industrial fabrication is needed (steel cutting, washer welding, structural steel, skids, or supports)?",
+        title: "Fabrication Scope & Type",
+        tag: "Per Ton Basis",
+        prompt: "Is this steel cutting & washer welding in our yard, or custom structural/pipe support fabrication?",
         options: [
-          "Steel Cutting & Washer Welding (Yard Fabrication – Per Ton)",
-          "Structural Steel / Platforms / Pipe Supports",
-          "Custom Skids, Frames & Industrial Enclosures",
+          "Steel Cutting & Washer Welding (Yard – Per Ton)",
+          "Structural Steel / Platforms / Handrails",
+          "Pipe Supports, Skids & Industrial Frames",
           "On-Site Welding & Modification Works"
         ]
       },
       {
         id: "cat05_q2",
-        title: "Estimated Tonnage & Material Supply",
+        title: "Estimated Tonnage & Raw Material Supply",
         tag: "Commercial Basis",
-        prompt: "What is the estimated tonnage, and is raw steel free-issued by client or supplied by FACEC?",
+        prompt: "What is the estimated total tonnage (rate applies on actual total tonnage), and who supplies the raw steel?",
         options: [
-          "Volume: < 5 Metric Tons",
-          "Volume: 5 to 25 Metric Tons",
-          "Volume: 25+ Metric Tons Batch",
-          "Material: Free-Issued by Client (Labor & Shop Only)",
-          "Material: Turnkey Supply & Fabrication by FACEC"
+          "Estimated Tonnage: < 5 Tons",
+          "Estimated Tonnage: 5 to 25 Tons",
+          "Estimated Tonnage: 25+ Tons",
+          "Raw Steel Free-Issued by Client (Fabrication Only)",
+          "Turnkey Steel Supply + Fabrication by FACEC"
         ]
       },
       {
         id: "cat05_q3",
-        title: "Drawings, QA/QC & Surface Treatment",
-        tag: "Technical Compliance",
-        prompt: "Are IFC drawings ready, and do you require NDT testing, sandblasting, or epoxy painting/galvanizing?",
+        title: "Drawings, Inspection & Delivery",
+        tag: "QA/QC & Timeline",
+        prompt: "Do you have IFC drawings/BOQ ready, and do you require NDT testing, sandblasting, or painting?",
         options: [
-          "IFC Fabrication Drawings / BOQ Available",
-          "WPS / Certified Welder Qualification Required",
-          "NDT Inspection (UT / RT / MPI / DPI) Required",
-          "Sandblasting & Industrial Epoxy Coating / Galvanizing"
+          "IFC Drawings / BOQ Ready to Share",
+          "WPS / Certified Welder Dossier Required",
+          "NDT Inspection (UT / RT / MPI) Required",
+          "Sandblasting + Epoxy Painting / Galvanizing",
+          "Include Delivery to Project Site"
         ]
       }
     ]
@@ -273,45 +278,56 @@ export const DEFAULT_DISCOVERY_DIVISIONS: DiscoveryDivision[] = [
   {
     id: "cat_06_camp_accommodation",
     name: "CAT-06: Camp Accommodation & Catering (FACEC / FTC)",
-    hint: "Camp & Catering (Per PAX / Day): Confirm PAX headcount, room tier (Labor/Junior/Senior), catering & duration.",
+    hint: "Camp & Catering (Per PAX/Day, Jafurah Camp): Confirm room tier (6×1, 4×1, 2×1, 1×1), 2 vs 3 meals (Friday), food packs & PAX count.",
     questions: [
       {
         id: "cat06_q1",
-        title: "Room Category & PAX Headcount",
-        tag: "Per PAX / Day Rate",
-        prompt: "How many personnel (PAX) need accommodation, and across which room categories (Labor, Junior, Senior)?",
+        title: "Room Category & Occupancy Tier",
+        tag: "Exact Camp Tier",
+        prompt: "Which room categories do you need (Labor 6×1 or 4×1, Junior 2×1 or 1×1, Senior 1×1)?",
         options: [
-          "Labor Category Rooms (Shared 4–6 PAX)",
-          "Junior Category Rooms (Shared 2 PAX / Technicians)",
-          "Senior Category Rooms (Single Ensuite / Engineers)",
-          "Headcount: 10 to 50 PAX",
-          "Headcount: 50 to 200 PAX",
-          "Headcount: 200+ PAX Large Mobilization"
+          "Labor Category: 6×1 Shared Room (Per PAX/Day)",
+          "Labor Category: 4×1 Shared Room (Per PAX/Day)",
+          "Junior Category: 2×1 Shared Room (Per PAX/Day)",
+          "Junior Category: 1×1 Single Room (Per Room/Day)",
+          "Senior Category: 1×1 Single Room (Per PAX)"
         ]
       },
       {
         id: "cat06_q2",
-        title: "Catering, Meals & Dietary Plan",
-        tag: "Catering Package",
-        prompt: "Do you require full 3-meal catering (Breakfast/Lunch/Dinner + packed lunch boxes) and specific cuisine menus?",
+        title: "Total PAX Headcount & Check-In Duration",
+        tag: "Volume & Term",
+        prompt: "How many personnel (PAX) are checking in, what is the check-in date, and for how many months?",
         options: [
-          "Full Board: 3 Meals / Day (Dining Hall + Packed Lunch)",
-          "Accommodation Only (No Catering)",
-          "Multi-National Menu (Asian / Arabic / Western)",
-          "Ramadan / Night-Shift Meal Schedule Required"
+          "Headcount: 10 to 50 PAX",
+          "Headcount: 50 to 150 PAX",
+          "Headcount: 150+ PAX Large Mobilization",
+          "Duration: Short-Term Shutdown (1–3 Months)",
+          "Duration: Long-Term Contract (6–24 Months)"
         ]
       },
       {
         id: "cat06_q3",
-        title: "Camp Location, Add-Ons & Contract Duration",
-        tag: "Jafurah / Camp Add-Ons",
-        prompt: "Is this for Jafurah Camp or another project camp, what add-ons are needed (laundry, Wi-Fi, gym), and how long?",
+        title: "Meal Plan (Sat–Thu vs Friday) & Food Packaging",
+        tag: "Catering & Add-Ons",
+        prompt: "Do you need our standard 2 meals (Sat–Thu) + 3 meals (Friday), packed lunch boxes (per pack), and specific nationality menus?",
+        options: [
+          "Standard Meal Plan: 2 Meals (Sat–Thu) + 3 Meals (Friday)",
+          "Include Food Packaging Charge (Takeaway / Site Lunch Packs)",
+          "Accommodation Only (No Catering)",
+          "Multi-National Menu (Asian / Arabic / Western)"
+        ]
+      },
+      {
+        id: "cat06_q4",
+        title: "Camp Location & Billing Terms",
+        tag: "Jafurah / Commercial",
+        prompt: "Is this for Jafurah Camp, and how will occupancy be billed (actual daily headcount vs fixed block)?",
         options: [
           "Location: Jafurah Camp Facility",
-          "Add-Ons: Laundry, Housekeeping & High-Speed Wi-Fi",
-          "Add-Ons: Recreation / Gym & Prayer Hall Access",
-          "Duration: Short-Term Shutdown (1–3 Months)",
-          "Duration: Long-Term Project Contract (6–24 Months)"
+          "Billing: Fixed Monthly Reserved Bed Block",
+          "Billing: Actual Daily PAX Occupancy Sheet",
+          "Immediate Check-In (< 1 Week)"
         ]
       }
     ]
@@ -319,44 +335,43 @@ export const DEFAULT_DISCOVERY_DIVISIONS: DiscoveryDivision[] = [
   {
     id: "cat_07_waste_general",
     name: "CAT-07: Waste Management – General / Non-Hazardous (FFHAT)",
-    hint: "General Waste (Monthly Skip Rent + Per Trip): Confirm skip/hook-loader bucket size, waste type & pickup frequency.",
+    hint: "General Waste (Monthly Bucket Rent + Per Trip): Confirm 10-Yard Skip vs 16/20-Yard Hook Loader, General vs Construction waste & frequency.",
     questions: [
       {
         id: "cat07_q1",
-        title: "Container / Skip Bucket Type & Size",
+        title: "Skip / Hook-Loader Bucket Size & Quantity",
         tag: "Monthly Container Rent",
-        prompt: "Do you need 10-Yard Skip Buckets or 16/20-Yard Hook-Loader Buckets, and how many units?",
+        prompt: "Which container size fits your site (10-Yard Skip, 16-Yard Hook Loader, or 20-Yard Hook Loader) and how many?",
         options: [
-          "10-Yard Skip Bucket (Monthly Rental)",
-          "16-Yard Hook-Loader Bucket (Monthly Rental)",
-          "20-Yard Hook-Loader Bucket (Monthly Rental)",
-          "Qty: 1 to 3 Containers",
-          "Qty: 4 to 10+ Containers"
+          "10 Yard Skip Bucket – Monthly Rent",
+          "16 Yard Hook Loader Bucket – Monthly Rent",
+          "20 Yard Hook Loader Bucket – Monthly Rent",
+          "Quantity: 1 to 3 Containers",
+          "Quantity: 4 to 10+ Containers"
         ]
       },
       {
         id: "cat07_q2",
-        title: "General Waste Stream Type",
-        tag: "Disposal Landfill",
-        prompt: "What type of non-hazardous waste is being collected (municipal/camp, wood/packaging, or construction debris)?",
+        title: "Non-Hazardous Waste Type",
+        tag: "General vs Construction",
+        prompt: "Is the waste general municipal/camp waste, or heavier construction & demolition debris?",
         options: [
-          "General Municipal / Camp & Office Waste",
-          "Construction & Demolition Debris (Concrete / Rubble)",
-          "Industrial Packaging / Wood Pallets / Scrap",
-          "Green / Landscaping Waste"
+          "General Non-Hazardous Waste (Camp / Office / Packaging)",
+          "Non-Hazardous Construction & Demolition Waste",
+          "Mixed General + Construction (Separate Buckets Recommended)"
         ]
       },
       {
         id: "cat07_q3",
-        title: "Collection Frequency & Manifesting",
+        title: "Pickup Frequency & Disposal Documentation",
         tag: "Per-Trip Billing",
-        prompt: "How often should buckets be swapped/emptied, and do you need weighbridge tickets / municipality receipts?",
+        prompt: "How many trips per week/month do you expect, and do you need weighbridge/municipality disposal receipts?",
         options: [
-          "Pickup: Daily / High-Volume Site",
-          "Pickup: 2 to 3 Times / Week",
+          "Pickup: Daily Swap",
+          "Pickup: 2 to 3 Trips / Week",
           "Pickup: Weekly Scheduled Swap",
           "Pickup: On-Call Per Trip",
-          "Weighbridge Slip & Municipality Disposal Receipt Required"
+          "Municipality Disposal Receipt / Weighbridge Slip Required"
         ]
       }
     ]
@@ -364,59 +379,55 @@ export const DEFAULT_DISCOVERY_DIVISIONS: DiscoveryDivision[] = [
   {
     id: "cat_08_waste_hazardous",
     name: "CAT-08: Waste Management – Hazardous (FFHAT)",
-    hint: "Hazardous Waste (MWAN Licensed): Confirm waste state, MSDS/lab assay, container type, volume & Bee'ah/EDCO disposal.",
+    hint: "Hazardous Waste (MWAN Licensed — Segregated Only, 2 waste types CANNOT share a trip): Confirm exact stream, container, min qty & MWAN manifest.",
     questions: [
       {
         id: "cat08_q1",
-        title: "Physical State & HazMat Containment",
-        tag: "Container & Vehicle",
-        prompt: "Is hazardous waste liquid, oily sludge, or solid? Stored in drums, IBCs, sumps, or need HazMat skips?",
+        title: "Hazardous Waste Stream & Minimum Billing",
+        tag: "MWAN Treatment Class",
+        prompt: "Which exact hazardous waste stream(s) are being disposed? (Note: MWAN mandates segregated trips — 2 waste types cannot share a trip.)",
         options: [
-          "State: Pumpable Liquid / Chemical Slurry",
-          "State: Viscous Heavy / Oily Sludge",
-          "State: Solid Contaminated Soil / Filters / Cake",
-          "Containment: 1,000L IBC Tanks / 55-Gallon UN Drums",
-          "Containment: Lined HazMat Skip / Covered Roll-Off Required",
-          "Containment: Underground Sump / Concrete Pit"
+          "Pest Control / Maintenance Chemical Cans (Min 1 Ton / Trip)",
+          "Used HVAC Filters – MWAN Facility (Min 1 Ton / Trip)",
+          "Empty Paint Cans – MWAN Facility (Min 10 M³ / Trip)",
+          "E-Waste – MWAN Facility (Min 100 Kg / Trip)",
+          "Hydrocarbon / Oily Sludge / Contaminated Soil / PPE"
         ]
       },
       {
         id: "cat08_q2",
-        title: "Hazard Classification & MSDS / Lab Assay",
-        tag: "MWAN / Gate Pass",
-        prompt: "Do you have an MSDS or lab analysis? Is it hydrocarbon, acidic/caustic, or toxic/H2S?",
+        title: "Hazardous Container & MWAN-Licensed Transport",
+        tag: "Container + Trip Rate",
+        prompt: "Do you need a 10-Yard Hazardous Skip or 20-Yard Hazardous Hook Loader placed on site, plus MWAN-licensed transport?",
         options: [
-          "MSDS / Certified Lab Assay Available",
-          "Hazard: Hydrocarbon / Oily Waste / Spent Lube Oil",
-          "Hazard: Acidic / Caustic Corrosive Chemical",
-          "Hazard: Contaminated PPE / Rags / Empty Chemical Drums",
-          "Hazard: High H2S / Toxic Volatiles Present"
+          "10 Yard Skip Bucket (Hazardous Class) + MWAN Transport",
+          "20 Yard Hook Loader Bucket (Hazardous Class) + MWAN Transport",
+          "Packed in Client 55-Gallon Drums / 1,000L IBCs (Transport Only)",
+          "Confirmed: Waste Is Segregated (1 Waste Type per Trip)"
         ]
       },
       {
         id: "cat08_q3",
-        title: "Total Volume & Removal Cadence",
-        tag: "Per Trip / Ton / m³ / Kg",
-        prompt: "What is the estimated volume (tons, m³, or kg) and is this a one-time clearance or recurring contract?",
+        title: "MSDS / Lab Analysis & Estimated Volume",
+        tag: "Gate & Facility Approval",
+        prompt: "Do you have the MSDS/waste manifest ready, and what is the estimated quantity (tons, m³, or kg)?",
         options: [
-          "Volume: Small Batch (< 10 Tons / < 10 m³)",
-          "Volume: Medium Batch (10 to 50 Tons / m³)",
-          "Volume: Large Project (50+ Tons / m³)",
-          "Cadence: One-Time Rapid Clearance",
-          "Cadence: Recurring Scheduled HazMat Hauling"
+          "MSDS / Waste Profile Sheet Available",
+          "Volume: Meets Single-Trip Minimum",
+          "Volume: Multi-Trip Batch Clearance",
+          "Recurring Monthly / Annual HazMat Contract"
         ]
       },
       {
         id: "cat08_q4",
-        title: "MWAN Manifest & Mandated Treatment Facility",
-        tag: "NCEC / MWAN Compliance",
-        prompt: "Do you require MWAN/NCEC Green Manifests & Destruction Certificate, and is disposal mandated at Bee'ah or EDCO?",
+        title: "MWAN / NCEC Manifest & Destruction Certificate",
+        tag: "Compliance",
+        prompt: "Do you require official MWAN/NCEC Green Manifests & Certificate of Destruction, and is a specific facility mandated?",
         options: [
           "MWAN / NCEC Manifest & Certificate of Destruction Required",
-          "Mandated Facility: Bee'ah (Jubail / Eastern)",
-          "Mandated Facility: EDCO (Dammam / Jubail)",
-          "Mandated Facility: SEPCO (Yanbu / Western)",
-          "FFHAT to Propose Licensed Treatment Facility"
+          "Mandated Facility: Bee'ah",
+          "Mandated Facility: EDCO",
+          "FFHAT to Use Approved MWAN Treatment Facility"
         ]
       }
     ]
@@ -424,44 +435,42 @@ export const DEFAULT_DISCOVERY_DIVISIONS: DiscoveryDivision[] = [
   {
     id: "cat_09_sewage_vacuum",
     name: "CAT-09: Sewage & Vacuum Tanker Services (FFHAT)",
-    hint: "Sewage & Vacuum Tanker (Per Ton / m³ / Shift): Confirm septic tank capacity, tanker size, hose reach & frequency.",
+    hint: "Sewage & Vacuum Tanker (30,000L min 26,000L road limit / 20,000L 24-hr shift w/ 2 drivers): Confirm service mode, frequency & hose reach.",
     questions: [
       {
         id: "cat09_q1",
         title: "Service Mode & Tanker Capacity",
-        tag: "Per Trip / m³ / Shift",
-        prompt: "Do you need per-trip sewage removal from septic tanks, or dedicated vacuum tanker rental per shift/month?",
+        tag: "Exact Tanker Basis",
+        prompt: "Do you need per-trip/per-m³ septic tank sewage removal (30k/26k L tanker), or a dedicated 20,000 L tanker on 24-hr daily shift?",
         options: [
-          "Sewage Removal – Per Trip / Per m³",
-          "Dedicated Vacuum Tanker Rental (Per Shift / Monthly)",
-          "Tanker Size: 10 m³ – 15 m³ Vacuum Tanker",
-          "Tanker Size: 20 m³ – 32 m³ Heavy Vacuum Tanker",
-          "High-Power Super Sucker (Thick Sludge / Deep Pit)"
+          "30,000 L Vacuum Tanker – Underground Septic Removal (Min 26,000 L/Trip)",
+          "26,000 L Vacuum Tanker – Collection & Disposal (Per M³)",
+          "20,000 L Vacuum Tanker – Daily Rental (24-Hr Shift, 2 Drivers)"
         ]
       },
       {
         id: "cat09_q2",
-        title: "Pickup Frequency & Estimated Volume",
-        tag: "Schedule & Fleet",
-        prompt: "How often does the holding/septic tank fill up, and what is the estimated daily/weekly volume?",
+        title: "Pumping Schedule & Volume",
+        tag: "Trip Cadence",
+        prompt: "How frequently does the septic tank need pumping, and do you need night/off-peak servicing?",
         options: [
-          "Frequency: Daily Scheduled Pumping",
-          "Frequency: 2–3 Times / Week",
-          "Frequency: Weekly",
-          "Frequency: Emergency / On-Call Desludging",
-          "Night-Time / Off-Peak Pumping Required"
+          "Daily Scheduled Pumping",
+          "2 to 3 Trips / Week",
+          "Weekly Scheduled Pumping",
+          "Emergency / On-Call Desludging",
+          "Night-Shift / 24-Hr Access Required"
         ]
       },
       {
         id: "cat09_q3",
-        title: "Site Access, Hose Length & STP Disposal",
+        title: "Site Access, Hose Length & STP Receipts",
         tag: "Operational Readiness",
-        prompt: "Can the tanker park right beside the tank (hose length needed), and do you need STP disposal receipts?",
+        prompt: "Can the 30,000 L tanker park within 15m of the septic tank, and do you require approved STP disposal manifests?",
         options: [
-          "Direct Truck Access (< 15m Hose Length)",
-          "Extended Suction Hose Required (20m–50m+)",
-          "Municipal / RCJY STP Disposal Manifest Required",
-          "Aramco / SABIC Gate Pass Needed for Driver & Tanker"
+          "Direct Tanker Access (< 15m Suction Hose)",
+          "Extended Suction Hose Needed (20m–50m+)",
+          "Approved Facility / STP Disposal Manifest Required",
+          "Driver & Tanker Need Aramco / SABIC Gate Pass"
         ]
       }
     ]
@@ -469,44 +478,42 @@ export const DEFAULT_DISCOVERY_DIVISIONS: DiscoveryDivision[] = [
   {
     id: "cat_10_water_supply",
     name: "CAT-10: Water Supply (FFHAT)",
-    hint: "Water Supply (Per Trip / m³): Confirm potable vs utility sweet water, tanker capacity, delivery schedule & storage tank.",
+    hint: "Potable / Sweet Water Supply (Max 26 m³ road limit, 30 min discharge wait): Confirm tanker size (12/20/26 m³), trips/day & pump need.",
     questions: [
       {
         id: "cat10_q1",
-        title: "Water Grade & Quality Standard",
-        tag: "Water Spec",
-        prompt: "Do you require certified drinking/potable sweet water (camp use) or raw/utility water (construction/dust/jetting)?",
+        title: "Tanker Size & Billing Basis",
+        tag: "Exact Tanker Tier",
+        prompt: "Which tanker size fits your site access & tank volume (12 m³, 20,000 L, or 26 m³ max road-limit tanker)?",
         options: [
-          "Certified Potable / Sweet Water (Camp & Ablution Use)",
-          "Desalinated / Low-TDS Industrial Process Water",
-          "Raw / Utility Water (Dust Suppression / Compaction / Hydrotesting)",
-          "Lab Water Quality / Chlorine Test Certificate Required"
+          "Potable Water – 26 M³ per Trip (30 M³ Tanker, Max Road Limit)",
+          "Potable Water – 20,000 L per Trip",
+          "Potable Water – 12 M³ per Trip (Tight Site Access)",
+          "Sweet Water Supply – Per M³ (26,000 L Tanker)"
         ]
       },
       {
         id: "cat10_q2",
-        title: "Tanker Size & Daily Volume",
-        tag: "Per Trip / m³ Rate",
-        prompt: "What tanker capacity fits your site (10 m³, 20 m³, 32 m³), and how many trips per day/week?",
+        title: "Water Grade & Quality Certificate",
+        tag: "Spec & Compliance",
+        prompt: "Is this certified potable/sweet water for camp drinking & ablution, and do you need lab/chlorine test certificates?",
         options: [
-          "Tanker: 10 m³ – 15 m³ (Compact Site Access)",
-          "Tanker: 20 m³ – 25 m³ Standard Tanker",
-          "Tanker: 32 m³ Bulk Sweet Water Tanker",
-          "Schedule: Daily Continuous Delivery",
-          "Schedule: 2–3 Trips / Week",
-          "Schedule: On-Call Per Trip"
+          "Certified Potable / Sweet Water (Camp & Kitchen Use)",
+          "Lab Water Quality / Chlorine Test Certificate Required",
+          "Utility / Construction Water (Hydrotest / Dust / Compaction)"
         ]
       },
       {
         id: "cat10_q3",
-        title: "Offloading Setup & Pump Requirement",
-        tag: "Site Delivery",
-        prompt: "Does the tanker need a high-pressure transfer pump to fill overhead tanks, or gravity discharge?",
+        title: "Delivery Schedule, Discharge Wait & Pump",
+        tag: "30-Min Wait Rule",
+        prompt: "How many trips per day/week, can offloading finish within our 30-min wait allowance, and do you need a tanker transfer pump?",
         options: [
-          "Tanker Transfer Pump Required (Overhead / Elevated Tank)",
-          "Ground-Level Storage Tank (Standard Discharge)",
-          "Extended Delivery Hose Required (> 20m)",
-          "24/7 or Night Delivery Window Required"
+          "Schedule: Daily Continuous Supply",
+          "Schedule: 2 to 3 Trips / Week",
+          "Schedule: On-Call Per Trip",
+          "Discharge Within 30-Min Wait Allowance Confirmed",
+          "Tanker Transfer Pump Needed (Elevated / Overhead Tank)"
         ]
       }
     ]
@@ -514,44 +521,43 @@ export const DEFAULT_DISCOVERY_DIVISIONS: DiscoveryDivision[] = [
   {
     id: "cat_11_transport_mobilization",
     name: "CAT-11: Transportation & Mobilization (FACEC / FFHAT)",
-    hint: "Transport & Mobilization (Per Trip / Hour): Confirm cargo type (cabins/toilets/machinery), trailer type, origin-destination & lifting.",
+    hint: "Transport & Mobilization (Flatbed Hourly: min 8 trips/mob, request 2 days ahead): Confirm cargo, trailer type, origin-destination & crane.",
     questions: [
       {
         id: "cat11_q1",
-        title: "Cargo Type & Transport Scope",
-        tag: "Per Trip / Hourly",
-        prompt: "What are we mobilizing/hauling (portable cabins, toilets, heavy machinery, steel, or general project cargo)?",
+        title: "Cargo & Mobilization Service Type",
+        tag: "Exact Catalogue Item",
+        prompt: "Are we mobilizing portable cabins, mobilizing/de-mobilizing portable toilets, or providing hourly flatbed haulage?",
         options: [
-          "Portable Cabin Mobilization / De-mobilization",
-          "Portable Toilet Mobilization / De-mobilization",
-          "Heavy Equipment / Machinery Lowbed Haulage",
-          "Steel / Pipe / Construction Material Flatbed Haulage",
-          "Hourly Site-to-Site Trailer Haulage"
+          "Mobilization of Portable Cabins to Site (Per Trip)",
+          "Mobilization of Portable Toilet to Site (Per Trip)",
+          "De-Mobilization of Portable Toilet from Site (Per Trip)",
+          "Flat Bed Trailer – Hourly Internal Site Haulage (Min 8 Trips, 2 Days Notice)"
         ]
       },
       {
         id: "cat11_q2",
-        title: "Trailer / Truck Type Required",
-        tag: "Fleet Dispatch",
-        prompt: "Which trailer configuration is required (flatbed, lowbed, boom truck/HIAB, or extendable)?",
+        title: "Trailer / Lifting Configuration",
+        tag: "Fleet & Crane",
+        prompt: "Will client load/offload with their own crane, or do we need to dispatch a boom truck / crane for lifting?",
         options: [
-          "12m / 13.5m Flatbed Trailer",
-          "Heavy Lowbed Trailer (Machinery / Oversize)",
+          "12m / 13.5m Flatbed Trailer (Client Loads & Offloads)",
           "Boom Truck / HIAB (Self-Loading & Offloading)",
-          "Dyna / Light 3T–7T Cargo Truck"
+          "Heavy Lowbed Trailer (Equipment / Oversize)",
+          "Include Mobile Crane Support at Site"
         ]
       },
       {
         id: "cat11_q3",
-        title: "Route, Lifting & Road Permits",
-        tag: "Origin → Destination",
-        prompt: "Is this local (Jubail/Dammam) or long-haul (Jafurah/Yanbu/Riyadh/NEOM), and is crane lifting included?",
+        title: "Route, Notice Window & Gate Access",
+        tag: "2-Day Notice Rule",
+        prompt: "What is the pickup-to-drop route, and can requests be scheduled at least 2 days ahead?",
         options: [
-          "Local Move (Within Jubail / Dammam / Khobar)",
-          "Regional / Remote Move (Jafurah / Haradh / Ras Al-Khair)",
+          "Within Site / Local Move (Jubail / Dammam / Khobar)",
+          "Regional Move (Jafurah / Haradh / Ras Al-Khair)",
           "Long-Haul Inter-City (Riyadh / Yanbu / NEOM)",
-          "Include Crane Loading & Offloading Both Ends",
-          "Oversize / Police Escort Permit Required"
+          "2-Day Advance Notice Confirmed",
+          "Urgent Same-Day / Next-Day Dispatch Requested"
         ]
       }
     ]
