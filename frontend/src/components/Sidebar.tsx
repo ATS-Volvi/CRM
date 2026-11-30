@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { 
   ClipboardCheck, LayoutDashboard, Home, Inbox, Trello, FileText, Receipt,
-  Users, BarChart, Settings, Clock, ChevronLeft, 
+  Users, BarChart, Settings, Clock, ChevronLeft, Database,
   ChevronRight, MessageSquare, CheckSquare, Search, Bell, Sparkles, LogOut, ChevronDown, Layers, Package, Building2, LifeBuoy, Target,
   UserCheck, Shield, Briefcase, Megaphone, Wrench, ShieldAlert, Bot, Palette
 } from "lucide-react";
@@ -112,7 +112,7 @@ export function Sidebar({
         { label: "Work Orders", path: "/work-orders", icon: Wrench },
       ]
     },
-    { label: "Settings", path: "/master-data/requirements", icon: Settings },
+    { label: "Master Data", path: "/master-data/catalog", icon: Database },
   ];
 
   const primaryNavItems = userRole === "site_manager"
