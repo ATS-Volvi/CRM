@@ -5,7 +5,7 @@ import {
   Search, Plus, Upload, Edit2, Trash2, Package, CheckCircle2,
   AlertTriangle, EyeOff, ChevronDown, Loader2, X, Download
 } from "lucide-react";
-import { MasterDataSidebar } from "../../components/MasterDataNav";
+import { MasterDataNav } from "../../components/MasterDataNav";
 import { CatalogItemDrawer } from "../../components/CatalogItemDrawer";
 import { formatCurrency } from "../../utils/currency";
 
@@ -174,14 +174,11 @@ export default function LineItemCatalog() {
   );
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      {/* Left Sidebar */}
-      <div className="w-56 shrink-0 bg-white border-r border-slate-200 pt-8 pb-8 px-4">
-        <MasterDataSidebar />
-      </div>
+    <div className="w-full px-6 md:px-8 py-6 min-h-screen bg-slate-50">
+      <MasterDataNav />
 
       {/* Main Content */}
-      <div className="flex-1 px-8 py-8 max-w-[1200px]">
+      <div className="w-full max-w-[1400px]">
         {/* Page Header */}
         <div className="mb-6">
           <div className="flex items-start justify-between">

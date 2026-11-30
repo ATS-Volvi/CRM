@@ -5,7 +5,7 @@ import {
   MapPin, Plus, Edit2, Trash2, Search, Check, X, Shield,
   Navigation, Clock, ExternalLink, Sparkles, Filter, ChevronRight
 } from "lucide-react";
-import { MasterDataSidebar } from "../../components/MasterDataNav";
+import { MasterDataNav } from "../../components/MasterDataNav";
 
 export interface ProjectLocationItem {
   id: string;
@@ -188,14 +188,11 @@ export default function ProjectSiteLocations() {
   });
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden font-sans">
-      {/* Settings Navigation Sidebar */}
-      <div className="w-56 shrink-0 bg-white border-r border-slate-200 pt-6 px-3">
-        <MasterDataSidebar />
-      </div>
+    <div className="w-full px-6 md:px-8 py-6 min-h-screen bg-slate-50 font-sans">
+      <MasterDataNav />
 
       {/* Main Content Pane */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden">
+      <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
         {/* Top Header */}
         <header className="bg-white border-b border-slate-200 px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0 shadow-2xs">
           <div>
