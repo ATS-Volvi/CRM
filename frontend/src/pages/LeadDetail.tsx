@@ -966,7 +966,7 @@ export default function LeadDetail() {
   const hasActivities = activities.length > 0;
 
   return (
-    <div className="w-full px-6 md:px-8 py-6 space-y-6">
+    <div className="w-full px-6 md:px-8 py-6 space-y-6 min-h-screen zen-subtle-glow">
       
       {/* 1. Sleek Compact Header (Zenvest Glassmorphic Command Card) */}
       <div className="zen-card rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-md relative overflow-hidden flex flex-col lg:flex-row lg:items-center justify-between gap-4">
