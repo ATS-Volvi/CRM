@@ -666,6 +666,7 @@ async function seedEnterpriseDatabase() {
         ];
 
         for (const chat of rahulChatHistory) {
+          const isInbound = chat.outcome === "message received";
           if (models.Activity) {
             await models.Activity.create({
               id: crypto.randomUUID(),
@@ -676,7 +677,20 @@ async function seedEnterpriseDatabase() {
               notes: chat.notes,
               isCompleted: true,
               createdAt: chat.time,
-              direction: "internal"
+              direction: isInbound ? "inbound" : "internal"
+            });
+          }
+          if (isInbound && models.Notification) {
+            await models.Notification.create({
+              id: crypto.randomUUID(),
+              userId: rep.id,
+              type: "whatsapp_inbound",
+              title: `💬 WhatsApp Reply from ${lead.company || comp.name || lead.firstName}`,
+              message: chat.notes,
+              link: `/leads/${lead.id}`,
+              actionUrl: `/leads/${lead.id}`,
+              isRead: false,
+              createdAt: chat.time
             });
           }
         }
@@ -691,6 +705,7 @@ async function seedEnterpriseDatabase() {
           outcomeStr = "Meeting Completed";
         }
 
+        const isInbound = actType === "whatsapp_sms" && outcomeStr === "message received";
         if (models.Activity) {
           await models.Activity.create({
             id: crypto.randomUUID(),
@@ -701,7 +716,20 @@ async function seedEnterpriseDatabase() {
             notes: actType === "whatsapp_sms" ? (i % 2 === 0 ? `Hi ${rep.name}, can you send the updated quotation via WhatsApp?` : `Hi ${lead.firstName}, I have dispatched the quotation PDF to your WhatsApp number.`) : pick(callNotes),
             isCompleted: true,
             createdAt: created,
-            direction: "internal"
+            direction: isInbound ? "inbound" : "internal"
+          });
+        }
+        if (isInbound && models.Notification && i < 20) {
+          await models.Notification.create({
+            id: crypto.randomUUID(),
+            userId: rep.id,
+            type: "whatsapp_inbound",
+            title: `💬 WhatsApp Reply from ${lead.company || comp.name || lead.firstName}`,
+            message: `Hi ${rep.name}, can you send the updated quotation via WhatsApp?`,
+            link: `/leads/${lead.id}`,
+            actionUrl: `/leads/${lead.id}`,
+            isRead: false,
+            createdAt: created
           });
         }
       }
