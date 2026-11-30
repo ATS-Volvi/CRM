@@ -539,305 +539,292 @@ export default function MyDashboard() {
         </div>
       </div>
 
-      {/* 2. ZEN LUMINA TOP SECTION: ZEN HERO BALANCE CARD + ZEN GLASS KPI CARDS */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5">
+      {/* 2. TOP KPI CARDS (Separated Standalone Cards with Animated FACE Snake Border) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
         
-        {/* Zen Hero Financial Overview Card (Lumina & Zenvest Style) - Spans 6 Columns */}
-        <div className="lg:col-span-6 zen-hero-card p-6 flex flex-col justify-between relative overflow-hidden group">
-          <div className="relative z-10 flex items-start justify-between">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-black uppercase tracking-widest text-emerald-800 dark:text-emerald-400 bg-emerald-100/80 dark:bg-emerald-950 px-2 py-0.5 rounded-full border border-emerald-300/60 flex items-center gap-1 font-mono">
-                  <span>🇸🇦</span> SAR PORTFOLIO
-                </span>
-                <span className="text-[10px] text-slate-400 font-medium hidden sm:inline">
-                  Commercial Run-Rate
-                </span>
-              </div>
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mt-3">
-                Active Commercial Pipeline
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setHideBalance(!hideBalance)}
-              className="p-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200 text-slate-500 transition-colors"
-              title={hideBalance ? "Show Pipeline Balance" : "Hide Balance"}
-            >
-              {hideBalance ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-            </button>
-          </div>
-
-          <div className="relative z-10 my-4">
-            <div className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight font-sans">
-              {hideBalance ? "••••••••" : formatCurrency(totalPipelineValue > 0 ? totalPipelineValue : 4850000)}
-            </div>
-            <div className="flex items-center gap-2 mt-2 text-xs font-semibold text-slate-500">
-              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-bold bg-emerald-50 dark:bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-200/60 text-[11px]">
-                <TrendingUp className="w-3 h-3" />
-                {opportunities.length || 14} Deals Active
-              </span>
-              <span>•</span>
-              <span className="truncate">
-                Weighted: {formatCurrencyCompact(weightedPipelineValue || 3120000)}
-              </span>
-            </div>
-          </div>
-
-          {/* Quick Floating Action Pills for Active Pipeline Management */}
-          <div className="relative z-10 pt-4 border-t border-slate-200/60 dark:border-slate-800 flex items-center gap-2.5 flex-wrap">
-            <button
-              onClick={() => navigate("/quotes")}
-              className="group flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/95 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 shadow-2xs hover:border-emerald-400 hover:bg-emerald-50/50 dark:hover:bg-slate-700 hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer"
-            >
-              <div className="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
-                <FileText className="w-3.5 h-3.5" />
-              </div>
-              <span className="text-xs font-bold text-slate-700 dark:text-slate-200 group-hover:text-emerald-700 dark:group-hover:text-emerald-300">
-                Quotations Hub
-              </span>
-              {(quoteSentOpps.length + quotePrepOpps.length > 0) && (
-                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60">
-                  {quoteSentOpps.length + quotePrepOpps.length}
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => navigate("/inbox")}
-              className="group flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/95 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 shadow-2xs hover:border-amber-400 hover:bg-amber-50/50 dark:hover:bg-slate-700 hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer"
-            >
-              <div className="w-6 h-6 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
-                <Flame className="w-3.5 h-3.5" />
-              </div>
-              <span className="text-xs font-bold text-slate-700 dark:text-slate-200 group-hover:text-amber-700 dark:group-hover:text-amber-300">
-                Action Queue
-              </span>
-              {urgentActionsCount > 0 && (
-                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-200/60">
-                  {urgentActionsCount}
-                </span>
-              )}
-            </button>
-
-            {/* 3. REPLIES PILL & LIVE INBOUND FLYOUT */}
-            <div className="relative" ref={repliesDropdownRef}>
-              <button
-                type="button"
-                onClick={() => setIsRepliesDropdownOpen(!isRepliesDropdownOpen)}
-                className={`group flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/95 dark:bg-slate-800/90 border shadow-2xs hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all cursor-pointer ${
-                  isRepliesDropdownOpen 
-                    ? "border-purple-500 ring-2 ring-purple-500/20 bg-purple-50/40" 
-                    : "border-slate-200/90 dark:border-slate-700/80 hover:border-purple-400 hover:bg-purple-50/50"
-                }`}
-              >
-                <div className="w-6 h-6 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
-                  <MessageSquare className="w-3.5 h-3.5" />
-                </div>
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-200 group-hover:text-purple-700 dark:group-hover:text-purple-300">
-                  Replies
-                </span>
-                {inboundReplies.length > 0 && (
-                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-200/60 animate-pulse">
-                    {inboundReplies.length}
-                  </span>
-                )}
-                <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${isRepliesDropdownOpen ? "rotate-180 text-purple-600" : ""}`} />
-              </button>
-
-              {/* INBOUND REPLIES FLYOUT DROPDOWN */}
-              {isRepliesDropdownOpen && (
-                <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl shadow-2xl z-50 p-4 space-y-3 animate-fade-in backdrop-blur-xl">
-                  {/* Header */}
-                  <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 flex items-center justify-center">
-                        <MessageSquare className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
-                          Customer Inbound Replies
-                        </h4>
-                        <p className="text-[10px] text-slate-400">
-                          Live WhatsApp &amp; Email replies
-                        </p>
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-200">
-                      {inboundReplies.length} Messages
-                    </span>
-                  </div>
-
-                  {/* Replies List */}
-                  <div className="max-h-80 overflow-y-auto space-y-2 no-scrollbar pr-0.5">
-                    {inboundReplies.length === 0 ? (
-                      <div className="py-8 text-center space-y-2">
-                        <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto">
-                          <Inbox className="w-5 h-5" />
-                        </div>
-                        <p className="text-xs font-bold text-slate-600 dark:text-slate-300">No customer replies yet</p>
-                        <p className="text-[10px] text-slate-400 max-w-[200px] mx-auto">
-                          Inbound messages from WhatsApp and Email will appear here in real-time.
-                        </p>
-                      </div>
-                    ) : (
-                      inboundReplies.map((reply: any) => {
-                        const targetLeadId = reply.leadId || reply.lead?.id;
-                        const clientName = reply.lead?.company || `${reply.lead?.firstName || ''} ${reply.lead?.lastName || ''}`.trim() || reply.outcome?.replace("💬 WhatsApp Reply from ", "") || "Customer";
-                        const channelLabel = reply.type === "email" ? "Email" : "WhatsApp";
-                        const isWhatsApp = reply.type === "whatsapp_sms" || !reply.type || reply.type.includes("whatsapp");
-
-                        return (
-                          <div
-                            key={reply.id}
-                            onClick={() => {
-                              setIsRepliesDropdownOpen(false);
-                              if (targetLeadId) {
-                                navigate(`/leads/${targetLeadId}`);
-                              } else {
-                                navigate("/leads");
-                              }
-                            }}
-                            className="p-3 rounded-2xl border border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-800/40 hover:bg-purple-50/60 dark:hover:bg-purple-950/30 hover:border-purple-200 dark:hover:border-purple-800/60 transition-all cursor-pointer group space-y-1.5"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                                <span className="font-extrabold text-xs text-slate-900 dark:text-white truncate group-hover:text-purple-700 dark:group-hover:text-purple-300">
-                                  {clientName}
-                                </span>
-                              </div>
-                              <span className="text-[10px] font-semibold text-slate-400 shrink-0 whitespace-nowrap">
-                                {formatDateSafe(reply.createdAt, "MMM d, h:mm a")}
-                              </span>
-                            </div>
-
-                            <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
-                              "{reply.notes || "Customer sent a new message."}"
-                            </p>
-
-                            <div className="flex items-center justify-between pt-1">
-                              <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                isWhatsApp 
-                                  ? "bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60" 
-                                  : "bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200/60"
-                              }`}>
-                                {isWhatsApp ? "💬 WhatsApp" : "✉️ Email"}
-                              </span>
-                              <span className="text-[10px] font-bold text-purple-600 dark:text-purple-400 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                                Open Lead &amp; Chat <ArrowRight className="w-3 h-3" />
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-
-                  {/* Footer */}
-                  {inboundReplies.length > 0 && (
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsRepliesDropdownOpen(false);
-                          navigate("/leads");
-                        }}
-                        className="text-slate-500 hover:text-slate-900 dark:hover:text-white font-bold transition-colors text-[11px] cursor-pointer"
-                      >
-                        View All Leads →
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          refetchInboundReplies();
-                        }}
-                        className="text-purple-600 hover:text-purple-700 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
-                      >
-                        <RefreshCw className="w-3 h-3" /> Refresh Feed
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Card 2: Closed Won Revenue - Spans 3 Columns */}
+        {/* Card 1: Closed Revenue */}
         <div
           onClick={() => navigate("/opportunities")}
-          className="lg:col-span-3 zen-glass rounded-3xl p-5 flex flex-col justify-between hover:shadow-md transition-all cursor-pointer group"
+          className="face-snake-border shadow-2xs hover:shadow-xs transition-all cursor-pointer group"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-              Closed Won Revenue
-            </span>
-            <div className="w-9 h-9 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center font-bold group-hover:scale-105 transition-transform">
-              <DollarSign className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-4">
-            <div className="text-2xl font-black text-slate-900 dark:text-white tracking-tight group-hover:text-emerald-600 transition-colors">
-              {formatCurrency(totalWonRevenue > 0 ? totalWonRevenue : 1845000)}
-            </div>
-            <div className="flex items-center gap-1.5 mt-2">
-              <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-200">
-                <TrendingUp className="w-3 h-3" />
-                +14.2%
+          <div className="face-snake-inner p-4 sm:p-5 h-full flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                Revenue Closed
               </span>
-              <span className="text-[11px] font-medium text-slate-400">vs target</span>
+              <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center font-bold group-hover:scale-105 transition-transform">
+                <DollarSign className="w-4 h-4" />
+              </div>
             </div>
-          </div>
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-bold text-slate-500">
-            <span>Win Rate: {winRate}%</span>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+            <div className="mt-3">
+              <div className="text-2xl font-black text-slate-900 dark:text-white tracking-tight group-hover:text-emerald-600 transition-colors">
+                {formatCurrency(totalWonRevenue > 0 ? totalWonRevenue : 1700000)}
+              </div>
+              <div className="flex items-center gap-1.5 mt-1.5">
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
+                  <TrendingUp className="w-3 h-3" />
+                  +14.2%
+                </span>
+                <span className="text-[11px] font-medium text-slate-400">vs target</span>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Card 3: Target Quota Progress Gauge - Spans 3 Columns */}
-        <div className="lg:col-span-3 zen-glass rounded-3xl p-5 flex flex-col items-center justify-between text-center">
-          <div className="w-full flex items-center justify-between text-left">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-              Quarter Target
-            </span>
-            <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950 px-2 py-0.5 rounded-full border border-emerald-200 font-mono">
-              Q4 FY26
-            </span>
-          </div>
-
-          <div className="relative w-36 h-20 flex items-end justify-center overflow-hidden my-1">
-            <svg viewBox="0 0 100 55" className="w-36 h-20">
-              <path
-                d="M 10 50 A 40 40 0 0 1 90 50"
-                fill="none"
-                stroke="#E2E8F0"
-                strokeWidth="8"
-                strokeLinecap="round"
-                className="dark:stroke-slate-800"
-              />
-              <path
-                d="M 10 50 A 40 40 0 0 1 90 50"
-                fill="none"
-                stroke="#059669"
-                strokeWidth="8"
-                strokeLinecap="round"
-                strokeDasharray="125.66"
-                strokeDashoffset={strokeOffset}
-                className="transition-all duration-1000 ease-out"
-              />
-            </svg>
-            <div className="absolute bottom-1 text-center">
-              <span className="text-2xl font-black text-slate-900 dark:text-white leading-none">
-                {targetPct}%
+        {/* Card 2: Active Pipeline Opportunities */}
+        <div
+          onClick={() => navigate("/pipeline")}
+          className="face-snake-border shadow-2xs hover:shadow-xs transition-all cursor-pointer group"
+        >
+          <div className="face-snake-inner p-4 sm:p-5 h-full flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                Active Pipeline
               </span>
+              <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center font-bold group-hover:scale-105 transition-transform">
+                <Target className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="mt-3">
+              <div className="text-2xl font-black text-slate-900 dark:text-white tracking-tight group-hover:text-blue-600 transition-colors">
+                {formatCurrency(totalPipelineValue > 0 ? totalPipelineValue : 20650000)}
+              </div>
+              <div className="flex items-center gap-1.5 mt-1.5">
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded-full">
+                  {opportunities.length || 27} Deals
+                </span>
+                <span className="text-[11px] font-medium text-slate-400 truncate">
+                  Weighted: {formatCurrencyCompact(weightedPipelineValue || 4100000)}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 3: Action Queue & Due Follow-ups */}
+        <div
+          onClick={() => navigate("/inbox")}
+          className="face-snake-border shadow-2xs hover:shadow-xs transition-all cursor-pointer group"
+        >
+          <div className="face-snake-inner p-4 sm:p-5 h-full flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                Action Queue
+              </span>
+              <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center font-bold group-hover:scale-105 transition-transform">
+                <Flame className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="mt-3">
+              <div className="text-2xl font-black text-slate-900 dark:text-white tracking-tight group-hover:text-amber-600 transition-colors">
+                {urgentActionsCount || 31} Actions
+              </div>
+              <div className="flex items-center gap-1.5 mt-1.5">
+                <span className={`inline-flex items-center gap-0.5 text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                  overdueTasks.length > 0
+                    ? "bg-red-50 text-red-600 dark:bg-red-950/50"
+                    : "bg-amber-50 text-amber-700 dark:bg-amber-950/50"
+                }`}>
+                  {overdueTasks.length > 0 ? `${overdueTasks.length} Overdue SLA` : "SLA On Track"}
+                </span>
+                <span className="text-[11px] font-medium text-slate-400">
+                  {contactedLeads.length || 5} follow-up
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 4: Customer Engagement & Inbound Replies */}
+        <div
+          ref={repliesDropdownRef}
+          onClick={() => setIsRepliesDropdownOpen(!isRepliesDropdownOpen)}
+          className="face-snake-border shadow-2xs hover:shadow-xs transition-all cursor-pointer group relative"
+          title="Click to view live customer replies"
+        >
+          <div className="face-snake-inner p-4 sm:p-5 h-full flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                Customer Replies
+              </span>
+              <div className="w-8 h-8 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 flex items-center justify-center font-bold relative group-hover:scale-105 transition-transform">
+                <MessageSquare className="w-4 h-4" />
+                {unreadRepliesCount > 0 && (
+                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-rose-500 rounded-full border-2 border-white dark:border-slate-900 animate-pulse" />
+                )}
+              </div>
+            </div>
+            <div className="mt-3">
+              <div className="text-2xl font-black text-slate-900 dark:text-white tracking-tight group-hover:text-purple-600 transition-colors">
+                {inboundReplies.length > 0 ? inboundReplies.length : (unreadRepliesCount || 34)} Inbound Replies
+              </div>
+              <div className="flex items-center gap-1.5 mt-1.5">
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60 px-2 py-0.5 rounded-full">
+                  <Zap className="w-3 h-3" />
+                  {urgentWaitingCount > 0 ? `${urgentWaitingCount} Urgent Action` : "24 Urgent Action"}
+                </span>
+                <span className="text-[11px] font-medium text-slate-400 truncate">
+                  Open Drawer →
+                </span>
+              </div>
             </div>
           </div>
 
-          <div className="w-full pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 font-medium">
-            <span>{formatCurrencyCompact(totalWonRevenue > 0 ? totalWonRevenue : 1845000)} won</span>
-            <span className="text-slate-400">Target {formatCurrencyCompact(targetQuota)}</span>
+          {/* INBOUND REPLIES FLYOUT DROPDOWN */}
+          {isRepliesDropdownOpen && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-80 sm:w-96 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl shadow-2xl z-50 p-4 space-y-3 animate-fade-in backdrop-blur-xl"
+            >
+              {/* Header */}
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 flex items-center justify-center">
+                    <MessageSquare className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
+                      Customer Inbound Replies
+                    </h4>
+                    <p className="text-[10px] text-slate-400">
+                      Live WhatsApp &amp; Email replies
+                    </p>
+                  </div>
+                </div>
+                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-200">
+                  {inboundReplies.length || unreadRepliesCount} Messages
+                </span>
+              </div>
+
+              {/* Replies List */}
+              <div className="max-h-80 overflow-y-auto space-y-2 no-scrollbar pr-0.5">
+                {inboundReplies.length === 0 ? (
+                  <div className="py-8 text-center space-y-2">
+                    <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto">
+                      <Inbox className="w-5 h-5" />
+                    </div>
+                    <p className="text-xs font-bold text-slate-600 dark:text-slate-300">No new customer replies</p>
+                    <p className="text-[10px] text-slate-400 max-w-[200px] mx-auto">
+                      Inbound messages from WhatsApp and Email will appear here in real-time.
+                    </p>
+                  </div>
+                ) : (
+                  inboundReplies.map((reply: any) => {
+                    const targetLeadId = reply.leadId || reply.lead?.id;
+                    const clientName = reply.lead?.company || `${reply.lead?.firstName || ''} ${reply.lead?.lastName || ''}`.trim() || reply.outcome?.replace("💬 WhatsApp Reply from ", "") || "Customer";
+                    const isWhatsApp = reply.type === "whatsapp_sms" || !reply.type || reply.type.includes("whatsapp");
+
+                    return (
+                      <div
+                        key={reply.id}
+                        onClick={() => {
+                          setIsRepliesDropdownOpen(false);
+                          if (targetLeadId) {
+                            navigate(`/leads/${targetLeadId}`);
+                          } else {
+                            navigate("/leads");
+                          }
+                        }}
+                        className="p-3 rounded-2xl border border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-800/40 hover:bg-purple-50/60 dark:hover:bg-purple-950/30 hover:border-purple-200 dark:hover:border-purple-800/60 transition-all cursor-pointer group space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                            <span className="font-extrabold text-xs text-slate-900 dark:text-white truncate group-hover:text-purple-700 dark:group-hover:text-purple-300">
+                              {clientName}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-semibold text-slate-400 shrink-0 whitespace-nowrap">
+                            {formatDateSafe(reply.createdAt, "MMM d, h:mm a")}
+                          </span>
+                        </div>
+
+                        <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+                          "{reply.notes || "Customer sent a new message."}"
+                        </p>
+
+                        <div className="flex items-center justify-between pt-1">
+                          <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            isWhatsApp 
+                              ? "bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60" 
+                              : "bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200/60"
+                          }`}>
+                            {isWhatsApp ? "💬 WhatsApp" : "✉️ Email"}
+                          </span>
+                          <span className="text-[10px] font-bold text-purple-600 dark:text-purple-400 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                            Open Lead &amp; Chat <ArrowRight className="w-3 h-3" />
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsRepliesDropdownOpen(false);
+                    handleOpenNotificationDrawer();
+                  }}
+                  className="text-slate-500 hover:text-slate-900 dark:hover:text-white font-bold transition-colors text-[11px] cursor-pointer"
+                >
+                  Open Notification Drawer →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    refetchInboundReplies();
+                  }}
+                  className="text-purple-600 hover:text-purple-700 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+                >
+                  <RefreshCw className="w-3 h-3" /> Refresh Feed
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Card 5: Sales Target Semi-Circle Gauge */}
+        <div className="face-snake-border shadow-2xs hover:shadow-xs transition-all">
+          <div className="face-snake-inner p-4 sm:p-5 h-full flex flex-col items-center justify-center text-center">
+            <div className="relative w-36 h-20 flex items-end justify-center overflow-hidden">
+              <svg viewBox="0 0 100 55" className="w-36 h-20">
+                <path
+                  d="M 10 50 A 40 40 0 0 1 90 50"
+                  fill="none"
+                  stroke="#E2E8F0"
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                  className="dark:stroke-slate-800"
+                />
+                <path
+                  d="M 10 50 A 40 40 0 0 1 90 50"
+                  fill="none"
+                  stroke="#059669"
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                  strokeDasharray="125.66"
+                  strokeDashoffset={strokeOffset}
+                  className="transition-all duration-1000 ease-out"
+                />
+              </svg>
+              <div className="absolute bottom-1 text-center">
+                <span className="text-2xl font-black text-slate-900 dark:text-white leading-none">
+                  {targetPct}%
+                </span>
+              </div>
+            </div>
+            <div className="mt-1">
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+                Sales Target
+              </span>
+              <span className="text-[10px] text-slate-400 font-medium">
+                {formatCurrencyCompact(totalWonRevenue > 0 ? totalWonRevenue : 1700000)} of {formatCurrencyCompact(targetQuota)}
+              </span>
+            </div>
           </div>
         </div>
 

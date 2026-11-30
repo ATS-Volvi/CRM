@@ -253,7 +253,9 @@ export function Sidebar({
             return (
               <div 
                 key={item.label} 
-                className="rounded-xl transition-all duration-200 bg-white border border-[#E2E8F4] p-1 space-y-1 shadow-2xs"
+                className={`rounded-xl transition-all duration-200 bg-white border p-1 space-y-1 shadow-2xs ${
+                  isItemActive ? "border-[#2B5BA8]/30" : "border-[#E2E8F4]"
+                }`}
               >
                 <button
                   type="button"
@@ -270,10 +272,6 @@ export function Sidebar({
                   }`}
                   title={isCollapsed ? item.label : undefined}
                 >
-                  {/* 3px FACE Green left indicator strip */}
-                  {isItemActive && (
-                    <span className="absolute left-0 top-0 bottom-0 w-[3px] bg-[#3AAA35] rounded-r" />
-                  )}
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className={`p-1.5 rounded-md transition-colors ${
                       isItemActive 
@@ -309,9 +307,6 @@ export function Sidebar({
                               : "text-[#475569] hover:bg-[#E8EEF8] hover:text-[#2B5BA8]"
                           }`}
                         >
-                          {isSubActive && (
-                            <span className="absolute left-0 top-0 bottom-0 w-[3px] bg-[#3AAA35] rounded-r" />
-                          )}
                           <div className="flex items-center gap-2 min-w-0">
                             <SubIcon className={`w-3.5 h-3.5 shrink-0 ${
                               isSubActive ? "text-white" : "text-[#64748B] group-hover:text-[#2B5BA8]"
@@ -337,7 +332,9 @@ export function Sidebar({
           return (
             <div
               key={item.path}
-              className="rounded-xl transition-all duration-200 bg-white border border-[#E2E8F4] overflow-hidden shadow-2xs"
+              className={`rounded-xl transition-all duration-200 overflow-hidden shadow-2xs ${
+                isItemActive ? "bg-[#2B5BA8] border border-[#2B5BA8]" : "bg-white border border-[#E2E8F4]"
+              }`}
             >
               <Link
                 to={item.path!}
@@ -348,10 +345,6 @@ export function Sidebar({
                 }`}
                 title={isCollapsed ? item.label : undefined}
               >
-                {/* 3px FACE Green left indicator strip */}
-                {isItemActive && (
-                  <span className="absolute left-0 top-0 bottom-0 w-[3px] bg-[#3AAA35] rounded-r" />
-                )}
                 <div className={`p-1.5 rounded-md transition-colors ${
                   isItemActive 
                     ? "bg-white/20 text-white" 
