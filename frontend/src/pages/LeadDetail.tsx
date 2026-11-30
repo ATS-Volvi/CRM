@@ -153,7 +153,7 @@ export default function LeadDetail() {
   // Consultative Discovery Call Guide State (Tailored for FACE Services)
   const [showDiscoveryGuide, setShowDiscoveryGuide] = useState(false);
   const [intelligenceTab, setIntelligenceTab] = useState<IntelligenceTab>("scope");
-  const [discoveryService, setDiscoveryService] = useState<string>("industrial_hydrojetting");
+  const [discoveryService, setDiscoveryService] = useState<string>("cat_01_portable_cabins");
   const [discoveryFacility, setDiscoveryFacility] = useState<string>("aramco_restricted");
   const [discoveryUrgency, setDiscoveryUrgency] = useState<string>("emergency_shutdown");
   const [discoverySowCheck, setDiscoverySowCheck] = useState(false);
@@ -232,16 +232,28 @@ export default function LeadDetail() {
   useEffect(() => {
     if (!lead) return;
     const text = `${lead.body || ""} ${lead.message || ""} ${lead.sourceDetail || ""}`.toLowerCase();
-    if (text.includes("waste") || text.includes("sewage") || text.includes("sludge") || text.includes("wms") || text.includes("vacuum")) {
-      setDiscoveryService("wms_waste_management");
-    } else if (text.includes("toilet") || text.includes("cabin") || text.includes("modular") || text.includes("tcf") || text.includes("porta")) {
-      setDiscoveryService("tcf_modular_camp");
-    } else if (text.includes("chemical") || text.includes("decon") || text.includes("flush") || text.includes("steam")) {
-      setDiscoveryService("industrial_chem_tank");
-    } else if (text.includes("crane") || text.includes("equipment") || text.includes("spmt") || text.includes("lift")) {
-      setDiscoveryService("heavy_equipment");
-    } else if (text.includes("hydrojet") || text.includes("jetting") || text.includes("psi")) {
-      setDiscoveryService("industrial_hydrojetting");
+    if (text.includes("hazmat") || text.includes("hazardous") || text.includes("mwan") || text.includes("sludge") || text.includes("chemical")) {
+      setDiscoveryService("cat_08_waste_hazardous");
+    } else if (text.includes("sewage") || text.includes("septic") || text.includes("vacuum")) {
+      setDiscoveryService("cat_09_sewage_vacuum");
+    } else if (text.includes("skip") || text.includes("waste") || text.includes("hook") || text.includes("wms")) {
+      setDiscoveryService("cat_07_waste_general");
+    } else if (text.includes("sweet water") || text.includes("potable") || text.includes("water tanker") || text.includes("water supply")) {
+      setDiscoveryService("cat_10_water_supply");
+    } else if (text.includes("toilet") && (text.includes("sale") || text.includes("buy") || text.includes("purchase"))) {
+      setDiscoveryService("cat_02_portable_toilets_sale");
+    } else if (text.includes("toilet") || text.includes("porta")) {
+      setDiscoveryService("cat_03_portable_toilets_rental");
+    } else if (text.includes("cabin") || text.includes("modular") || text.includes("tcf")) {
+      setDiscoveryService("cat_01_portable_cabins");
+    } else if (text.includes("camp") || text.includes("catering") || text.includes("accommodation") || text.includes("pax")) {
+      setDiscoveryService("cat_06_camp_accommodation");
+    } else if (text.includes("fabricat") || text.includes("welding") || text.includes("steel")) {
+      setDiscoveryService("cat_05_fabrication_industrial");
+    } else if (text.includes("mobiliz") || text.includes("trailer") || text.includes("haulage") || text.includes("transport")) {
+      setDiscoveryService("cat_11_transport_mobilization");
+    } else if (text.includes("crane") || text.includes("equipment") || text.includes("forklift") || text.includes("pump") || text.includes("rental")) {
+      setDiscoveryService("cat_04_equipment_rental");
     }
 
     if (text.includes("sabic") || text.includes("royal commission") || text.includes("rcjy")) {

@@ -103,7 +103,8 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
 
   // Dynamic 5-Min Discovery Call Playbooks from Master Data
   const { data: discoveryDivisions = DEFAULT_DISCOVERY_DIVISIONS } = useDiscoveryPlaybooks();
-  const activeDiscoveryDivision = discoveryDivisions.find((d) => d.id === discoveryService);
+  const activeDiscoveryDivision =
+    discoveryDivisions.find((d) => d.id === discoveryService) || discoveryDivisions[0];
 
   // Selected technical scoping chips for zero-callback discovery
   const [selectedSpecs, setSelectedSpecs] = useState<string[]>([]);
@@ -602,11 +603,15 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 flex items-center justify-center shrink-0">
-                  {discoveryService === "industrial_hydrojetting" && <Droplets className="w-4 h-4 text-[#059669]" />}
-                  {discoveryService === "wms_waste_management" && <Truck className="w-4 h-4 text-[#059669]" />}
-                  {discoveryService === "heavy_equipment" && <Wrench className="w-4 h-4 text-[#059669]" />}
-                  {discoveryService === "tcf_modular_camp" && <Building2 className="w-4 h-4 text-[#059669]" />}
-                  {discoveryService === "industrial_chem_tank" && <Droplets className="w-4 h-4 text-[#059669]" />}
+                  {discoveryService.includes("water") || discoveryService.includes("sewage") ? (
+                    <Droplets className="w-4 h-4 text-[#059669]" />
+                  ) : discoveryService.includes("waste") || discoveryService.includes("transport") ? (
+                    <Truck className="w-4 h-4 text-[#059669]" />
+                  ) : discoveryService.includes("cabin") || discoveryService.includes("camp") || discoveryService.includes("toilet") ? (
+                    <Building2 className="w-4 h-4 text-[#059669]" />
+                  ) : (
+                    <Wrench className="w-4 h-4 text-[#059669]" />
+                  )}
                 </div>
                 <div>
                   <h4 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
