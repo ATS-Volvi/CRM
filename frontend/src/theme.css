@@ -6,7 +6,7 @@
 :root,
 :root.theme-sky {
   /* Page & Surfaces */
-  --crm-bg-page: #F8FAFC;
+  --crm-bg-page: #F4F7FC;
   --crm-card-bg: #FFFFFF;
   --crm-card-border: #E3E8F0;
   --crm-row-divider: #EEF2F7;
@@ -40,42 +40,42 @@
   --crm-status-info-text: #2563EB;
   --crm-status-info-bg: #DBEAFE;
 
-  /* Sidebar Tokens - Deep Navy Industrial (Executive Dark Sidebar) */
-  --crm-sidebar-bg: #1E2D45;
-  --crm-sidebar-border: #162235;
-  --crm-sidebar-panel-bg: #19263A;
-  --crm-sidebar-panel-border: #162235;
-  --crm-sidebar-heading: #FFFFFF;
-  --crm-sidebar-text: #94A3B8;
-  --crm-sidebar-icon: #94A3B8;
-  --crm-sidebar-hover: #283C5C;
-  --crm-sidebar-hover-text: #FFFFFF;
+  /* Sidebar Tokens - Combination 1: Modern Executive Clean */
+  --crm-sidebar-bg: #FFFFFF;
+  --crm-sidebar-border: #E2E8F4;
+  --crm-sidebar-panel-bg: #FFFFFF;
+  --crm-sidebar-panel-border: #E2E8F4;
+  --crm-sidebar-heading: #0F172A;
+  --crm-sidebar-text: #475569;
+  --crm-sidebar-icon: #475569;
+  --crm-sidebar-hover: #E8EEF8;
+  --crm-sidebar-hover-text: #2B5BA8;
   --crm-sidebar-active-bg: #2B5BA8;
   --crm-sidebar-active-text: #FFFFFF;
   --crm-sidebar-indicator: #3AAA35;
-  --crm-sidebar-box-bg: #162235;
-  --crm-sidebar-box-border: #24344D;
-  --crm-sidebar-toggle-bg: #162235;
+  --crm-sidebar-box-bg: #F8FAFC;
+  --crm-sidebar-box-border: #E2E8F4;
+  --crm-sidebar-toggle-bg: #F1F5F9;
   --crm-sidebar-toggle-active-bg: #2B5BA8;
   --crm-sidebar-toggle-active-text: #FFFFFF;
-  --crm-sidebar-ratio-bg: #162235;
-  --crm-sidebar-ratio-border: #24344D;
-  --crm-sidebar-progress-track: #24344D;
+  --crm-sidebar-ratio-bg: #FFFFFF;
+  --crm-sidebar-ratio-border: #E2E8F4;
+  --crm-sidebar-progress-track: #E2E8F4;
   --crm-sidebar-progress-fill: #3AAA35;
   --crm-sidebar-pill-bg: #3AAA35;
   --crm-sidebar-pill-text: #FFFFFF;
   --crm-sidebar-dot: #3AAA35;
   --crm-sidebar-punch-bg: #3AAA35;
   --crm-sidebar-punch-hover: #2D8A29;
-  --crm-sidebar-user-name: #FFFFFF;
-  --crm-sidebar-user-role: #94A3B8;
+  --crm-sidebar-user-name: #0F172A;
+  --crm-sidebar-user-role: #64748B;
 }
 
 /* FACE LIGHT GREEN THEME (Fresh Emerald / Mint Green for FACE Contractor Services) */
 :root.theme-emerald,
 :root.theme-velvet {
   /* Page & Surfaces (FACE Fresh Workspace) */
-  --crm-bg-page: #F8FAFC;
+  --crm-bg-page: #F4F7FC;
   --crm-card-bg: #FFFFFF;
   --crm-card-border: #D8EEE1;
   --crm-row-divider: #E9F6EE;
@@ -109,35 +109,35 @@
   --crm-status-info-text: #059669;
   --crm-status-info-bg: #D1FAE5;
 
-  /* Sidebar Tokens - Deep Navy Industrial (Executive Dark Sidebar) */
-  --crm-sidebar-bg: #1E2D45;
-  --crm-sidebar-border: #162235;
-  --crm-sidebar-panel-bg: #19263A;
-  --crm-sidebar-panel-border: #162235;
-  --crm-sidebar-heading: #FFFFFF;
-  --crm-sidebar-text: #94A3B8;
-  --crm-sidebar-icon: #94A3B8;
-  --crm-sidebar-hover: #283C5C;
-  --crm-sidebar-hover-text: #FFFFFF;
+  /* Sidebar Tokens - Combination 1: Modern Executive Clean */
+  --crm-sidebar-bg: #FFFFFF;
+  --crm-sidebar-border: #E2E8F4;
+  --crm-sidebar-panel-bg: #FFFFFF;
+  --crm-sidebar-panel-border: #E2E8F4;
+  --crm-sidebar-heading: #0F172A;
+  --crm-sidebar-text: #475569;
+  --crm-sidebar-icon: #475569;
+  --crm-sidebar-hover: #E8EEF8;
+  --crm-sidebar-hover-text: #2B5BA8;
   --crm-sidebar-active-bg: #2B5BA8;
   --crm-sidebar-active-text: #FFFFFF;
   --crm-sidebar-indicator: #3AAA35;
-  --crm-sidebar-box-bg: #162235;
-  --crm-sidebar-box-border: #24344D;
-  --crm-sidebar-toggle-bg: #162235;
+  --crm-sidebar-box-bg: #F8FAFC;
+  --crm-sidebar-box-border: #E2E8F4;
+  --crm-sidebar-toggle-bg: #F1F5F9;
   --crm-sidebar-toggle-active-bg: #3AAA35;
   --crm-sidebar-toggle-active-text: #FFFFFF;
-  --crm-sidebar-ratio-bg: #162235;
-  --crm-sidebar-ratio-border: #24344D;
-  --crm-sidebar-progress-track: #24344D;
+  --crm-sidebar-ratio-bg: #FFFFFF;
+  --crm-sidebar-ratio-border: #E2E8F4;
+  --crm-sidebar-progress-track: #E2E8F4;
   --crm-sidebar-progress-fill: #3AAA35;
   --crm-sidebar-pill-bg: #3AAA35;
   --crm-sidebar-pill-text: #FFFFFF;
   --crm-sidebar-dot: #3AAA35;
   --crm-sidebar-punch-bg: #3AAA35;
   --crm-sidebar-punch-hover: #2D8A29;
-  --crm-sidebar-user-name: #FFFFFF;
-  --crm-sidebar-user-role: #94A3B8;
+  --crm-sidebar-user-name: #0F172A;
+  --crm-sidebar-user-role: #64748B;
 }
 
 /* Helper Utilities */

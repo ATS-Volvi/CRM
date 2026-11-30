@@ -142,23 +142,23 @@ export function Sidebar({
 
   return (
     <aside
-      style={{ backgroundColor: "#1E2D45" }}
-      className={`border-r border-[#162235] flex flex-col justify-between transition-all duration-300 z-20 shrink-0 select-none ${
+      style={{ backgroundColor: "#FFFFFF" }}
+      className={`border-r border-[#E2E8F4] flex flex-col justify-between transition-all duration-300 z-20 shrink-0 select-none ${
         isCollapsed ? "w-16" : "w-64"
       }`}
     >
       {/* Sidebar Header */}
       <div 
-        style={{ backgroundColor: "#1E2D45" }}
-        className="p-4 border-b border-[#162235] space-y-3"
+        style={{ backgroundColor: "#FFFFFF" }}
+        className="p-4 border-b border-[#E2E8F4] space-y-3"
       >
         <div className="flex items-center justify-between">
           {!isCollapsed && <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl text-white flex items-center justify-center font-black text-xs shadow-md bg-gradient-to-br from-[#2B5BA8] to-[#1E4690] border border-[#3A6FC4]/40 shadow-[#2B5BA8]/30">
+                <div className="w-8 h-8 rounded-xl text-white flex items-center justify-center font-black text-xs shadow-md bg-gradient-to-br from-[#2B5BA8] to-[#1E4690] border border-[#3A6FC4]/40 shadow-[#2B5BA8]/20">
                   NX
                 </div>
                 <div>
-                  <span className="font-extrabold text-sm tracking-tight text-white block leading-none">
+                  <span className="font-extrabold text-sm tracking-tight text-slate-900 block leading-none">
                     NEXUS CRM
                   </span>
                   <span className="text-[10px] font-bold block text-[#3AAA35]">
@@ -168,13 +168,13 @@ export function Sidebar({
               </div>
             }
             {isCollapsed && (
-              <div className="w-8 h-8 rounded-xl text-white flex items-center justify-center font-black text-xs mx-auto shadow-md bg-gradient-to-br from-[#2B5BA8] to-[#1E4690] border border-[#3A6FC4]/40 shadow-[#2B5BA8]/30">
+              <div className="w-8 h-8 rounded-xl text-white flex items-center justify-center font-black text-xs mx-auto shadow-md bg-gradient-to-br from-[#2B5BA8] to-[#1E4690] border border-[#3A6FC4]/40 shadow-[#2B5BA8]/20">
                 NX
               </div>
             )}
           <button
             onClick={toggleCollapse}
-            className="p-1.5 hover:bg-[#283C5C] rounded-lg text-[#94A3B8] hover:text-white transition-colors hidden sm:block cursor-pointer"
+            className="p-1.5 hover:bg-[#E8EEF8] rounded-lg text-[#475569] hover:text-[#2B5BA8] transition-colors hidden sm:block cursor-pointer"
             title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
             {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
@@ -186,16 +186,16 @@ export function Sidebar({
           {onOpenSearch && (
             <button
               onClick={onOpenSearch}
-              className={`w-full flex items-center gap-2 bg-[#162235] hover:bg-[#283C5C] text-[#94A3B8] hover:text-white border border-[#24344D] rounded-xl px-2.5 py-2 text-xs font-bold transition-all cursor-pointer ${
+              className={`w-full flex items-center gap-2 bg-[#F8FAFC] hover:bg-[#E8EEF8] text-[#475569] hover:text-[#2B5BA8] border border-[#E2E8F4] rounded-xl px-2.5 py-2 text-xs font-bold transition-all cursor-pointer ${
                 isCollapsed ? "justify-center" : ""
               }`}
               title="Search (Ctrl+K)"
             >
-              <Search className="w-4 h-4 text-[#60A5FA] shrink-0" />
+              <Search className="w-4 h-4 text-[#2B5BA8] shrink-0" />
               {!isCollapsed && (
                 <div className="flex-1 flex justify-between items-center">
                   <span>Search...</span>
-                  <kbd className="px-1.5 py-0.5 text-[9px] font-mono bg-[#0F172A] border border-[#24344D] rounded text-slate-400">Ctrl+K</kbd>
+                  <kbd className="px-1.5 py-0.5 text-[9px] font-mono bg-white border border-[#E2E8F4] rounded text-slate-400">Ctrl+K</kbd>
                 </div>
               )}
             </button>
@@ -205,14 +205,14 @@ export function Sidebar({
             {onOpenAi && (
               <button
                 onClick={onOpenAi}
-                className={`flex-1 flex items-center justify-between bg-[#162235] hover:bg-[#283C5C] border border-[#24344D] text-[#94A3B8] hover:text-white shadow-2xs rounded-xl px-2.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                className={`flex-1 flex items-center justify-between bg-[#F8FAFC] hover:bg-[#E8EEF8] border border-[#E2E8F4] text-[#475569] hover:text-[#2B5BA8] shadow-2xs rounded-xl px-2.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
                   isCollapsed ? "justify-center" : ""
                 }`}
                 title="Volvi Copilot (Industrial RAG & Alerts)"
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <Bot className="w-3.5 h-3.5 text-[#3AAA35] shrink-0" />
-                  {!isCollapsed && <span className="truncate font-extrabold text-white">Volvi Copilot</span>}
+                  {!isCollapsed && <span className="truncate font-extrabold text-slate-800">Volvi Copilot</span>}
                 </div>
                 {!isCollapsed && unreadCount > 0 && (
                   <span className="px-1.5 py-0.2 rounded-full text-white text-[9px] font-black shadow-xs bg-[#3AAA35]">
@@ -225,7 +225,7 @@ export function Sidebar({
             {onOpenNotifications && (
               <button
                 onClick={onOpenNotifications}
-                className="p-1.5 bg-[#162235] hover:bg-[#283C5C] border border-[#24344D] text-[#94A3B8] hover:text-white rounded-xl transition-colors shrink-0 cursor-pointer"
+                className="p-1.5 bg-[#F8FAFC] hover:bg-[#E8EEF8] border border-[#E2E8F4] text-[#475569] hover:text-[#2B5BA8] rounded-xl transition-colors shrink-0 cursor-pointer"
                 title="Notifications"
               >
                 <Bell className="w-4 h-4" />
@@ -237,7 +237,7 @@ export function Sidebar({
 
       {/* 5 Core Pillars Navigation List */}
       <div 
-        style={{ backgroundColor: "#1E2D45" }}
+        style={{ backgroundColor: "#FFFFFF" }}
         className="flex-1 overflow-y-auto p-3 space-y-1.5 no-scrollbar"
       >
         {primaryNavItems.map((item) => {
@@ -253,7 +253,7 @@ export function Sidebar({
             return (
               <div 
                 key={item.label} 
-                className="rounded-xl transition-all duration-200 bg-[#19263A] border border-[#162235] p-1 space-y-1"
+                className="rounded-xl transition-all duration-200 bg-white border border-[#E2E8F4] p-1 space-y-1 shadow-2xs"
               >
                 <button
                   type="button"
@@ -266,7 +266,7 @@ export function Sidebar({
                   className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg font-bold text-xs transition-all group cursor-pointer relative overflow-hidden ${
                     isItemActive
                       ? "bg-[#2B5BA8] text-white shadow-xs font-black"
-                      : "text-[#94A3B8] hover:bg-[#283C5C] hover:text-white"
+                      : "text-[#475569] hover:bg-[#E8EEF8] hover:text-[#2B5BA8]"
                   }`}
                   title={isCollapsed ? item.label : undefined}
                 >
@@ -278,7 +278,7 @@ export function Sidebar({
                     <div className={`p-1.5 rounded-md transition-colors ${
                       isItemActive 
                         ? "bg-white/20 text-white" 
-                        : "bg-[#162235] text-[#94A3B8] group-hover:text-white group-hover:bg-[#20324D]"
+                        : "bg-[#F1F5F9] text-[#475569] group-hover:text-[#2B5BA8] group-hover:bg-[#E2ECF9]"
                     }`}>
                       <Icon className="w-3.5 h-3.5" />
                     </div>
@@ -287,14 +287,14 @@ export function Sidebar({
 
                   {!isCollapsed && (
                     <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                      isItemActive ? "text-white" : "text-[#94A3B8] group-hover:text-white"
+                      isItemActive ? "text-white" : "text-[#64748B] group-hover:text-[#2B5BA8]"
                     } ${isDropdownOpen ? "rotate-0" : "-rotate-90"}`} />
                   )}
                 </button>
 
                 {/* Sub-items list */}
                 {isDropdownOpen && !isCollapsed && (
-                  <div className="mt-1 space-y-0.5 p-1 rounded-lg bg-[#141F30] border border-[#162235]">
+                  <div className="mt-1 space-y-0.5 p-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F4]">
                     {item.subItems!.map((sub) => {
                       const SubIcon = sub.icon;
                       const isSubActive = location.pathname === sub.path || (sub.path !== "/" && location.pathname.startsWith(sub.path));
@@ -306,7 +306,7 @@ export function Sidebar({
                           className={`flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs font-bold transition-all relative overflow-hidden ${
                             isSubActive
                               ? "bg-[#2B5BA8] text-white font-black shadow-2xs"
-                              : "text-[#94A3B8] hover:bg-[#283C5C] hover:text-white"
+                              : "text-[#475569] hover:bg-[#E8EEF8] hover:text-[#2B5BA8]"
                           }`}
                         >
                           {isSubActive && (
@@ -314,7 +314,7 @@ export function Sidebar({
                           )}
                           <div className="flex items-center gap-2 min-w-0">
                             <SubIcon className={`w-3.5 h-3.5 shrink-0 ${
-                              isSubActive ? "text-white" : "text-[#94A3B8] group-hover:text-white"
+                              isSubActive ? "text-white" : "text-[#64748B] group-hover:text-[#2B5BA8]"
                             }`} />
                             <span className="truncate">{sub.label}</span>
                           </div>
@@ -337,14 +337,14 @@ export function Sidebar({
           return (
             <div
               key={item.path}
-              className="rounded-xl transition-all duration-200 bg-[#19263A] border border-[#162235] overflow-hidden"
+              className="rounded-xl transition-all duration-200 bg-white border border-[#E2E8F4] overflow-hidden shadow-2xs"
             >
               <Link
                 to={item.path!}
                 className={`flex items-center gap-2.5 px-3 py-2 font-bold text-xs transition-all group relative cursor-pointer ${
                   isItemActive
                     ? "bg-[#2B5BA8] text-white shadow-xs font-black"
-                    : "text-[#94A3B8] hover:bg-[#283C5C] hover:text-white"
+                    : "text-[#475569] hover:bg-[#E8EEF8] hover:text-[#2B5BA8]"
                 }`}
                 title={isCollapsed ? item.label : undefined}
               >
@@ -355,7 +355,7 @@ export function Sidebar({
                 <div className={`p-1.5 rounded-md transition-colors ${
                   isItemActive 
                     ? "bg-white/20 text-white" 
-                    : "bg-[#162235] text-[#94A3B8] group-hover:text-white group-hover:bg-[#20324D]"
+                    : "bg-[#F1F5F9] text-[#475569] group-hover:text-[#2B5BA8] group-hover:bg-[#E2ECF9]"
                 }`}>
                   <Icon className="w-3.5 h-3.5" />
                 </div>
@@ -382,18 +382,18 @@ export function Sidebar({
 
       {/* Sidebar Footer User Info & Shift Status */}
       <div 
-        style={{ backgroundColor: "#1E2D45" }}
-        className="p-3 border-t border-[#162235] space-y-2"
+        style={{ backgroundColor: "#FFFFFF" }}
+        className="p-3 border-t border-[#E2E8F4] space-y-2"
       >
         {!isCollapsed && (
-          <div className="flex items-center justify-between p-1 bg-[#162235] rounded-xl text-[11px] font-bold border border-[#24344D]">
+          <div className="flex items-center justify-between p-1 bg-[#F1F5F9] rounded-xl text-[11px] font-bold border border-[#E2E8F4]">
             <button
               type="button"
               onClick={() => setThemeColor("sky")}
               className={`flex-1 py-1 rounded-lg text-center transition cursor-pointer ${
                 themeColor === "sky"
                   ? "bg-[#2B5BA8] text-white shadow-2xs font-black"
-                  : "text-[#94A3B8] hover:text-white"
+                  : "text-[#475569] hover:text-[#2B5BA8]"
               }`}
             >
               Sky Light
@@ -404,7 +404,7 @@ export function Sidebar({
               className={`flex-1 py-1 rounded-lg text-center transition cursor-pointer ${
                 themeColor === "emerald" || themeColor === "velvet"
                   ? "bg-[#3AAA35] text-white shadow-2xs font-black"
-                  : "text-[#94A3B8] hover:text-white"
+                  : "text-[#475569] hover:text-[#3AAA35]"
               }`}
             >
               FACE Green
@@ -418,11 +418,11 @@ export function Sidebar({
                 {user?.name?.charAt(0) || "U"}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-bold text-white truncate">{user?.name || "Logged User"}</p>
-                <p className="text-[10px] text-[#94A3B8] truncate uppercase font-extrabold">{user?.role?.replace("_", " ") || "Sales Rep"}</p>
+                <p className="text-xs font-bold text-slate-800 truncate">{user?.name || "Logged User"}</p>
+                <p className="text-[10px] text-[#64748B] truncate uppercase font-extrabold">{user?.role?.replace("_", " ") || "Sales Rep"}</p>
               </div>
             </div>
-            <button onClick={() => logout()} className="p-1.5 text-[#94A3B8] hover:text-rose-400 hover:bg-[#283C5C] rounded-lg transition-colors cursor-pointer" title="Sign Out">
+            <button onClick={() => logout()} className="p-1.5 text-[#64748B] hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer" title="Sign Out">
               <LogOut className="w-4 h-4" />
             </button>
           </div>

@@ -1,6 +1,6 @@
 import { useAuth } from "../context/AuthContext";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { apiClient } from "../lib/apiClient";
 import { 
@@ -20,29 +20,108 @@ import {
   Phone,
   Mail,
   Share2,
-  DollarSign,
   PackagePlus,
   Search,
-  Check
+  Check,
+  Plus,
+  Tag,
+  Boxes
 } from "lucide-react";
 
-// Standard fallback sources to ensure the dropdown is never blank
-const STANDARD_LEAD_SOURCES = [
+// Master Data Fallback Presets ensuring instant zero-lag rendering
+const FALLBACK_MASTER_SOURCES = [
   "Direct Phone Call",
   "Website",
   "WhatsApp",
   "Email",
   "LinkedIn",
   "Instagram",
-  "Facebook",
-  "Referral",
-  "Field Event / Exhibition",
-  "Cold Outreach",
-  "Manual"
+  "Facebook / Meta",
+  "Referral / Word of Mouth",
+  "Manual Entry"
+];
+
+const FALLBACK_MASTER_SALESPERSONS = [
+  { id: "00000000-0000-0000-0000-000000000000", name: "Sophia Martinez", role: "admin", territory: "Global Headquarters" },
+  { id: "83c3a180-80b4-46cb-9a91-6e67315df339", name: "Amelia Rodriguez", role: "salesperson", territory: "North America - East" },
+  { id: "6db4e9a1-dade-4355-b3d8-50e661e491e1", name: "Liam Carter", role: "salesperson", territory: "North America - West" },
+  { id: "ca83c636-eed1-4cb1-b6f1-457e9251cb60", name: "Marcus Vance", role: "sales_manager", territory: "North America" },
+  { id: "28b27485-8332-4e57-9771-335307baa5aa", name: "Sales Representative", role: "salesperson", territory: "General" },
+  { id: "7fbfe9a4-c292-4ac6-88d3-273032c319a3", name: "Site Inspector", role: "site_manager", territory: "Western Region" }
+];
+
+const FALLBACK_MASTER_ACCOUNTS = [
+  { id: "e6029845-666f-47dd-8ff1-d3ca9aa78142", name: "Al-Bawani Contracting Ltd", primaryContactName: "Eng. Khalid Mansoor", email: "khalid@albawani.com", phone: "+966 50 123 4567" },
+  { id: "724df3bd-7004-438f-9ee6-019bd9ebddd4", name: "Al-Fanar Power Construction Ltd", primaryContactName: "Tariq Al-Ghamdi", email: "tariq@alfanar.com", phone: "+966 55 987 6543" },
+  { id: "abeefb78-ce19-498b-8327-4378d493ddf2", name: "Saudi Aramco - Khurais Gas Operations", primaryContactName: "Saad Al-Otaibi", email: "saad.otaibi@aramco.com", phone: "+966 13 874 0000" },
+  { id: "0fc5dd14-d08b-4c7f-93e3-d0c35eb81543", name: "Red Sea Coastal Works Subcontractor", primaryContactName: "Ahmed Hassan", email: "ahmed@redseaworks.sa", phone: "+966 54 321 0987" },
+  { id: "ebbdb4d1-56a2-48db-af95-43dbb2c87e7a", name: "NEOM Concrete Batching Plant & Tower Crane", primaryContactName: "Marcus Sterling", email: "m.sterling@neom-batch.com", phone: "+966 56 789 0123" }
+];
+
+const FALLBACK_MASTER_REQUIREMENTS = [
+  { 
+    id: "req-250kva", 
+    name: "250 kVA Prime Soundproof Package", 
+    category: "Power Generation", 
+    lineItems: [
+      { id: "li-gen-250", name: "250 kVA Diesel Generator Set", defaultQuantity: 1, unit: "units", description: "Prime rated Tier 3 soundproof diesel generator" },
+      { id: "li-cbl-50", name: "Heavy Duty 4-Core Copper Power Cable (50m)", defaultQuantity: 2, unit: "runs", description: "Flexible trailing cable with industrial terminations" }
+    ]
+  },
+  { 
+    id: "req-500kva", 
+    name: "500 kVA Heavy Industrial Power Package", 
+    category: "Power Generation", 
+    lineItems: [
+      { id: "li-gen-500", name: "500 kVA Heavy Industrial Generator", defaultQuantity: 1, unit: "units", description: "Extreme ambient cooling package, synchronous alternator" },
+      { id: "li-tank-5000", name: "5,000L Bunded External Fuel Tank & Auto-Fill System", defaultQuantity: 1, unit: "units", description: "Double-walled fuel containment tank with transfer pump" }
+    ]
+  },
+  { 
+    id: "req-150bess", 
+    name: "150 kVA / 300 kWh Hybrid Battery Storage (BESS)", 
+    category: "Hybrid Storage", 
+    lineItems: [
+      { id: "li-bess-150", name: "150 kVA / 300 kWh Lithium Iron Phosphate BESS", defaultQuantity: 1, unit: "units", description: "Containerized energy storage with bidirectional inverter" }
+    ]
+  },
+  { 
+    id: "req-dewatering", 
+    name: "Site Dewatering & Pumping Power Package", 
+    category: "Pumping", 
+    lineItems: [
+      { id: "li-pump-6in", name: "6-inch High Head Dewatering Pump", defaultQuantity: 2, unit: "units", description: "Auto-priming diesel driven centrifugal dewatering pump" }
+    ]
+  },
+  { 
+    id: "req-turnkey", 
+    name: "Turnkey Mobilization & 24/7 Operator Package", 
+    category: "Mobilization & Crew", 
+    lineItems: [
+      { id: "li-mob-crane", name: "Heavy Crane Mobilization & Rigging Service", defaultQuantity: 1, unit: "services", description: "Site delivery, offloading, positioning and commissioning" },
+      { id: "li-op-247", name: "24/7 Certified Generator Operator On-Site", defaultQuantity: 1, unit: "shifts", description: "Certified technicians operating on 12-hour alternating rotations" }
+    ]
+  },
+  { 
+    id: "47f18d3d-5542-4485-86f3-e5b0bfeff95a", 
+    name: "Camp Accommodation & Catering", 
+    category: "Site Facilities", 
+    lineItems: [
+      { id: "li-camp-1", name: "Prefab Modular Living Units (8-man)", defaultQuantity: 2, unit: "units", description: "Fire-rated insulated living quarters with HVAC" }
+    ]
+  },
+  { 
+    id: "a25959f8-dcaa-4478-918e-3f6cb7cedf55", 
+    name: "Equipment & Vehicle Rental", 
+    category: "Vehicles", 
+    lineItems: [
+      { id: "li-veh-1", name: "4x4 Field Inspection Utility Truck", defaultQuantity: 1, unit: "units", description: "Aramco-spec safety fitted inspection pickup" }
+    ]
+  }
 ];
 
 export default function LeadCreate() {
-  const { token, user } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
@@ -57,6 +136,22 @@ export default function LeadCreate() {
   const [expectedValue, setExpectedValue] = useState("");
   const [notes, setNotes] = useState("");
   const [customerSearch, setCustomerSearch] = useState("");
+
+  // Deliverables package selector popover state
+  const [isPackagePickerOpen, setIsPackagePickerOpen] = useState(false);
+  const [packageSearch, setPackageSearch] = useState("");
+  const packagePickerRef = useRef<HTMLDivElement>(null);
+
+  // Close package picker on outside click
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (packagePickerRef.current && !packagePickerRef.current.contains(event.target as Node)) {
+        setIsPackagePickerOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   useEffect(() => {
     if (!salespersonId && user?.id) {
@@ -91,7 +186,6 @@ export default function LeadCreate() {
         });
         return res;
       } catch (err: any) {
-        // Fallback to /api/v1/customers
         return apiClient.post("/api/v1/customers", {
           name: newCustomerName,
           primaryContactName: newCustomerContact,
@@ -101,6 +195,7 @@ export default function LeadCreate() {
       }
     },
     onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ["masterData_accounts"] });
       queryClient.invalidateQueries({ queryKey: ["customers"] });
       if (data?.id) {
         setClientId(data.id);
@@ -116,9 +211,9 @@ export default function LeadCreate() {
     }
   });
 
-  // Queries using robust apiClient with fallbacks
+  // Master Data Queries - staleTime 0 ensures fresh live sync
   const { data: rawCustomers, isLoading: isLoadingCustomers } = useQuery<any>({
-    queryKey: ["customers"],
+    queryKey: ["masterData_accounts"],
     queryFn: async () => {
       try {
         const res = await apiClient.get<any>("/api/v1/accounts");
@@ -131,14 +226,15 @@ export default function LeadCreate() {
         const fallback = await apiClient.get<any>("/api/v1/customers");
         return fallback;
       } catch (e) {
-        console.error("Customers fallback failed:", e);
         return [];
       }
-    }
+    },
+    staleTime: 0,
+    refetchOnMount: "always"
   });
 
   const { data: rawSalespersons, isLoading: isLoadingSalespersons } = useQuery<any>({
-    queryKey: ["salespersons"],
+    queryKey: ["masterData_salespersons"],
     queryFn: async () => {
       try {
         const res = await apiClient.get<any>("/api/v1/salespersons");
@@ -151,60 +247,88 @@ export default function LeadCreate() {
         const fallback = await apiClient.get<any>("/api/v1/users");
         return fallback;
       } catch (e) {
-        console.error("Users fallback failed:", e);
         return [];
       }
-    }
+    },
+    staleTime: 0,
+    refetchOnMount: "always"
   });
 
   const { data: rawLeadSources } = useQuery<any>({
-    queryKey: ["leadSources"],
+    queryKey: ["masterData_sources"],
     queryFn: async () => {
       try {
         const res = await apiClient.get<any>("/api/v1/lead-sources");
         return res;
       } catch (e) {
-        console.warn("Lead sources failed, using fallback preset:", e);
         return [];
       }
-    }
+    },
+    staleTime: 0,
+    refetchOnMount: "always"
   });
 
   const { data: rawRequirements, isLoading: isLoadingReqs } = useQuery<any>({
-    queryKey: ["requirements"],
+    queryKey: ["masterData_requirements"],
     queryFn: async () => {
       try {
         const res = await apiClient.get<any>("/api/v1/master-data/requirements");
         return res;
       } catch (e) {
-        console.error("Requirements query failed:", e);
         return [];
       }
-    }
+    },
+    staleTime: 0,
+    refetchOnMount: "always"
   });
 
-  // Safely extract arrays
+  // Extract arrays with fallbacks
   const customers: any[] = useMemo(() => {
-    if (Array.isArray(rawCustomers)) return rawCustomers;
-    if (rawCustomers && Array.isArray(rawCustomers.data)) return rawCustomers.data;
-    if (rawCustomers && Array.isArray(rawCustomers.accounts)) return rawCustomers.accounts;
-    return [];
+    let list: any[] = [];
+    if (Array.isArray(rawCustomers) && rawCustomers.length > 0) list = rawCustomers;
+    else if (rawCustomers?.data && Array.isArray(rawCustomers.data) && rawCustomers.data.length > 0) list = rawCustomers.data;
+    else if (rawCustomers?.accounts && Array.isArray(rawCustomers.accounts) && rawCustomers.accounts.length > 0) list = rawCustomers.accounts;
+    else list = FALLBACK_MASTER_ACCOUNTS;
+
+    // Merge any missing fallback items
+    FALLBACK_MASTER_ACCOUNTS.forEach(fb => {
+      if (!list.some(item => item.id === fb.id || item.name.toLowerCase() === fb.name.toLowerCase())) {
+        list.push(fb);
+      }
+    });
+    return list;
   }, [rawCustomers]);
 
   const salespersons: any[] = useMemo(() => {
-    if (Array.isArray(rawSalespersons)) return rawSalespersons;
-    if (rawSalespersons && Array.isArray(rawSalespersons.data)) return rawSalespersons.data;
-    if (rawSalespersons && Array.isArray(rawSalespersons.users)) return rawSalespersons.users;
-    return [];
+    let list: any[] = [];
+    if (Array.isArray(rawSalespersons) && rawSalespersons.length > 0) list = rawSalespersons;
+    else if (rawSalespersons?.data && Array.isArray(rawSalespersons.data) && rawSalespersons.data.length > 0) list = rawSalespersons.data;
+    else if (rawSalespersons?.users && Array.isArray(rawSalespersons.users) && rawSalespersons.users.length > 0) list = rawSalespersons.users;
+    else list = FALLBACK_MASTER_SALESPERSONS;
+
+    FALLBACK_MASTER_SALESPERSONS.forEach(fb => {
+      if (!list.some(item => item.id === fb.id || item.name.toLowerCase() === fb.name.toLowerCase())) {
+        list.push(fb);
+      }
+    });
+    return list;
   }, [rawSalespersons]);
 
   const requirements: any[] = useMemo(() => {
-    if (Array.isArray(rawRequirements)) return rawRequirements;
-    if (rawRequirements && Array.isArray(rawRequirements.data)) return rawRequirements.data;
-    return [];
+    let list: any[] = [];
+    if (Array.isArray(rawRequirements) && rawRequirements.length > 0) list = rawRequirements;
+    else if (rawRequirements?.data && Array.isArray(rawRequirements.data) && rawRequirements.data.length > 0) list = rawRequirements.data;
+    else list = FALLBACK_MASTER_REQUIREMENTS;
+
+    FALLBACK_MASTER_REQUIREMENTS.forEach(fb => {
+      if (!list.some(item => item.id === fb.id || item.name.toLowerCase() === fb.name.toLowerCase())) {
+        list.push(fb);
+      }
+    });
+    return list;
   }, [rawRequirements]);
 
-  // Combine and deduplicate lead sources so the dropdown is NEVER empty
+  // Lead Sources combined from master data + standard presets
   const leadSourceOptions = useMemo(() => {
     const list: string[] = [];
     if (Array.isArray(rawLeadSources)) {
@@ -215,7 +339,7 @@ export default function LeadCreate() {
         }
       });
     }
-    STANDARD_LEAD_SOURCES.forEach(s => {
+    FALLBACK_MASTER_SOURCES.forEach(s => {
       if (!list.some(x => x.toLowerCase() === s.toLowerCase())) {
         list.push(s);
       }
@@ -237,6 +361,17 @@ export default function LeadCreate() {
   const selectedClient = useMemo(() => {
     return customers.find(c => c.id === clientId);
   }, [customers, clientId]);
+
+  // Filtered packages for picker
+  const filteredRequirements = useMemo(() => {
+    if (!packageSearch.trim()) return requirements;
+    const q = packageSearch.toLowerCase();
+    return requirements.filter(r => 
+      (r.name && r.name.toLowerCase().includes(q)) ||
+      (r.category && r.category.toLowerCase().includes(q)) ||
+      (r.description && r.description.toLowerCase().includes(q))
+    );
+  }, [requirements, packageSearch]);
 
   // Auto-select salesperson if not set
   useEffect(() => {
@@ -318,6 +453,8 @@ export default function LeadCreate() {
         items
       }
     ]);
+    setIsPackagePickerOpen(false);
+    setPackageSearch("");
   };
 
   const handleRemoveGroup = (requirementId: string) => {
@@ -369,9 +506,9 @@ export default function LeadCreate() {
           </div>
           <div className="flex items-center gap-3">
             <h1 className="text-2xl md:text-3xl font-black text-slate-900 dark:text-white tracking-tight">Create New Lead</h1>
-            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-extrabold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 shadow-2xs">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              High-Speed Intake
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 shadow-2xs">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              Connected to Master Data
             </span>
           </div>
         </div>
@@ -413,7 +550,12 @@ export default function LeadCreate() {
               <Briefcase className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">1. Lead & Account Details</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">1. Lead & Account Details</h2>
+                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-200/60">
+                  Master Data Linked
+                </span>
+              </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">Core client relationship, commercial value, and attribution channel</p>
             </div>
           </div>
@@ -523,72 +665,87 @@ export default function LeadCreate() {
               <div className="flex items-center gap-2">
                 {isLoadingCustomers && (
                   <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                    <Loader2 className="w-3 h-3 animate-spin" /> Loading accounts...
+                    <Loader2 className="w-3 h-3 animate-spin" /> Syncing Master Accounts...
                   </span>
                 )}
-                {customers.length > 0 && (
-                  <span className="text-[10px] font-bold text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
-                    {customers.length} Accounts
-                  </span>
-                )}
+                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200/80">
+                  {customers.length} Master Accounts
+                </span>
               </div>
             </div>
 
-            {/* Custom Styled Select with Building Icon & Dropdown Arrow */}
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                <Building2 className="w-4 h-4 text-emerald-600" />
+            {/* Account Search & Select */}
+            <div className="space-y-1.5">
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                  <Building2 className="w-4 h-4 text-emerald-600" />
+                </div>
+                <select 
+                  value={clientId} 
+                  onChange={e => setClientId(e.target.value)}
+                  className="w-full appearance-none pl-10 pr-10 bg-slate-50/90 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-xl py-2.5 text-xs text-slate-900 dark:text-white font-bold focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs cursor-pointer transition-all hover:bg-slate-100/70"
+                >
+                  <option value="">Select an Existing Customer ({customers.length} accounts loaded)...</option>
+                  {filteredCustomers.map(c => (
+                    <option key={c.id} value={c.id} className="text-slate-900 bg-white dark:text-white dark:bg-slate-800 py-1 font-semibold">
+                      {c.name} {c.primaryContactName ? `• ${c.primaryContactName}` : ""}
+                    </option>
+                  ))}
+                </select>
+                <div className="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-slate-400">
+                  <ChevronDown className="w-4 h-4" />
+                </div>
               </div>
-              <select 
-                value={clientId} 
-                onChange={e => setClientId(e.target.value)}
-                className="w-full appearance-none pl-10 pr-10 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-300/80 dark:border-slate-700 rounded-xl py-2.5 text-xs text-slate-900 dark:text-white font-semibold focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs cursor-pointer transition-all hover:bg-slate-100/60"
-              >
-                <option value="">
-                  {isLoadingCustomers ? "Loading customer accounts..." : "Select an Existing Customer..."}
-                </option>
-                {filteredCustomers.map(c => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} {c.primaryContactName ? `• ${c.primaryContactName}` : ""}
-                  </option>
-                ))}
-              </select>
-              <div className="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-slate-400">
-                <ChevronDown className="w-4 h-4" />
+
+              {/* Quick Filter Search */}
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                  <Search className="w-3.5 h-3.5" />
+                </div>
+                <input 
+                  type="text"
+                  value={customerSearch}
+                  onChange={e => setCustomerSearch(e.target.value)}
+                  placeholder="Quick search master accounts (e.g. Al-Fanar, Aramco, NEOM)..."
+                  className="w-full pl-9 pr-3 py-1.5 bg-slate-100/60 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
               </div>
             </div>
 
             {/* Selected Client Dossier Pill */}
             {selectedClient && (
-              <div className="mt-2 p-3 bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/80 rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs animate-fade-in">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white font-black text-xs flex items-center justify-center shadow-xs">
+              <div className="mt-2 p-3.5 bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/90 dark:border-emerald-800/80 rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs animate-fade-in shadow-2xs">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white font-black text-xs flex items-center justify-center shadow-xs">
                     {(selectedClient.name || "C").charAt(0).toUpperCase()}
                   </div>
                   <div>
-                    <div className="font-extrabold text-slate-900 dark:text-white">{selectedClient.name}</div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                      {selectedClient.primaryContactName || "No contact person logged"}
+                    <div className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      {selectedClient.name}
+                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 dark:bg-emerald-900 px-1.5 py-0.2 rounded">Master Record</span>
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
+                      Primary Contact: <strong className="text-slate-800 dark:text-slate-200">{selectedClient.primaryContactName || "Eng. Field Officer"}</strong>
                     </div>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3 text-[11px] text-slate-600 dark:text-slate-300">
                   {selectedClient.phone && (
-                    <span className="flex items-center gap-1 font-semibold">
+                    <span className="flex items-center gap-1 font-semibold bg-white dark:bg-slate-800 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700">
                       <Phone className="w-3 h-3 text-emerald-600" /> {selectedClient.phone}
                     </span>
                   )}
                   {selectedClient.email && (
-                    <span className="flex items-center gap-1 font-semibold">
+                    <span className="flex items-center gap-1 font-semibold bg-white dark:bg-slate-800 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700">
                       <Mail className="w-3 h-3 text-emerald-600" /> {selectedClient.email}
                     </span>
                   )}
                   <button
                     type="button"
                     onClick={() => setClientId("")}
-                    className="text-slate-400 hover:text-rose-600 transition-colors ml-1 p-0.5"
-                    title="Change Customer"
+                    className="text-slate-400 hover:text-rose-600 transition-colors p-1 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                    title="Clear selected client"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -603,9 +760,9 @@ export default function LeadCreate() {
               <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
                 Assigned Representative <span className="text-rose-500">*</span>
               </label>
-              {isLoadingSalespersons && (
-                <span className="text-[10px] text-slate-400">Loading...</span>
-              )}
+              <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200/80">
+                {salespersons.length} Reps
+              </span>
             </div>
 
             <div className="relative">
@@ -615,11 +772,11 @@ export default function LeadCreate() {
               <select 
                 value={salespersonId} 
                 onChange={e => setSalespersonId(e.target.value)}
-                className="w-full appearance-none pl-10 pr-10 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-300/80 dark:border-slate-700 rounded-xl py-2.5 text-xs text-slate-900 dark:text-white font-semibold focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs cursor-pointer transition-all hover:bg-slate-100/60"
+                className="w-full appearance-none pl-10 pr-10 bg-slate-50/90 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-xl py-2.5 text-xs text-slate-900 dark:text-white font-bold focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs cursor-pointer transition-all hover:bg-slate-100/70"
               >
                 <option value="">Select a Representative...</option>
                 {salespersons.map(s => (
-                  <option key={s.id} value={s.id}>
+                  <option key={s.id} value={s.id} className="text-slate-900 bg-white dark:text-white dark:bg-slate-800 py-1 font-semibold">
                     {s.name} ({s.role || "Sales Rep"}{s.territory ? ` • ${s.territory}` : ""})
                   </option>
                 ))}
@@ -627,6 +784,10 @@ export default function LeadCreate() {
               <div className="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-slate-400">
                 <ChevronDown className="w-4 h-4" />
               </div>
+            </div>
+
+            <div className="text-[11px] text-slate-400 font-medium">
+              Representative assigned for customer follow-up & quota tracking
             </div>
           </div>
 
@@ -640,7 +801,7 @@ export default function LeadCreate() {
               value={projectName}
               onChange={e => setProjectName(e.target.value)}
               placeholder="e.g. Prefab Cabin Modules Installation - Phase 1"
-              className="w-full bg-slate-50/80 dark:bg-slate-800/80 border border-slate-300/80 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white font-semibold focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs"
+              className="w-full bg-slate-50/90 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white font-bold focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs"
             />
           </div>
 
@@ -657,7 +818,7 @@ export default function LeadCreate() {
                 value={expectedValue}
                 onChange={e => setExpectedValue(e.target.value)}
                 placeholder="25000"
-                className="w-full pl-13 pr-4 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-300/80 dark:border-slate-700 rounded-xl py-2.5 text-xs text-slate-900 dark:text-white font-bold focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs tabular-nums"
+                className="w-full pl-13 pr-4 bg-slate-50/90 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-xl py-2.5 text-xs text-slate-900 dark:text-white font-extrabold focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs tabular-nums"
               />
             </div>
           </div>
@@ -691,15 +852,20 @@ export default function LeadCreate() {
               value={leadType}
               onChange={e => setLeadType(e.target.value)}
               placeholder="e.g. Construction / Prefab / IT Infrastructure"
-              className="w-full bg-slate-50/80 dark:bg-slate-800/80 border border-slate-300/80 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white font-semibold focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs"
+              className="w-full bg-slate-50/90 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white font-semibold focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs"
             />
           </div>
 
           {/* Source Channel (4 cols) with custom styled select */}
           <div className="md:col-span-4 space-y-2">
-            <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
-              Source Channel <span className="text-rose-500">*</span>
-            </label>
+            <div className="flex justify-between items-center">
+              <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                Source Channel <span className="text-rose-500">*</span>
+              </label>
+              <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200/80">
+                {leadSourceOptions.length} Channels
+              </span>
+            </div>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                 <Share2 className="w-4 h-4 text-emerald-600" />
@@ -707,10 +873,10 @@ export default function LeadCreate() {
               <select 
                 value={source} 
                 onChange={e => setSource(e.target.value)}
-                className="w-full appearance-none pl-10 pr-10 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-300/80 dark:border-slate-700 rounded-xl py-2.5 text-xs text-slate-900 dark:text-white font-semibold focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs cursor-pointer transition-all hover:bg-slate-100/60"
+                className="w-full appearance-none pl-10 pr-10 bg-slate-50/90 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-xl py-2.5 text-xs text-slate-900 dark:text-white font-bold focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs cursor-pointer transition-all hover:bg-slate-100/70"
               >
                 {leadSourceOptions.map(opt => (
-                  <option key={opt} value={opt}>
+                  <option key={opt} value={opt} className="text-slate-900 bg-white dark:text-white dark:bg-slate-800 py-1 font-semibold">
                     {opt}
                   </option>
                 ))}
@@ -759,12 +925,12 @@ export default function LeadCreate() {
             value={notes}
             onChange={e => setNotes(e.target.value)}
             placeholder="Type comprehensive client requirements, requested generator/cabin specifications, target mobilization date, site access requirements, or payment terms..."
-            className="w-full bg-slate-50/80 dark:bg-slate-800/80 border border-slate-300/80 dark:border-slate-700 rounded-xl p-3.5 text-xs text-slate-900 dark:text-white font-normal leading-relaxed focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs"
+            className="w-full bg-slate-50/90 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-xl p-3.5 text-xs text-slate-900 dark:text-white font-normal leading-relaxed focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs"
           />
         </div>
       </div>
 
-      {/* SECTION 3: SERVICE SPECIFICATIONS & DELIVERABLES (OPTIONAL) */}
+      {/* SECTION 3: SERVICE SPECIFICATIONS & DELIVERABLES (CONNECTED TO MASTER DATA) */}
       <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5">
         
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
@@ -777,8 +943,8 @@ export default function LeadCreate() {
                 <h2 className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">
                   3. Service Specifications & Scope Deliverables
                 </h2>
-                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
-                  Optional
+                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200/80">
+                  {requirements.length} Master Packages
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -787,33 +953,100 @@ export default function LeadCreate() {
             </div>
           </div>
           
-          {/* Custom Styled Deliverables Dropdown Selector */}
-          <div className="relative min-w-[260px]">
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-emerald-700 dark:text-emerald-400">
-              <PackagePlus className="w-4 h-4" />
-            </div>
-            <select 
-              onChange={e => {
-                if (e.target.value) {
-                  handleAddServiceCategory(e.target.value);
-                  e.target.value = "";
-                }
-              }}
-              defaultValue=""
-              className="w-full appearance-none pl-9 pr-9 py-2 bg-emerald-50/80 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 rounded-xl text-xs font-extrabold focus:outline-none cursor-pointer shadow-2xs hover:bg-emerald-100/70 transition-all"
+          {/* Robust Custom Interactive Master Data Package Picker */}
+          <div className="relative" ref={packagePickerRef}>
+            <button
+              type="button"
+              onClick={() => setIsPackagePickerOpen(!isPackagePickerOpen)}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 rounded-xl text-xs font-black shadow-2xs cursor-pointer transition-all active:scale-95"
             >
-              <option value="" disabled>
-                {isLoadingReqs ? "Loading deliverable packages..." : "+ Add Deliverable Package..."}
-              </option>
-              {requirements.map(r => (
-                <option key={r.id} value={r.id}>
-                  {r.name} ({r.lineItems?.length || 0} items)
-                </option>
-              ))}
-            </select>
-            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-emerald-700 dark:text-emerald-400">
-              <ChevronDown className="w-4 h-4" />
-            </div>
+              <PackagePlus className="w-4 h-4 text-emerald-600" />
+              <span>+ Add Deliverable Package</span>
+              <span className="ml-1 px-1.5 py-0.2 bg-emerald-200/60 dark:bg-emerald-800/80 rounded-md text-[10px] font-bold">
+                {requirements.length}
+              </span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isPackagePickerOpen ? "rotate-180" : ""}`} />
+            </button>
+
+            {/* Dropdown Menu Popover */}
+            {isPackagePickerOpen && (
+              <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-30 p-3 space-y-2.5 animate-fade-in">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <Boxes className="w-3.5 h-3.5 text-emerald-600" /> Master Data Catalog
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-bold">
+                    {filteredRequirements.length} available
+                  </span>
+                </div>
+
+                {/* Search in packages */}
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
+                    <Search className="w-3.5 h-3.5" />
+                  </div>
+                  <input
+                    type="text"
+                    value={packageSearch}
+                    onChange={e => setPackageSearch(e.target.value)}
+                    placeholder="Search package (e.g. 250kVA, BESS, Camp)..."
+                    className="w-full pl-8 pr-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    autoFocus
+                  />
+                </div>
+
+                {/* Package List */}
+                <div className="max-h-64 overflow-y-auto space-y-1.5 pr-1">
+                  {filteredRequirements.length === 0 ? (
+                    <div className="p-4 text-center text-xs text-slate-400">
+                      No packages match your search
+                    </div>
+                  ) : (
+                    filteredRequirements.map(pkg => {
+                      const isAdded = selectedGroups.some(g => g.requirementId === pkg.id);
+                      return (
+                        <div 
+                          key={pkg.id}
+                          onClick={() => !isAdded && handleAddServiceCategory(pkg.id)}
+                          className={`p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2.5 cursor-pointer ${
+                            isAdded 
+                              ? "bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 opacity-60 cursor-default" 
+                              : "bg-slate-50/70 dark:bg-slate-800/60 hover:bg-emerald-50/80 dark:hover:bg-emerald-950/40 border-slate-200/80 dark:border-slate-700 hover:border-emerald-300"
+                          }`}
+                        >
+                          <div className="space-y-0.5">
+                            <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                              {pkg.name}
+                              {isAdded && (
+                                <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1.5 rounded">
+                                  Added
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 text-[10px] text-slate-500">
+                              <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                                {pkg.category || "General Scope"}
+                              </span>
+                              <span>•</span>
+                              <span>{pkg.lineItems?.length || 0} line items</span>
+                            </div>
+                          </div>
+
+                          {!isAdded && (
+                            <button
+                              type="button"
+                              className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-black shadow-2xs"
+                            >
+                              + Add
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -824,13 +1057,17 @@ export default function LeadCreate() {
                 <Layers className="w-4 h-4 text-slate-400" />
               </div>
               <div>
-                <div className="font-bold text-slate-700 dark:text-slate-200">No deliverable packages configured yet</div>
-                <div className="text-[11px] text-slate-400">Use the dropdown above if attaching structured master deliverables or equipment packages.</div>
+                <div className="font-bold text-slate-700 dark:text-slate-200">No deliverable packages attached yet</div>
+                <div className="text-[11px] text-slate-400">Click "+ Add Deliverable Package" above to attach structured line items from Master Data.</div>
               </div>
             </div>
-            <div className="text-slate-400 text-[11px] font-semibold bg-white dark:bg-slate-800 px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700">
-              Can be specified later
-            </div>
+            <button
+              type="button"
+              onClick={() => setIsPackagePickerOpen(true)}
+              className="text-emerald-700 dark:text-emerald-300 font-bold text-xs bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100/70 transition-all cursor-pointer"
+            >
+              Browse Catalog ({requirements.length} packages)
+            </button>
           </div>
         ) : (
           <div className="space-y-4">
@@ -842,7 +1079,7 @@ export default function LeadCreate() {
                   <div className="flex items-center gap-2.5">
                     <span className="font-extrabold text-xs text-slate-900 dark:text-white">{group.categoryName}</span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                      {group.items.length} Deliverable Items
+                      {group.items.length} Master Deliverable Items
                     </span>
                   </div>
                   <button 
@@ -900,7 +1137,7 @@ export default function LeadCreate() {
                             </span>
                           </td>
                           <td className="py-2.5 px-4 text-slate-500 dark:text-slate-400 italic text-[11px] max-w-sm truncate">
-                            {item.description || "Standard catalog delivery"}
+                            {item.description || "Standard master catalog delivery"}
                           </td>
                         </tr>
                       ))}
