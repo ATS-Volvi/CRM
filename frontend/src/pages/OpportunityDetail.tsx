@@ -1021,157 +1021,128 @@ export default function OpportunityDetail() {
   const ingestionChannel = opp.sourceChannel || opp.lead?.sourceChannel || opp.source || opp.lead?.source || "Direct / Unspecified";
 
   return (
-    <div className="p-4 sm:p-6 max-w-[1440px] mx-auto space-y-4">
-      {/* ── 1. TOP BREADCRUMB & ACTION TOOLBAR (Stitch Header Style) ── */}
-      <div className="space-y-3 pb-3 border-b border-slate-200 dark:border-slate-800">
-        {/* Top Main Row: Breadcrumb + Search + Quick Actions */}
+    <div className="p-4 sm:p-6 max-w-[1440px] mx-auto space-y-4 min-h-screen zen-subtle-glow">
+      {/* ── 1. ELEGANT UNIFIED OPPORTUNITY HEADER CARD ── */}
+      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm px-5 py-4 space-y-3">
+        {/* Top Row: Breadcrumb + Title on Left, Deal Value + Primary Actions on Right */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          {/* Left: Breadcrumbs + ID + Client Name + Converted Badge */}
-          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
-            <Link
-              to="/opportunities"
-              className="hover:text-indigo-600 transition-colors font-semibold"
-            >
-              Leads
-            </Link>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-[11px] font-bold border border-slate-200 dark:border-slate-700">
-              LD-{opp.id.slice(0, 8).toUpperCase()}
-            </span>
-            <span className="font-extrabold text-sm text-slate-900 dark:text-white truncate max-w-[260px]" title={clientDisplayName}>
-              {clientDisplayName}
-            </span>
-            <span className="text-slate-400">•</span>
-            <span className="font-medium text-slate-600 dark:text-slate-400 truncate max-w-[220px]" title={companyDisplayName}>
-              {companyDisplayName}
-            </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 uppercase tracking-wider">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              {status === "WON" ? "Won" : status === "LOST" ? "Lost" : "Converted"}
-            </span>
-          </div>
-
-          {/* Center: Search Insights Bar */}
-          <div className="relative w-full lg:w-72">
-            <input
-              type="text"
-              placeholder="Search insights, notes... (Ctrl+K)"
-              className="w-full px-3.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 text-slate-900 dark:text-white placeholder:text-slate-400 shadow-2xs"
-            />
-          </div>
-
-          {/* Right: Actions Toolbar */}
-          {!opp?.isViewOnly && (
-            <div className="flex items-center gap-2 flex-wrap shrink-0">
-              {status === "OPEN" && (
-                <>
-                  <button
-                    onClick={() => setShowWonModal(true)}
-                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Mark as Won</span>
-                  </button>
-
-                  <button
-                    onClick={() => setShowLossModal(true)}
-                    className="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    <span>Close as Lost</span>
-                  </button>
-                </>
-              )}
-
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(window.location.href);
-                  setCopiedSummary(true);
-                  setTimeout(() => setCopiedSummary(false), 2500);
-                }}
-                className="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
+          {/* Left: Identity */}
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-400 flex-wrap">
+              <Link
+                to="/opportunities"
+                className="hover:text-[#2B5BA8] transition-colors font-bold"
               >
-                {copiedSummary ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                ) : (
-                  <Share2 className="w-3.5 h-3.5 text-slate-400" />
-                )}
-                <span>{copiedSummary ? "Copied!" : "Export Summary"}</span>
-              </button>
-
-              <button
-                onClick={() => navigate(`/quotes/new?dealId=${opp.id}`)}
-                className="px-3.5 py-1.5 bg-[#5842eb] hover:bg-[#4833dd] text-white rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Generate Proposal</span>
-              </button>
+                Opportunities
+              </Link>
+              <ChevronRight className="w-3 h-3 text-slate-400 shrink-0" />
+              <span className="font-mono text-slate-500 dark:text-slate-400">
+                LD-{opp.id.slice(0, 8).toUpperCase()}
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800 uppercase tracking-wider">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                {status === "WON" ? "Won" : status === "LOST" ? "Lost" : "Converted"}
+              </span>
             </div>
-          )}
-        </div>
 
-        {/* Sub-Row: High-Density Context Metadata Strip (Client, Current Sales Rep Handling It, Ingestion Date, Deal Value) */}
-        <div className="bg-slate-50/80 dark:bg-slate-800/40 rounded-xl px-3.5 py-2 border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-y-2 gap-x-4 text-xs">
-          <div className="flex flex-wrap items-center gap-4 text-slate-600 dark:text-slate-300">
-            {/* Client / Account */}
-            <div className="flex items-center gap-1.5 font-medium">
-              <Building2 className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-              <span className="text-slate-400 font-normal">Client:</span>
-              <strong className="text-slate-900 dark:text-white font-bold">
-                {companyDisplayName}
-              </strong>
-              {clientDisplayName && clientDisplayName !== companyDisplayName && (
-                <span className="text-slate-500 dark:text-slate-400 text-[11px]">
-                  ({clientDisplayName})
+            <div className="flex flex-wrap items-baseline gap-2">
+              <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight truncate max-w-[360px]" title={clientDisplayName}>
+                {clientDisplayName}
+              </h1>
+              {companyDisplayName && companyDisplayName !== clientDisplayName && (
+                <span className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 truncate max-w-[280px]" title={companyDisplayName}>
+                  • {companyDisplayName}
                 </span>
               )}
             </div>
+          </div>
 
-            {/* Current Sales Rep Handling It */}
-            <div className="flex items-center gap-1.5 font-medium">
-              <User className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-              <span className="text-slate-400 font-normal">Current Rep:</span>
-              <strong className="text-slate-900 dark:text-white font-bold">
+          {/* Right: Deal Value + Clean Action Pair */}
+          <div className="flex items-center gap-3 flex-wrap shrink-0">
+            <div className="text-right pr-3 border-r border-slate-200 dark:border-slate-700 hidden sm:block">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                Deal Value
+              </span>
+              <span className="text-base font-black text-slate-900 dark:text-white tracking-tight">
+                {formatCurrency(opp.amount || 0)}
+              </span>
+            </div>
+
+            {!opp?.isViewOnly && (
+              <div className="flex items-center gap-2">
+                {status === "OPEN" && (
+                  <button
+                    onClick={() => setShowWonModal(true)}
+                    className="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Mark Won</span>
+                  </button>
+                )}
+
+                <button
+                  onClick={() => {
+                    navigator.clipboard.writeText(window.location.href);
+                    setCopiedSummary(true);
+                    setTimeout(() => setCopiedSummary(false), 2500);
+                  }}
+                  title="Copy Opportunity Link"
+                  className="px-3 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+                >
+                  {copiedSummary ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <Share2 className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                  <span>{copiedSummary ? "Copied" : "Share"}</span>
+                </button>
+
+                <button
+                  onClick={() => navigate(`/quotes/new?dealId=${opp.id}`)}
+                  className="px-4 py-2 bg-[#2B5BA8] hover:bg-[#224a8a] text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm shadow-[#2B5BA8]/20 cursor-pointer active:scale-95"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Generate Proposal</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Calm Metadata Footer Row */}
+        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-y-2 gap-x-5 text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+            <div className="flex items-center gap-1.5">
+              <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span>Rep:</span>
+              <strong className="text-slate-800 dark:text-slate-200 font-semibold">
                 {currentRepName}
               </strong>
               {!opp?.isViewOnly && (
                 <button
                   onClick={() => setIsReassignModalOpen(true)}
-                  className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline ml-0.5 cursor-pointer bg-indigo-50 dark:bg-indigo-950/50 px-1.5 py-0.5 rounded border border-indigo-200 dark:border-indigo-800/60"
+                  className="text-[10px] font-bold text-[#2B5BA8] hover:underline ml-0.5 cursor-pointer"
                 >
                   Reassign
                 </button>
               )}
             </div>
 
-            {/* Ingestion Date & Inbound Channel */}
-            <div className="flex items-center gap-1.5 font-medium">
-              <Calendar className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span className="text-slate-400 font-normal">Date Received:</span>
-              <strong className="text-slate-900 dark:text-white font-bold">
+            <div className="flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span>Received:</span>
+              <strong className="text-slate-800 dark:text-slate-200 font-semibold">
                 {ingestionDate}
               </strong>
-              <span className="text-slate-500 dark:text-slate-400 text-[11px] bg-slate-200/60 dark:bg-slate-700/60 px-1.5 py-0.5 rounded font-medium">
+              <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded-md font-medium">
                 {ingestionChannel}
               </span>
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-4 text-slate-600 dark:text-slate-300">
-            {/* Commercial Deal Value */}
-            <div className="flex items-center gap-1.5 font-medium">
-              <DollarSign className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-              <span className="text-slate-400 font-normal">Deal Value:</span>
-              <strong className="text-slate-900 dark:text-white font-bold">
-                {formatCurrency(opp.amount || 0)}
-              </strong>
-            </div>
-
-            {/* Target Close Date */}
-            <div className="flex items-center gap-1.5 font-medium">
-              <Clock className="w-3.5 h-3.5 text-purple-500 shrink-0" />
-              <span className="text-slate-400 font-normal">Expected Close:</span>
-              <strong className="text-slate-900 dark:text-white font-bold">
+            <div className="flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span>Expected Close:</span>
+              <strong className="text-slate-800 dark:text-slate-200 font-semibold">
                 {opp.expectedCloseDate
                   ? new Date(opp.expectedCloseDate).toLocaleDateString([], {
                       month: "short",
@@ -1181,6 +1152,13 @@ export default function OpportunityDetail() {
                   : "Not set"}
               </strong>
             </div>
+          </div>
+
+          <div className="sm:hidden flex items-center gap-1.5">
+            <span>Deal Value:</span>
+            <strong className="text-slate-900 dark:text-white font-bold">
+              {formatCurrency(opp.amount || 0)}
+            </strong>
           </div>
         </div>
       </div>
