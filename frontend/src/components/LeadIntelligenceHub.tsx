@@ -297,19 +297,6 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
               <span>5-Min Discovery Call</span>
               <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse ml-0.5" />
             </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabSelect("playbook")}
-              className={`flex items-center gap-1.5 py-1.5 px-3.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer ${
-                currentTab === "playbook"
-                  ? "bg-gradient-to-r from-[#17614A] to-emerald-600 text-white shadow-sm shadow-emerald-700/20"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/80 dark:hover:bg-slate-700/60"
-              }`}
-            >
-              <Bot className="w-3.5 h-3.5" />
-              <span>AI Copilot &amp; Next Step</span>
-            </button>
           </div>
 
           {/* Win Probability Pill */}
