@@ -810,15 +810,17 @@ export default function LeadCreate() {
               Expected Value (SAR)
             </label>
             <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500 font-black text-xs">
-                SAR
+              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                <span className="text-[11px] font-black text-slate-600 dark:text-slate-300 bg-slate-200/80 dark:bg-slate-700/80 px-2 py-0.5 rounded-md border border-slate-300/60 dark:border-slate-600">
+                  SAR
+                </span>
               </div>
               <input 
                 type="number" 
                 value={expectedValue}
                 onChange={e => setExpectedValue(e.target.value)}
                 placeholder="25000"
-                className="w-full pl-13 pr-4 bg-slate-50/90 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-xl py-2.5 text-xs text-slate-900 dark:text-white font-extrabold focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs tabular-nums"
+                className="w-full pl-16 pr-4 bg-slate-50/90 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-xl py-2.5 text-xs text-slate-900 dark:text-white font-extrabold focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs tabular-nums"
               />
             </div>
           </div>
@@ -891,46 +893,7 @@ export default function LeadCreate() {
 
       </div>
 
-      {/* SECTION 2: DISCOVERY SCOPE & DETAILED NOTES */}
-      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold border border-emerald-500/20">
-              <Sparkles className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">2. Scope Specifications & Discovery Notes</h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Detailed commercial discovery notes, technical constraints, or delivery timelines</p>
-            </div>
-          </div>
-
-          {/* Quick Snippet Chips */}
-          <div className="flex flex-wrap gap-1.5 self-start sm:self-auto">
-            {quickNotesSnippets.map((snip, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setNotes(prev => prev ? `${prev}\n${snip}` : snip)}
-                className="text-[10px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-700 dark:hover:text-emerald-300 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
-              >
-                + {snip.replace("• ", "").slice(0, 24)}...
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <textarea 
-            rows={5}
-            value={notes}
-            onChange={e => setNotes(e.target.value)}
-            placeholder="Type comprehensive client requirements, requested generator/cabin specifications, target mobilization date, site access requirements, or payment terms..."
-            className="w-full bg-slate-50/90 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-xl p-3.5 text-xs text-slate-900 dark:text-white font-normal leading-relaxed focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs"
-          />
-        </div>
-      </div>
-
-      {/* SECTION 3: SERVICE SPECIFICATIONS & DELIVERABLES (CONNECTED TO MASTER DATA) */}
+      {/* SECTION 2: SERVICE SPECIFICATIONS & DELIVERABLES (CONNECTED TO MASTER DATA) */}
       <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5">
         
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
@@ -941,7 +904,7 @@ export default function LeadCreate() {
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">
-                  3. Service Specifications & Scope Deliverables
+                  2. Service Specifications & Scope Deliverables
                 </h2>
                 <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200/80">
                   {requirements.length} Master Packages
@@ -970,7 +933,7 @@ export default function LeadCreate() {
 
             {/* Dropdown Menu Popover */}
             {isPackagePickerOpen && (
-              <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-30 p-3 space-y-2.5 animate-fade-in">
+              <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-50 p-3 space-y-2.5 animate-fade-in">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
                   <span className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
                     <Boxes className="w-3.5 h-3.5 text-emerald-600" /> Master Data Catalog
@@ -1159,6 +1122,45 @@ export default function LeadCreate() {
             </div>
           </div>
         )}
+      </div>
+
+      {/* SECTION 3: DISCOVERY SCOPE & DETAILED NOTES */}
+      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-4 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold border border-emerald-500/20">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">3. Scope Specifications & Discovery Notes</h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Detailed commercial discovery notes, technical constraints, or delivery timelines</p>
+            </div>
+          </div>
+
+          {/* Quick Snippet Chips */}
+          <div className="flex flex-wrap gap-1.5 self-start sm:self-auto">
+            {quickNotesSnippets.map((snip, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => setNotes(prev => prev ? `${prev}\n${snip}` : snip)}
+                className="text-[10px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-700 dark:hover:text-emerald-300 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+              >
+                + {snip.replace("• ", "").slice(0, 24)}...
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <textarea 
+            rows={5}
+            value={notes}
+            onChange={e => setNotes(e.target.value)}
+            placeholder="Type comprehensive client requirements, requested generator/cabin specifications, target mobilization date, site access requirements, or payment terms..."
+            className="w-full bg-slate-50/90 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-xl p-3.5 text-xs text-slate-900 dark:text-white font-normal leading-relaxed focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs"
+          />
+        </div>
       </div>
 
       {/* Floating Bottom Quick Action Dock */}
