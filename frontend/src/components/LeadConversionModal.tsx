@@ -121,11 +121,13 @@ export const LeadConversionModal: React.FC<LeadConversionModalProps> = ({
         })
         .catch((err) => console.error("Error loading accounts:", err));
     }
-  }, [isOpen, lead, discoverySummary]);
+    // Only reset/initialize when the modal opens — NOT when `lead` refetches after conversion!
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   // Fetch candidate contacts if existing account selected
   useEffect(() => {
-    if (selectedAccountId && accountMode === "existing") {
+    if (isOpen && selectedAccountId && accountMode === "existing") {
       apiClient
         .get(`/api/v1/contacts?accountId=${selectedAccountId}`)
         .then((res: any) => {
@@ -145,7 +147,8 @@ export const LeadConversionModal: React.FC<LeadConversionModalProps> = ({
         })
         .catch((err) => console.error("Error loading contacts:", err));
     }
-  }, [selectedAccountId, accountMode, lead]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, selectedAccountId, accountMode]);
 
   if (!isOpen) return null;
 
@@ -157,15 +160,21 @@ export const LeadConversionModal: React.FC<LeadConversionModalProps> = ({
       const reqText = (requirementSummary || "").trim() || (lead.company || "").trim() || "Turnkey requirement qualified from pre-sales lead conversation.";
       const estVal = Number(estimatedValue) || 500000;
 
+      const existingQual =
+        typeof lead?.qualificationData === "string"
+          ? (() => { try { return JSON.parse(lead.qualificationData); } catch { return {}; } })()
+          : lead?.qualificationData || {};
+
       const payload: any = {
         requirement: reqText,
         estimatedValue: estVal,
         qualificationData: {
+          ...existingQual,
           requirement: reqText,
           estimatedValue: estVal,
-          budget: lead.budgetRange || "Standard",
-          timeline: "Within 30 Days",
-          decisionMaker: `${newContactFirstName} ${newContactLastName}`.trim() || "Decision Maker",
+          budget: lead.budgetRange || existingQual.budget || "Standard",
+          timeline: existingQual.timeline || "Within 30 Days",
+          decisionMaker: `${newContactFirstName} ${newContactLastName}`.trim() || existingQual.decisionMaker || "Decision Maker",
           notes: `Converted from Lead #${lead.id}`
         }
       };
