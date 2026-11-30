@@ -429,34 +429,50 @@ export default function MyDashboard() {
             </div>
           </div>
 
-          {/* Quick Floating Action Pills (Zenvest "Send / Received / Add" translated to CRM) */}
+          {/* Quick Floating Action Pills for Active Pipeline Management */}
           <div className="relative z-10 pt-4 border-t border-slate-200/60 dark:border-slate-800 flex items-center gap-2 flex-wrap">
             <button
-              onClick={() => navigate("/leads/new")}
-              className="zen-pill-btn bg-slate-900 hover:bg-slate-800 text-white shadow-xs"
-            >
-              <span>+ Inbound Lead</span>
-            </button>
-            <button
               onClick={() => navigate("/pipeline")}
-              className="zen-pill-btn bg-white/90 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-emerald-400"
+              className="zen-pill-btn bg-white/95 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-blue-400 hover:bg-blue-50/50 dark:hover:bg-slate-700 transition-all shadow-2xs"
             >
               <Target className="w-3.5 h-3.5 text-blue-600" />
               <span>Pipeline Kanban</span>
             </button>
             <button
+              onClick={() => navigate("/quotes")}
+              className="zen-pill-btn bg-white/95 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-emerald-400 hover:bg-emerald-50/50 dark:hover:bg-slate-700 transition-all shadow-2xs"
+            >
+              <FileText className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Quotations Hub</span>
+              {((quoteSentOpps.length + quotePrepOpps.length) > 0) && (
+                <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
+                  {quoteSentOpps.length + quotePrepOpps.length}
+                </span>
+              )}
+            </button>
+            <button
               onClick={() => navigate("/inbox")}
-              className="zen-pill-btn bg-white/90 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-emerald-400"
+              className="zen-pill-btn bg-white/95 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-amber-400 hover:bg-amber-50/50 dark:hover:bg-slate-700 transition-all shadow-2xs"
             >
               <Flame className="w-3.5 h-3.5 text-amber-500" />
-              <span>Action Queue ({urgentActionsCount || 8})</span>
+              <span>Action Queue</span>
+              {urgentActionsCount > 0 && (
+                <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300">
+                  {urgentActionsCount}
+                </span>
+              )}
             </button>
             <button
               onClick={handleOpenNotificationDrawer}
-              className="zen-pill-btn bg-white/90 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-emerald-400"
+              className="zen-pill-btn bg-white/95 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-purple-400 hover:bg-purple-50/50 dark:hover:bg-slate-700 transition-all shadow-2xs"
             >
               <MessageSquare className="w-3.5 h-3.5 text-purple-600" />
-              <span>Replies ({unreadRepliesCount})</span>
+              <span>Replies</span>
+              {unreadRepliesCount > 0 && (
+                <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300">
+                  {unreadRepliesCount}
+                </span>
+              )}
             </button>
           </div>
         </div>
