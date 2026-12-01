@@ -12,6 +12,9 @@ import {
   resolveLogEntry,
   clearLogHistory,
   handleWhatsAppStatusCallback,
+  getWhatsAppIntakeSessions,
+  promoteWhatsAppIntakeSession,
+  dismissWhatsAppIntakeSession,
 } from "../controllers/whatsappController";
 import { authMiddleware } from "../middleware/auth";
 
@@ -27,6 +30,11 @@ router.post("/send", authMiddleware, sendMessage);
 router.get("/conversations", authMiddleware, getConversations);
 router.get("/messages", authMiddleware, getMessages);
 router.get("/messages/:targetId", authMiddleware, getMessages);
+
+// WhatsApp AI Intake Queue Endpoints
+router.get("/intake-sessions", authMiddleware, getWhatsAppIntakeSessions);
+router.post("/intake-sessions/:id/promote", authMiddleware, promoteWhatsAppIntakeSession);
+router.post("/intake-sessions/:id/dismiss", authMiddleware, dismissWhatsAppIntakeSession);
 
 // Diagnostics & Error Logging Endpoints
 router.get("/health", authMiddleware, getHealth);

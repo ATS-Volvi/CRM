@@ -1,0 +1,542 @@
+import crypto from "crypto";
+import { Op } from "sequelize";
+import { sequelize } from "@nexus-crm/database";
+import { sendWhatsAppMessage } from "./whatsappService";
+import { extractLeadDetailsFromText } from "./aiLeadExtraction";
+
+export interface WhatsAppIntakeCollected {
+  serviceId?: string;
+  serviceName?: string;
+  location?: string;
+  name?: string;
+  company?: string;
+  email?: string;
+  notes?: string;
+}
+
+export interface WhatsAppIntakeSession {
+  id: string;
+  phone: string;
+  phoneKey: string;
+  senderName?: string;
+  isRepeatCustomer: boolean;
+  existingContactId?: string | null;
+  existingAccountId?: string | null;
+  previousRepId?: string | null;
+  language: "en" | "ar";
+  status: "collecting" | "promoted" | "dismissed";
+  collected: WhatsAppIntakeCollected;
+  missingFields: string[];
+  messages: { text: string; direction: "inbound" | "outbound"; timestamp: string }[];
+  leadId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const SETTING_KEY = "whatsapp_intake_sessions";
+const MAX_SESSIONS_STORED = 200;
+
+const FACE_SERVICE_MATCHERS: { id: string; name: string; regex: RegExp }[] = [
+  { id: "cat_01_portable_cabins", name: "CAT-01: Portable Cabins – Sale & Modification (FACEC)", regex: /cabin|porta\s*cabin|modular|office\s*unit|electrical\s*unit|تعديل\s*كرفان|كرفان|بركس/i },
+  { id: "cat_02_portable_toilets_sale", name: "CAT-02: Portable Toilets – Sale (FACEC)", regex: /(toilet|wc|restroom|حمام|دورة\s*مياه).*(sale|buy|purchase|شراء|بيع)|(sale|buy|purchase|شراء|بيع).*(toilet|wc|حمام)/i },
+  { id: "cat_03_portable_toilets_rental", name: "CAT-03: Portable Toilets – Rental & Service (FFHAT)", regex: /toilet|wc|porta\s*potty|restroom|حمام\s*متنقل|دورات\s*مياه/i },
+  { id: "cat_04_equipment_rental", name: "CAT-04: Equipment & Vehicle Rental (FACEC / FFHAT)", regex: /crane|excavator|skid\s*loader|wheel\s*loader|boom\s*truck|dump\s*truck|forklift|pump|equipment\s*rent|معدات|رافعة|حفار|شيول|ونش/i },
+  { id: "cat_05_fabrication_industrial", name: "CAT-05: Fabrication & Industrial Works (FACEC)", regex: /fabricat|steel\s*cut|welding|washer\s*weld|تصنيع|لحام|حديد/i },
+  { id: "cat_06_camp_accommodation", name: "CAT-06: Camp Accommodation & Catering (FACEC / FTC)", regex: /camp|catering|accommodat|pax|labor\s*room|jafurah\s*camp|سكن\s*عمال|مخيم|إعاشة|تغذية/i },
+  { id: "cat_08_waste_hazardous", name: "CAT-08: Waste Management – Hazardous (FFHAT)", regex: /hazmat|hazardous|mwan|ncec|chemical\s*can|paint\s*can|hvac\s*filter|e-?waste|oily\s*sludge|نفايات\s*خطرة|موان/i },
+  { id: "cat_07_waste_general", name: "CAT-07: Waste Management – General / Non-Hazardous (FFHAT)", regex: /skip\s*bucket|hook\s*loader|waste|garbage|debris|10\s*yard|16\s*yard|20\s*yard|حاوية\s*نفايات|نفايات|سكيب/i },
+  { id: "cat_09_sewage_vacuum", name: "CAT-09: Sewage & Vacuum Tanker Services (FFHAT)", regex: /sewage|septic|vacuum\s*tanker|super\s*sucker|صرف\s*صحي|شفط\s*بيارات|وايت\s*شفط/i },
+  { id: "cat_10_water_supply", name: "CAT-10: Water Supply (FFHAT)", regex: /sweet\s*water|potable\s*water|water\s*tanker|water\s*supply|وايت\s*ماء|مياه\s*حلوة|مياه\s*شرب/i },
+  { id: "cat_11_transport_mobilization", name: "CAT-11: Transportation & Mobilization (FACEC / FFHAT)", regex: /mobiliz|demobiliz|flatbed|lowbed|trailer|haulage|نقل\s*كرفان|تريلا|سطحة|تعبئة/i }
+];
+
+const SAUDI_LOCATIONS: { name: string; regex: RegExp }[] = [
+  { name: "Jubail Industrial City", regex: /jubail|الجبيل/i },
+  { name: "Dammam / MODON", regex: /dammam|modon|الدمام|مدن/i },
+  { name: "Ras Al-Khair Industrial City", regex: /ras\s*al[\s-]*khair|رأس\s*الخير/i },
+  { name: "Ras Tanura", regex: /ras\s*tanura|رأس\s*تنورة/i },
+  { name: "Jafurah Gas Basin", regex: /jafurah|الجافورة/i },
+  { name: "Haradh", regex: /haradh|حرض/i },
+  { name: "Yanbu Industrial Complex", regex: /yanbu|ينبع/i },
+  { name: "Riyadh", regex: /riyadh|الرياض/i },
+  { name: "Khobar / Dhahran", regex: /khobar|dhahran|الخبر|الظهران/i },
+  { name: "NEOM / Red Sea", regex: /neom|red\s*sea|نيوم|البحر\s*الأحمر/i },
+  { name: "Jeddah", regex: /jeddah|جدة/i },
+  { name: "Turaif / Wa'ad Al Shamal", regex: /turaif|wa'?ad|طريف|وعد\s*الشمال/i }
+];
+
+function extractDigits(val: string): string {
+  return String(val || "").replace(/\D/g, "");
+}
+
+function getPhoneKey(val: string): string {
+  const digits = extractDigits(val);
+  return digits.length > 10 ? digits.slice(-10) : digits;
+}
+
+function isArabicText(text: string): boolean {
+  return /[\u0600-\u06FF]/.test(text || "");
+}
+
+function isGreetingOnly(text: string): boolean {
+  const cleaned = (text || "").trim().toLowerCase().replace(/[!.,?؟]/g, "");
+  return /^(hi|hello|hey|salam|assalam|assalamu\s*alaikum|marhaba|good\s*(morning|afternoon|evening)|السلام\s*عليكم|مرحبا|هلا|اهلا|صباح\s*الخير|مساء\s*الخير)$/.test(cleaned);
+}
+
+function isUrgentOrHumanRequest(text: string): boolean {
+  return /\b(urgent|emergency|call\s*me|speak\s*to\s*(a\s*)?(human|agent|rep|manager)|talk\s*to\s*someone)\b|عاجل|طوارئ|اتصل\s*بي|كلمني/i.test(text || "");
+}
+
+// ─── Persist Sessions in WorkspaceSettings (zero DB migration needed) ─────────
+export async function loadWhatsAppIntakeSessions(): Promise<WhatsAppIntakeSession[]> {
+  try {
+    const { WorkspaceSetting } = sequelize.models;
+    if (!WorkspaceSetting) return [];
+    const row: any = await WorkspaceSetting.findOne({ where: { key: SETTING_KEY } });
+    if (!row?.value) return [];
+    const parsed = JSON.parse(row.value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err: any) {
+    console.warn("[WhatsAppIntake] Failed to load sessions:", err.message);
+    return [];
+  }
+}
+
+export async function saveWhatsAppIntakeSessions(sessions: WhatsAppIntakeSession[]): Promise<void> {
+  try {
+    const { WorkspaceSetting } = sequelize.models;
+    if (!WorkspaceSetting) return;
+    const trimmed = sessions.slice(0, MAX_SESSIONS_STORED);
+    const [row, created] = await WorkspaceSetting.findOrCreate({
+      where: { key: SETTING_KEY },
+      defaults: {
+        id: crypto.randomUUID(),
+        key: SETTING_KEY,
+        value: JSON.stringify(trimmed),
+        description: "WhatsApp AI Intake & Pre-Qualification Sessions"
+      }
+    });
+    if (!created) {
+      await (row as any).update({ value: JSON.stringify(trimmed) });
+    }
+  } catch (err: any) {
+    console.warn("[WhatsAppIntake] Failed to save sessions:", err.message);
+  }
+}
+
+async function extractFieldsFromMessage(
+  msgBody: string,
+  current: WhatsAppIntakeCollected,
+  senderName?: string
+): Promise<WhatsAppIntakeCollected> {
+  const next: WhatsAppIntakeCollected = { ...current };
+
+  // 1. Service matching against FACE CAT-01..CAT-11
+  if (!next.serviceName) {
+    for (const svc of FACE_SERVICE_MATCHERS) {
+      if (svc.regex.test(msgBody)) {
+        next.serviceId = svc.id;
+        next.serviceName = svc.name;
+        break;
+      }
+    }
+  }
+
+  // 2. Location matching against Saudi industrial zones
+  if (!next.location) {
+    for (const loc of SAUDI_LOCATIONS) {
+      if (loc.regex.test(msgBody)) {
+        next.location = loc.name;
+        break;
+      }
+    }
+  }
+
+  // 3. Email regex extraction
+  if (!next.email) {
+    const emailMatch = msgBody.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+    if (emailMatch) {
+      next.email = emailMatch[0].toLowerCase();
+    }
+  }
+
+  // 4. Company / Name heuristics (explicit labels like "Company: X" or "Name: Y")
+  const compMatch = msgBody.match(/(?:company|firm|org|شركة|مؤسسة)\s*[:\-–]\s*([^\n,;]+)/i);
+  if (compMatch && compMatch[1].trim().length >= 2) {
+    next.company = compMatch[1].trim();
+  }
+  const nameMatch = msgBody.match(/(?:name|i am|my name is|الاسم|اسمي)\s*[:\-–]?\s*([A-Za-z\u0600-\u06FF][A-Za-z\u0600-\u06FF\s]{1,35})/i);
+  if (nameMatch && nameMatch[1].trim().length >= 2) {
+    next.name = nameMatch[1].trim();
+  }
+
+  // 5. Fallback AI extractor for richer free-text messages
+  if (!isGreetingOnly(msgBody) && (!next.company || !next.location || !next.name || !next.serviceName)) {
+    try {
+      const ai = await extractLeadDetailsFromText(msgBody);
+      if (!next.name && ai?.firstName && ai.firstName !== "Voice" && ai.firstName !== "Unknown") {
+        next.name = `${ai.firstName} ${ai.lastName && ai.lastName !== "Lead" ? ai.lastName : ""}`.trim();
+      }
+      if (!next.company && ai?.company && !/unknown/i.test(ai.company)) {
+        next.company = ai.company;
+      }
+      if (!next.email && ai?.email && !ai.email.includes("voice.lead") && !ai.email.includes("@whatsapp.local")) {
+        next.email = ai.email;
+      }
+      if (!next.location && ai?.territory && ai.territory !== "Unknown" && ai.territory !== "General") {
+        next.location = ai.territory;
+      }
+    } catch {
+      // Non-blocking fallback
+    }
+  }
+
+  // Use WhatsApp profile display name as fallback if customer didn't state a different name
+  if (!next.name && senderName && senderName.trim().length >= 2 && !/^\+?\d+$/.test(senderName.trim())) {
+    next.name = senderName.trim();
+  }
+
+  // Accumulate full requirement notes
+  if (!isGreetingOnly(msgBody)) {
+    next.notes = next.notes ? `${next.notes}\n${msgBody.trim()}` : msgBody.trim();
+  }
+
+  return next;
+}
+
+function computeMissingFields(collected: WhatsAppIntakeCollected, isRepeat: boolean): string[] {
+  const missing: string[] = [];
+  if (!collected.serviceName && !(collected.notes && collected.notes.length >= 15)) {
+    missing.push("service");
+  }
+  if (!collected.location) {
+    missing.push("location");
+  }
+  if (!isRepeat) {
+    if (!collected.name) missing.push("name");
+    if (!collected.company) missing.push("company");
+    if (!collected.email) missing.push("email");
+  }
+  return missing;
+}
+
+function buildMissingFieldsPrompt(
+  collected: WhatsAppIntakeCollected,
+  missing: string[],
+  lang: "en" | "ar",
+  isRepeat: boolean
+): string {
+  const labelsEn: Record<string, string> = {
+    service: "Service Needed (e.g., Portable Cabins, Toilets, Waste, Equipment, Camp, Sewage, Water)",
+    location: "Project Site Location (e.g., Jubail, Dammam, Jafurah, Yanbu)",
+    name: "Your Full Name",
+    company: "Company Name",
+    email: "Email Address (for sending your PDF quotation)"
+  };
+  const labelsAr: Record<string, string> = {
+    service: "الخدمة المطلوبة (كرفانات، دورات مياه، نفايات، معدات، مخيم، صرف صحي، مياه)",
+    location: "موقع المشروع (الجبيل، الدمام، الجافورة، ينبع، إلخ)",
+    name: "الاسم الكامل",
+    company: "اسم الشركة",
+    email: "البريد الإلكتروني (لإرسال عرض السعر)"
+  };
+
+  if (lang === "ar") {
+    const greeting = isRepeat && collected.name
+      ? `أهلاً بعودتك ${collected.name}${collected.company ? ` (${collected.company})` : ""}!`
+      : "أهلاً بك في FACE! شكراً لتواصلك معنا.";
+    const notedParts = [
+      collected.serviceName ? `• الخدمة: ${collected.serviceName}` : "",
+      collected.location ? `• الموقع: ${collected.location}` : ""
+    ].filter(Boolean);
+    const notedBlock = notedParts.length > 0 ? `\nتم تسجيل:\n${notedParts.join("\n")}\n` : "\n";
+    const missingList = missing.map((m, i) => `${i + 1}. ${labelsAr[m] || m}`).join("\n");
+    return `${greeting}${notedBlock}\nلإعداد عرض السعر بسرعة، يرجى تزويدنا بالتفاصيل التالية:\n${missingList}`;
+  }
+
+  const greeting = isRepeat && collected.name
+    ? `Welcome back ${collected.name}${collected.company ? ` (${collected.company})` : ""}!`
+    : "Thank you for contacting FACE!";
+  const notedParts = [
+    collected.serviceName ? `• Service: ${collected.serviceName}` : "",
+    collected.location ? `• Site Location: ${collected.location}` : ""
+  ].filter(Boolean);
+  const notedBlock = notedParts.length > 0 ? `\nWe noted:\n${notedParts.join("\n")}\n` : "\n";
+  const missingList = missing.map((m, i) => `${i + 1}. ${labelsEn[m] || m}`).join("\n");
+  return `${greeting}${notedBlock}\nTo qualify your request and prepare your quotation, please also share:\n${missingList}`;
+}
+
+export async function promoteIntakeSessionToLead(
+  session: WhatsAppIntakeSession,
+  options?: { overrideStatus?: "QUALIFIED" | "NEW"; notifyCustomer?: boolean }
+): Promise<string> {
+  const { ingestLead } = require("./leadIngestion");
+  const nameTokens = (session.collected.name || session.senderName || "WhatsApp Customer").trim().split(/\s+/);
+  const firstName = nameTokens[0] || "WhatsApp";
+  const lastName = nameTokens.slice(1).join(" ") || `User ${session.phoneKey.slice(-4)}`;
+  const email = session.collected.email || `inbound-${session.phoneKey}@whatsapp.local`;
+  const company = session.collected.company || "WhatsApp Enquiry";
+
+  const transcript = session.messages
+    .map((m) => `[${m.direction === "inbound" ? "Customer" : "Auto-Bot"}] ${m.text}`)
+    .join("\n");
+
+  const structuredSummary = [
+    session.collected.serviceName ? `Service Division: ${session.collected.serviceName}` : "",
+    session.collected.location ? `Project Site Location: ${session.collected.location}` : "",
+    session.collected.notes ? `Customer Request:\n${session.collected.notes}` : ""
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const leadId = await ingestLead({
+    firstName,
+    lastName,
+    email,
+    phone: session.phone,
+    whatsappPhone: session.phone,
+    company,
+    source: "WhatsApp",
+    sourceDetail: session.isRepeatCustomer
+      ? "Repeat Customer (WhatsApp Auto-Qualified)"
+      : "WhatsApp AI Intake (Qualified)",
+    industry: session.collected.serviceName || "Industrial Services",
+    territory: session.collected.location || undefined,
+    message: structuredSummary || transcript,
+    rawPayload: {
+      intakeSessionId: session.id,
+      isRepeatCustomer: session.isRepeatCustomer,
+      collected: session.collected,
+      transcript
+    }
+  });
+
+  // Update the newly created lead with QUALIFIED status, previous rep (if repeat), city, and structured discoveryCall
+  const { Lead, Activity, Notification, User } = sequelize.models;
+  const targetStatus = options?.overrideStatus || "QUALIFIED";
+
+  if (Lead && leadId) {
+    const updatePayload: any = {
+      status: targetStatus,
+      city: session.collected.location || undefined,
+      requirements: structuredSummary || session.collected.notes || "",
+      qualificationData: {
+        requirement: structuredSummary || session.collected.notes || "",
+        timeline: "Within 30 Days",
+        decisionMaker: `${firstName} ${lastName}`.trim(),
+        isRepeatCustomer: session.isRepeatCustomer,
+        discoveryCall: {
+          serviceId: session.collected.serviceId || "cat_01_portable_cabins",
+          serviceName: session.collected.serviceName || "General FACE Service",
+          location: session.collected.location || "",
+          facility: "To be confirmed",
+          urgency: "To be confirmed",
+          sowVerified: false,
+          utilitiesVerified: false,
+          selectedSpecs: [],
+          customNotes: session.collected.notes || "",
+          capturedAt: new Date().toISOString()
+        }
+      }
+    };
+    if (session.previousRepId) {
+      updatePayload.assignedToId = session.previousRepId;
+    }
+    if (session.existingAccountId) {
+      updatePayload.customerId = session.existingAccountId;
+    }
+    await Lead.update(updatePayload, { where: { id: leadId } }).catch((err: any) =>
+      console.warn("[WhatsAppIntake] Lead post-update warn:", err.message)
+    );
+
+    // Log full WhatsApp transcript as Activity
+    if (Activity && transcript) {
+      let creatorId = session.previousRepId;
+      if (!creatorId && User) {
+        const admin: any = await User.findOne({ where: { role: "admin" } });
+        creatorId = admin?.id || null;
+      }
+      await Activity.create({
+        id: crypto.randomUUID(),
+        leadId,
+        type: "whatsapp_sms",
+        outcome: session.isRepeatCustomer
+          ? "Repeat Customer WhatsApp Enquiry (Auto-Qualified)"
+          : "WhatsApp AI Intake Completed (Qualified)",
+        notes: transcript,
+        direction: "inbound",
+        isCompleted: true,
+        createdById: creatorId
+      } as any).catch(() => {});
+    }
+
+    // Notify assigned rep
+    if (Notification) {
+      const updatedLead: any = await Lead.findByPk(leadId).catch(() => null);
+      const notifyUserId = updatedLead?.assignedToId || session.previousRepId;
+      if (notifyUserId) {
+        await Notification.create({
+          id: crypto.randomUUID(),
+          userId: notifyUserId,
+          type: "whatsapp_inbound",
+          title: session.isRepeatCustomer
+            ? `🔁 Repeat Customer WhatsApp RFQ: ${firstName} (${company})`
+            : `✅ Qualified WhatsApp Lead: ${firstName} (${company})`,
+          message: `${session.collected.serviceName || "New enquiry"} — ${session.collected.location || "Location noted"}`,
+          link: `/leads/${leadId}`,
+          isRead: false
+        } as any).catch(() => {});
+      }
+    }
+  }
+
+  // Send polite confirmation to customer
+  if (options?.notifyCustomer !== false) {
+    const confirmMsg =
+      session.language === "ar"
+        ? `شكراً ${firstName}! تم استلام جميع تفاصيل طلبك وتحويله مباشرة لفريق المبيعات. سنتواصل معك قريباً بعرض السعر.`
+        : `Thank you ${firstName}! We have all your details and have fast-tracked your request to our commercial team. We will contact you shortly with your quotation.`;
+    await sendWhatsAppMessage(session.phone, confirmMsg).catch((err: any) =>
+      console.warn("[WhatsAppIntake] Could not send confirmation reply:", err.message)
+    );
+  }
+
+  return leadId;
+}
+
+/**
+ * Main WhatsApp AI Intake & Repeat-Customer Fast-Track Gate.
+ * Returns { handled: true } when the gate intercepted the message (either asking for missing details
+ * or auto-qualifying & promoting a new/repeat lead), OR { handled: false } when the sender already
+ * has an active open Lead/Deal and should flow into normal live chat!
+ */
+export async function evaluateWhatsAppIntakeGate(params: {
+  from: string;
+  senderName?: string;
+  msgBody: string;
+  mediaUrl?: string | null;
+  matchingLead: any | null;
+  matchingContact: any | null;
+  matchingDeal: any | null;
+}): Promise<{ handled: boolean; leadId?: string | null; action?: string }> {
+  const { from, senderName, msgBody, mediaUrl, matchingLead, matchingContact, matchingDeal } = params;
+  const pKey = getPhoneKey(from);
+  if (pKey.length < 7) return { handled: false };
+
+  // 1. If there is already an OPEN Lead or OPEN Deal -> DO NOT intercept; let normal live chat handle it!
+  const leadStatus = (matchingLead?.status || "").toUpperCase();
+  const isLeadOpen =
+    Boolean(matchingLead) &&
+    !["CONVERTED", "WON", "LOST", "NOT_CONVERTED", "CLOSED"].includes(leadStatus);
+  const dealStatus = (matchingDeal?.status || "").toUpperCase();
+  const isDealOpen = Boolean(matchingDeal) && !["WON", "LOST", "CLOSED"].includes(dealStatus);
+
+  if (isLeadOpen || isDealOpen) {
+    return { handled: false };
+  }
+
+  // 2. Detect Repeat Customer (existing Contact OR past closed/converted Lead)
+  const isRepeatCustomer = Boolean(matchingContact || matchingLead);
+  const sessions = await loadWhatsAppIntakeSessions();
+  let session = sessions.find((s) => s.phoneKey === pKey && s.status === "collecting");
+
+  const nowIso = new Date().toISOString();
+  const detectedLang: "en" | "ar" = isArabicText(msgBody) ? "ar" : (session?.language || "en");
+
+  if (!session) {
+    // Pre-fill CRM profile if Repeat Customer
+    let repeatAccountName: string | undefined = matchingLead?.company || undefined;
+    let previousRepId: string | null = matchingLead?.assignedToId || matchingDeal?.ownerId || null;
+
+    if (matchingContact?.accountId && sequelize.models.Account) {
+      const acc: any = await sequelize.models.Account.findByPk(matchingContact.accountId).catch(() => null);
+      if (acc?.name) repeatAccountName = acc.name;
+      if (!previousRepId && acc?.ownerId) previousRepId = acc.ownerId;
+    }
+
+    const repeatName = matchingContact
+      ? `${matchingContact.firstName || ""} ${matchingContact.lastName || ""}`.trim()
+      : matchingLead
+      ? `${matchingLead.firstName || ""} ${matchingLead.lastName || ""}`.trim()
+      : undefined;
+
+    const repeatEmail = matchingContact?.email || (matchingLead?.email && !matchingLead.email.includes("@whatsapp.local") ? matchingLead.email : undefined);
+
+    session = {
+      id: crypto.randomUUID(),
+      phone: from,
+      phoneKey: pKey,
+      senderName: senderName || repeatName,
+      isRepeatCustomer,
+      existingContactId: matchingContact?.id || null,
+      existingAccountId: matchingContact?.accountId || matchingLead?.customerId || null,
+      previousRepId,
+      language: detectedLang,
+      status: "collecting",
+      collected: isRepeatCustomer
+        ? {
+            name: repeatName || senderName,
+            company: repeatAccountName,
+            email: repeatEmail
+          }
+        : {},
+      missingFields: [],
+      messages: [],
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    sessions.unshift(session);
+  } else {
+    session.language = detectedLang;
+    session.updatedAt = nowIso;
+  }
+
+  session.messages.push({
+    text: mediaUrl ? `${msgBody || "[Attachment]"} (${mediaUrl})` : msgBody,
+    direction: "inbound",
+    timestamp: nowIso
+  });
+
+  // Extract details from this message
+  session.collected = await extractFieldsFromMessage(msgBody, session.collected, senderName);
+  session.missingFields = computeMissingFields(session.collected, session.isRepeatCustomer);
+
+  // Safety Net / Escape Hatch: attachment (BOQ/PDF/Image) or urgent/human request -> fast-track immediately!
+  const shouldFastTrack =
+    Boolean(mediaUrl) ||
+    isUrgentOrHumanRequest(msgBody) ||
+    (session.isRepeatCustomer && !isGreetingOnly(msgBody) && (Boolean(session.collected.serviceName) || (session.collected.notes || "").length >= 15));
+
+  if (session.missingFields.length === 0 || shouldFastTrack) {
+    const newLeadId = await promoteIntakeSessionToLead(session, {
+      overrideStatus: "QUALIFIED",
+      notifyCustomer: true
+    });
+    session.status = "promoted";
+    session.leadId = newLeadId;
+    session.updatedAt = new Date().toISOString();
+    await saveWhatsAppIntakeSessions(sessions);
+    return { handled: true, leadId: newLeadId, action: session.isRepeatCustomer ? "repeat_auto_qualified" : "intake_qualified" };
+  }
+
+  // Otherwise: send automated prompt asking ONLY for missing details!
+  const followUpText = buildMissingFieldsPrompt(
+    session.collected,
+    session.missingFields,
+    session.language,
+    session.isRepeatCustomer
+  );
+  session.messages.push({
+    text: followUpText,
+    direction: "outbound",
+    timestamp: new Date().toISOString()
+  });
+  session.updatedAt = new Date().toISOString();
+  await saveWhatsAppIntakeSessions(sessions);
+
+  await sendWhatsAppMessage(from, followUpText).catch((err: any) =>
+    console.warn("[WhatsAppIntake] Failed to send missing-details prompt:", err.message)
+  );
+
+  return { handled: true, leadId: null, action: "asked_missing_details" };
+}

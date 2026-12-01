@@ -2,6 +2,12 @@ import { Request, Response } from "express";
 import twilio from "twilio";
 import { sequelize } from "@nexus-crm/database";
 import { sendWhatsAppMessage, sendWhatsAppTemplateMessage, syncInboundWhatsAppMessages } from "../services/whatsappService";
+import {
+  evaluateWhatsAppIntakeGate,
+  loadWhatsAppIntakeSessions,
+  saveWhatsAppIntakeSessions,
+  promoteIntakeSessionToLead
+} from "../services/whatsappIntakeGateService";
 import { checkRecordAccess } from "../services/handoffAccessService";
 import { assignLead } from "../services/assignmentEngine";
 import { extractLeadDetailsFromText } from "../services/aiLeadExtraction";
@@ -832,6 +838,38 @@ export const handleIncomingWebhook = async (req: Request, res: Response) => {
       return;
     }
 
+    // ── WHATSAPP AI INTAKE & REPEAT-CUSTOMER FAST-TRACK GATE ─────────────────
+    // Intercepts brand-new numbers (until required details are collected) and
+    // auto-qualifies repeat customers without open deals. Active open Leads/Deals
+    // bypass this gate and flow straight into live chat below.
+    try {
+      const gateRes = await evaluateWhatsAppIntakeGate({
+        from,
+        senderName,
+        msgBody,
+        mediaUrl: typeof mediaUrl !== "undefined" ? mediaUrl : null,
+        matchingLead,
+        matchingContact,
+        matchingDeal
+      });
+
+      if (gateRes.handled) {
+        console.log(`[WhatsApp Intake Gate] Handled (${gateRes.action}) for ${from}${gateRes.leadId ? ` -> Lead ${gateRes.leadId}` : ""}`);
+        if (webhookEventId) {
+          await sequelize.models.WebhookEvent.update(
+            { status: "processed" },
+            { where: { id: webhookEventId } }
+          ).catch(() => {});
+        }
+        if (!res.headersSent) {
+          return res.status(200).type("text/xml").send("<Response></Response>");
+        }
+        return;
+      }
+    } catch (gateErr: any) {
+      console.warn("[WhatsApp Intake Gate] Non-blocking fallback to standard flow:", gateErr.message);
+    }
+
     // Run AI Requirement Extraction on inbound message
     const extractedAI = await extractLeadDetailsFromText(msgBody);
 
@@ -1190,6 +1228,62 @@ export const handleWhatsAppStatusCallback = async (req: Request, res: Response) 
     res.status(500).json({ error: error.message });
   }
 };
+
+// ── WHATSAPP AI INTAKE SESSIONS MANAGEMENT (FOR MANAGERS / ADMINS) ────────────
+export const getWhatsAppIntakeSessions = async (_req: Request, res: Response) => {
+  try {
+    const sessions = await loadWhatsAppIntakeSessions();
+    res.json({ sessions });
+  } catch (error: any) {
+    console.error("[WhatsApp Intake] getWhatsAppIntakeSessions error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const promoteWhatsAppIntakeSession = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const sessions = await loadWhatsAppIntakeSessions();
+    const session = sessions.find((s) => s.id === id);
+    if (!session) {
+      return res.status(404).json({ error: "WhatsApp intake session not found" });
+    }
+    if (session.status === "promoted" && session.leadId) {
+      return res.json({ leadId: session.leadId, session });
+    }
+    const leadId = await promoteIntakeSessionToLead(session, {
+      overrideStatus: "QUALIFIED",
+      notifyCustomer: true
+    });
+    session.status = "promoted";
+    session.leadId = leadId;
+    session.updatedAt = new Date().toISOString();
+    await saveWhatsAppIntakeSessions(sessions);
+    res.json({ leadId, session });
+  } catch (error: any) {
+    console.error("[WhatsApp Intake] promoteWhatsAppIntakeSession error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const dismissWhatsAppIntakeSession = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const sessions = await loadWhatsAppIntakeSessions();
+    const session = sessions.find((s) => s.id === id);
+    if (!session) {
+      return res.status(404).json({ error: "WhatsApp intake session not found" });
+    }
+    session.status = "dismissed";
+    session.updatedAt = new Date().toISOString();
+    await saveWhatsAppIntakeSessions(sessions);
+    res.json({ dismissed: true, session });
+  } catch (error: any) {
+    console.error("[WhatsApp Intake] dismissWhatsAppIntakeSession error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
 
 
 
