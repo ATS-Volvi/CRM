@@ -412,27 +412,40 @@ if (process.env.NODE_ENV !== "production") {
 // ==========================================
 // AUTH
 // ==========================================
-router.post("/auth/register", register);
-router.post("/auth/login", login);
-router.post("/auth/setup-test-users", async (req, res) => {
-  try {
-    const { User } = require("@nexus-crm/database");
-    const bcrypt = require("bcrypt");
-    const hashedPassword = await bcrypt.hash("TestPassword123!", 10);
-    
-    let s1: any = await User.findOne({ where: { email: "salesman1@nexus.com" } });
-    if (s1) await s1.update({ isAvailable: true, password: hashedPassword });
-    
-    let s2: any = await User.findOne({ where: { email: "salesman2@nexus.com" } });
-    if (s2) {
-      await s2.update({ isAvailable: true, dealValueCutoff: null, maxOpenDeals: null, password: hashedPassword });
-    }
-    
-    return res.json({ message: "Test users activated", salesman1: s1?.email, salesman2: s2?.email });
-  } catch (err: any) {
-    return res.status(500).json({ error: err.message });
-  }
+import rateLimit from "express-rate-limit";
+
+const authRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 25, // max 25 auth attempts per IP per 15 min
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => process.env.NODE_ENV === "test",
+  message: { error: "Too many authentication attempts. Please try again in 15 minutes." },
 });
+
+router.post("/auth/register", authRateLimiter, register);
+router.post("/auth/login", authRateLimiter, login);
+if (process.env.NODE_ENV !== "production") {
+  router.post("/auth/setup-test-users", async (req, res) => {
+    try {
+      const { User } = require("@nexus-crm/database");
+      const bcrypt = require("bcrypt");
+      const hashedPassword = await bcrypt.hash("TestPassword123!", 10);
+      
+      let s1: any = await User.findOne({ where: { email: "salesman1@nexus.com" } });
+      if (s1) await s1.update({ isAvailable: true, password: hashedPassword });
+      
+      let s2: any = await User.findOne({ where: { email: "salesman2@nexus.com" } });
+      if (s2) {
+        await s2.update({ isAvailable: true, dealValueCutoff: null, maxOpenDeals: null, password: hashedPassword });
+      }
+      
+      return res.json({ message: "Test users activated", salesman1: s1?.email, salesman2: s2?.email });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  });
+}
 
 // WhatsApp Router (contains public /webhook and protected /send, /conversations, /messages)
 router.use("/whatsapp", whatsappRoutes);
