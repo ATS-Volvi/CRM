@@ -125,7 +125,7 @@ export const getBaseHtmlTemplate = (bodyContent: string, leadId?: string): strin
   `;
 };
 
-let cachedSmtpTransporter: nodemailer.Transporter | null = null;
+let cachedSmtpTransporter: ReturnType<typeof nodemailer.createTransport> | null = null;
 
 export const resetSmtpTransporter = () => {
   cachedSmtpTransporter = null;
