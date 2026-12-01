@@ -174,13 +174,18 @@ async function extractFieldsFromMessage(
   if (!isGreetingOnly(msgBody) && (!next.company || !next.location || !next.name || !next.serviceName)) {
     try {
       const ai = await extractLeadDetailsFromText(msgBody);
-      if (!next.name && ai?.firstName && ai.firstName !== "Voice" && ai.firstName !== "Unknown") {
-        next.name = `${ai.firstName} ${ai.lastName && ai.lastName !== "Lead" ? ai.lastName : ""}`.trim();
+      const isPlaceholderName = (n?: string) =>
+        !n || /^(voice|unknown|inquiry|inquirer|lead|whatsapp|prospect|customer|user)$/i.test(n.trim());
+      const isPlaceholderCompany = (c?: string) =>
+        !c || /unknown|general\s*inquirer|inquiry'?s\s*company|whatsapp|n\/a/i.test(c.trim());
+
+      if (!next.name && !isPlaceholderName(ai?.firstName)) {
+        next.name = `${ai.firstName} ${!isPlaceholderName(ai.lastName) ? ai.lastName : ""}`.trim();
       }
-      if (!next.company && ai?.company && !/unknown/i.test(ai.company)) {
+      if (!next.company && !isPlaceholderCompany(ai?.company)) {
         next.company = ai.company;
       }
-      if (!next.email && ai?.email && !ai.email.includes("voice.lead") && !ai.email.includes("@whatsapp.local")) {
+      if (!next.email && ai?.email && !ai.email.includes("voice.lead") && !ai.email.includes("@whatsapp.local") && !ai.email.includes("@example.com")) {
         next.email = ai.email;
       }
       if (!next.location && ai?.territory && ai.territory !== "Unknown" && ai.territory !== "General") {
