@@ -52,6 +52,7 @@ import { QuoteBillModal } from "../components/QuoteBillModal";
 import { SendQuoteChannelModal } from "../components/SendQuoteChannelModal";
 import { OpportunityIntelligenceHub, OpportunityIntelligenceTab } from "../components/OpportunityIntelligenceHub";
 import { DossierSmartStack, StackItem } from "../components/DossierSmartStack";
+import { OpportunityActivityFeed } from "../components/OpportunityActivityFeed";
 
 // ── Dynamic Rule-Derived Risk Indicator ──────────────────────────────────────────
 function computeDealRisk(opp: any, quotes: any[], activities: any[]) {
@@ -202,9 +203,7 @@ export default function OpportunityDetail() {
   const queryClient = useQueryClient();
   const { token, user } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<"timeline" | "quotes" | "splits" | "history" | "handoff_chat">("timeline");
-  const [timelineFilter, setTimelineFilter] = useState<"all" | "email" | "note" | "communication" | "quote">("all");
-  const [showSystemAudit, setShowSystemAudit] = useState(false);
+  const [activeTab, setActiveTab] = useState<"timeline" | "quotes" | "splits" | "handoff_chat">("timeline");
   const [noteText, setNoteText] = useState("");
   const [viewQuoteId, setViewQuoteId] = useState<string | null>(null);
   const [rejectModalQuoteId, setRejectModalQuoteId] = useState<string | null>(null);
@@ -612,7 +611,6 @@ export default function OpportunityDetail() {
     if (content.startsWith("Opportunity created:")) return true;
     if (content.startsWith("Stage automatically updated")) return true;
     if (content.toLowerCase().includes("site inspection requested")) return true;
-    if (act.type === "call" && content.includes("Site inspection:")) return true;
     if (act.type === "note" && (content.startsWith("Inbound Inquiry Captured via") || content.startsWith("Lead captured from"))) return true;
     if (content.toLowerCase().includes("possible duplicate of lead") || content.toLowerCase().includes("duplicate lead")) return true;
     return false;
@@ -620,21 +618,6 @@ export default function OpportunityDetail() {
 
   const humanActivities = activities.filter((act: any) => !isSystemAuditLog(act));
   const systemAuditActivities = activities.filter((act: any) => isSystemAuditLog(act));
-
-  // Filtered timeline activities
-  const baseActivities = showSystemAudit ? activities : humanActivities;
-  const filteredActivities = baseActivities.filter((act) => {
-    if (timelineFilter === "all") return true;
-    if (timelineFilter === "email") {
-      const t = (act.type || "").toLowerCase();
-      const content = `${act.outcome || ""} ${act.notes || ""}`.toLowerCase();
-      return t.includes("email") || content.includes("email");
-    }
-    if (timelineFilter === "note") return act.type === "note" || !act.type;
-    if (timelineFilter === "communication") return ["call", "email", "whatsapp", "meeting"].includes((act.type || "").toLowerCase());
-    if (timelineFilter === "quote") return act.type?.includes("quote");
-    return true;
-  });
 
   // Active stage determination & Canonical Opportunity Stepper
   const currentStageIndex = pipelineStages.findIndex((s) => s.id === opp.stageId || s.name === opp.stage?.name);
@@ -1467,16 +1450,6 @@ export default function OpportunityDetail() {
                 Commission Splits
               </button>
               <button
-                onClick={() => setActiveTab("history")}
-                className={`px-3.5 py-3 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-                  activeTab === "history"
-                    ? "border-blue-600 text-blue-600 font-bold"
-                    : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-                }`}
-              >
-                Audit History{systemAuditActivities.length > 0 ? ` (${systemAuditActivities.length})` : ""}
-              </button>
-              <button
                 onClick={() => setActiveTab("handoff_chat")}
                 className={`px-3.5 py-3 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
                   activeTab === "handoff_chat"
@@ -1688,158 +1661,29 @@ export default function OpportunityDetail() {
                   )}
                 </div>
 
-                {/* Timeline Filters & Feed */}
-                <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                      Activity Timeline
-                    </h3>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => setTimelineFilter("all")}
-                        className={`text-[11px] font-bold px-3 py-1 rounded-full transition-all cursor-pointer ${
-                          timelineFilter === "all"
-                            ? "bg-slate-900 text-white dark:bg-blue-600"
-                            : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
-                        }`}
-                      >
-                        All Activity
-                      </button>
-                      <button
-                        onClick={() => setTimelineFilter("email")}
-                        className={`text-[11px] font-bold px-3 py-1 rounded-full transition-all cursor-pointer ${
-                          timelineFilter === "email"
-                            ? "bg-slate-900 text-white dark:bg-blue-600"
-                            : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
-                        }`}
-                      >
-                        Emails
-                      </button>
-                      <button
-                        onClick={() => setTimelineFilter("note")}
-                        className={`text-[11px] font-bold px-3 py-1 rounded-full transition-all cursor-pointer ${
-                          timelineFilter === "note"
-                            ? "bg-slate-900 text-white dark:bg-blue-600"
-                            : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
-                        }`}
-                      >
-                        Notes
-                      </button>
-                      <button
-                        onClick={() => setTimelineFilter("communication")}
-                        className={`text-[11px] font-bold px-3 py-1 rounded-full transition-all cursor-pointer ${
-                          timelineFilter === "communication"
-                            ? "bg-slate-900 text-white dark:bg-blue-600"
-                            : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
-                        }`}
-                      >
-                        Communications
-                      </button>
-                    </div>
-                  </div>
-
-                  {filteredActivities.length === 0 ? (
-                    <div className="p-8 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-400">
-                      {timelineFilter !== "all"
-                        ? "No activity records match the selected filter."
-                        : "No commercial notes recorded yet. Use the composer above to log an interaction."}
-                    </div>
-                  ) : (
-                    <div className="relative pl-6 space-y-6 before:content-[''] before:absolute before:left-[11px] before:top-2 before:bottom-2 before:w-[2px] before:bg-slate-200 dark:before:bg-slate-800">
-                      {filteredActivities.map((act) => (
-                        <div key={act.id} className="relative group">
-                          {/* Dot / Icon */}
-                          <div className="absolute -left-[23px] top-1 w-6 h-6 rounded-full bg-white dark:bg-slate-900 border-2 border-blue-500 flex items-center justify-center text-blue-600 dark:text-blue-400 z-10 shadow-2xs">
-                            <span className="w-2 h-2 rounded-full bg-blue-600" />
-                          </div>
-
-                          <div className="bg-slate-50/70 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 space-y-1.5 text-xs">
-                            <div className="flex items-center justify-between text-[11px]">
-                              <span className="font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
-                                {act.type || "Note"}
-                              </span>
-                              <span className="text-slate-400">
-                                {new Date(act.createdAt).toLocaleString([], {
-                                  month: "short",
-                                  day: "numeric",
-                                  hour: "2-digit",
-                                  minute: "2-digit"
-                                })}
-                              </span>
-                            </div>
-                            <div className="space-y-1.5">
-                              <p className="text-slate-800 dark:text-slate-200 font-semibold leading-relaxed">
-                                {(act.outcome || "Activity recorded.").replace(/₹/g, "SAR ")}
-                              </p>
-                              {act.notes && act.notes.trim() !== (act.outcome || "").trim() && (
-                                <div className="p-3 bg-white dark:bg-slate-900/90 rounded-lg border border-slate-200/90 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 text-xs font-normal whitespace-pre-wrap shadow-2xs">
-                                  {act.notes}
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Quick Context Action on Email Cards */}
-                            {((act.type || "").toLowerCase().includes("email") || (act.outcome || "").toLowerCase().includes("email")) && (
-                              <div className="flex items-center gap-2 pt-2 border-t border-slate-200/50 dark:border-slate-700/50">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setComposerMode("email");
-                                    setEmailSubject(`Re: ${(act.outcome || act.notes || opp.name).replace(/^Email (Sent|attached to lead):\s*/i, "")}`);
-                                    window.scrollTo({ top: 400, behavior: "smooth" });
-                                  }}
-                                  className="text-[10px] font-bold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 px-2 py-0.5 rounded border border-sky-200 dark:border-sky-800 flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
-                                >
-                                  <Mail className="w-3 h-3 text-sky-600" />
-                                  <span>Reply via Email</span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const match = (act.notes || act.outcome || "").match(/PO[-\s]?([A-Za-z0-9_-]+)/i);
-                                    const extracted = match ? `PO-${match[1]}` : `PO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-                                    const q = quotes.find((x) => x.isFinalAgreed) || quotes[0];
-                                    setPoModalQuote(q || { totalAmount: opp.amount || 500000 });
-                                    setPoAmountInput(String(q?.totalAmount || opp.amount || 500000));
-                                    setPoNumberInput(extracted);
-                                  }}
-                                  className="text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 px-2 py-0.5 rounded border border-amber-300 dark:border-amber-800 flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
-                                >
-                                  <FileText className="w-3 h-3 text-amber-600" />
-                                  <span>Record as PO</span>
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* System Audit Trail Toggle */}
-                  {systemAuditActivities.length > 0 && (
-                    <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                      <button
-                        onClick={() => setShowSystemAudit(!showSystemAudit)}
-                        className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 flex items-center gap-1.5 transition-colors cursor-pointer"
-                      >
-                        <History className="w-3.5 h-3.5 text-slate-400" />
-                        <span>
-                          {showSystemAudit
-                            ? "Hide system automation logs"
-                            : `View system automation & audit logs (${systemAuditActivities.length})`}
-                        </span>
-                      </button>
-                      <button
-                        onClick={() => setActiveTab("history")}
-                        className="text-[11px] font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 cursor-pointer"
-                      >
-                        Open Full Audit Trail &rarr;
-                      </button>
-                    </div>
-                  )}
-                </div>
+                {/* Unified Sales Activity Timeline + Audit & History Feed */}
+                <OpportunityActivityFeed
+                  dealId={opp.id}
+                  humanActivities={humanActivities}
+                  systemAuditActivities={systemAuditActivities}
+                  onReplyEmail={(act) => {
+                    setComposerMode("email");
+                    setEmailSubject(
+                      `Re: ${(act.outcome || act.notes || opp.name).replace(/^Email (Sent|attached to lead):\s*/i, "")}`
+                    );
+                    window.scrollTo({ top: 400, behavior: "smooth" });
+                  }}
+                  onRecordPoFromActivity={(act) => {
+                    const match = (act.notes || act.outcome || "").match(/PO[-\s]?([A-Za-z0-9_-]+)/i);
+                    const extracted = match
+                      ? `PO-${match[1]}`
+                      : `PO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+                    const q = quotes.find((x) => x.isFinalAgreed) || quotes[0];
+                    setPoModalQuote(q || { totalAmount: opp.amount || 500000 });
+                    setPoAmountInput(String(q?.totalAmount || opp.amount || 500000));
+                    setPoNumberInput(extracted);
+                  }}
+                />
               </div>
             )}
 
@@ -2101,60 +1945,7 @@ export default function OpportunityDetail() {
               </div>
             )}
 
-            {/* TAB 4: AUDIT HISTORY */}
-            {activeTab === "history" && (
-              <div className="space-y-4">
-                <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 mb-4">
-                    Deal Stage &amp; System Transition Logs
-                  </h3>
-                  {systemAuditActivities.length === 0 ? (
-                    <p className="text-xs text-slate-400">No automated audit logs recorded for this deal.</p>
-                  ) : (
-                    <div className="relative pl-6 space-y-4 before:content-[''] before:absolute before:left-[11px] before:top-2 before:bottom-2 before:w-[2px] before:bg-slate-200 dark:before:bg-slate-800">
-                      {systemAuditActivities.map((act) => (
-                        <div key={act.id} className="relative group text-xs">
-                          <div className="absolute -left-[23px] top-1 w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 border-2 border-slate-400 flex items-center justify-center text-slate-500 z-10 shadow-2xs">
-                            <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
-                          </div>
-                          <div className="bg-slate-50/70 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 space-y-1">
-                            <div className="flex items-center justify-between text-[11px]">
-                              <span className="font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
-                                {act.type || "System Log"}
-                              </span>
-                              <span className="text-slate-400">
-                                {new Date(act.createdAt).toLocaleString([], {
-                                  month: "short",
-                                  day: "numeric",
-                                  hour: "2-digit",
-                                  minute: "2-digit"
-                                })}
-                              </span>
-                            </div>
-                            <div className="space-y-1">
-                              <p className="text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
-                                {(act.outcome || "Audit event recorded.").replace(/₹/g, "SAR ")}
-                              </p>
-                              {act.notes && act.notes.trim() !== (act.outcome || "").trim() && (
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono bg-slate-100 dark:bg-slate-800 p-2 rounded whitespace-pre-wrap">
-                                  {act.notes}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
-                  <DealReassignmentHistorySection dealId={opp.id} />
-                </div>
-              </div>
-            )}
-
-            {/* TAB 5: HANDOFF CHAT (INTERNAL) */}
+            {/* TAB 4: HANDOFF CHAT (INTERNAL) */}
             {activeTab === "handoff_chat" && (
               <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
                 <HandoffChatWidget
