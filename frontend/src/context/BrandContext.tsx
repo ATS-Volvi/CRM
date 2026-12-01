@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
 
 export type BrandMode = "nexus";
-export type ThemeColor = "sky" | "emerald" | "velvet";
+export type ThemeColor = "sky" | "emerald" | "velvet" | "forest";
 
 export interface BrandConfig {
   mode: BrandMode;
@@ -45,7 +45,7 @@ export const BrandProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   useEffect(() => {
-    if (themeColor === "emerald" || themeColor === "velvet") {
+    if (themeColor === "emerald" || themeColor === "velvet" || themeColor === "forest") {
       document.documentElement.classList.add("theme-emerald");
       document.documentElement.classList.remove("theme-sky");
     } else {
@@ -54,7 +54,7 @@ export const BrandProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [themeColor]);
 
-  const isGreen = themeColor === "emerald" || themeColor === "velvet";
+  const isGreen = themeColor === "emerald" || themeColor === "velvet" || themeColor === "forest";
 
   const brand: BrandConfig = {
     mode: "nexus",
