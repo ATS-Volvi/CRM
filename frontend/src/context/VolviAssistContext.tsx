@@ -102,7 +102,7 @@ function getRouteDefaultGuidance(pathname: string): VolviStepGuidance {
       actionLabel: "Review Survey Cockpit (Step 2)",
       actionPath: pathname,
       technicalTip: "Pre-populating CPQ locks certified survey BoQ specifications and prevents sizing errors or rate leakage.",
-      suggestedPrompt: "What technical checks must be verified before approving generator site inspection?",
+      suggestedPrompt: "What technical checks must be verified before approving a FACE / FFHAT site inspection?",
     };
   }
 
@@ -112,27 +112,27 @@ function getRouteDefaultGuidance(pathname: string): VolviStepGuidance {
       stepNumber: 3,
       stageName: "Step 3 of 8 • Commercial Sales Pipeline",
       message: "Commercial opportunity qualification & stage velocity",
-      explanation: "Review deal margin, pricing multipliers, and equipment specifications before generating formal client quotation.",
-      recommendedAction: "Configure Commercial Rental Package in CPQ",
+      explanation: "Review deal margin, pricing multipliers, and site specifications before generating formal client quotation.",
+      recommendedAction: "Configure Commercial Package in Quotation Builder",
       actionLabel: "Build Commercial Quote (Step 4)",
       actionPath: "/rental-cpq/builder",
-      technicalTip: "KSA commercial power rentals require a minimum 30-day billing cycle with separate mobilization line items.",
-      suggestedPrompt: "What are standard mob/demob fee structures across Riyadh and Eastern Province hubs?",
+      technicalTip: "KSA industrial service contracts require clear mobilization/demobilization line items and site access compliance (Aramco / SABIC / MODON).",
+      suggestedPrompt: "What are standard mob/demob fee structures across Jubail, Dammam, Jafurah, and Yanbu?",
     };
   }
 
-  // Step 4: Rental CPQ Quoting & Sizing
+  // Step 4: Commercial Quoting & Rate Card
   if (pathname.startsWith("/rental-cpq") || pathname.startsWith("/quotes")) {
     return {
       stepNumber: 4,
-      stageName: "Step 4 of 8 • Rental CPQ Quoting & Rate Card",
-      message: "Generator package & auxiliary BoQ items configured",
+      stageName: "Step 4 of 8 • Commercial Quoting & Rate Card",
+      message: "FACE / FFHAT service package & BoQ items configured",
       explanation: "Quotation total and commercial terms calculated. Submit for financial credit underwriting or fast-track 100% advance deposit gate.",
       recommendedAction: "Submit Quote for KYC & Credit Underwriting",
       actionLabel: "Open Credit & KYC Desk (Step 5)",
       actionPath: "/credit-kyc",
       technicalTip: "100% Advance Payment automatically clears credit risk and bypasses corporate underwriting delays. 30/60-day terms require SIMAH verification.",
-      suggestedPrompt: "How does 100% advance payment expedite mobilization clearance under Energia credit policy?",
+      suggestedPrompt: "How does 100% advance payment expedite mobilization clearance under FACE credit policy?",
     };
   }
 
@@ -143,26 +143,26 @@ function getRouteDefaultGuidance(pathname: string): VolviStepGuidance {
       stageName: "Step 5 of 8 • Financial KYC & Credit Gate",
       message: "Corporate risk evaluation & payment security verification",
       explanation: "Verify commercial registration (CR), SIMAH credit rating, and approve payment terms. Once approved, proceed to contract drafting.",
-      recommendedAction: "Generate Master Rental Agreement & SLAs",
-      actionLabel: "Draft Rental Contract (Step 6)",
+      recommendedAction: "Generate Master Service Agreement & SLAs",
+      actionLabel: "Draft Service Contract (Step 6)",
       actionPath: "/rental-contracts",
       technicalTip: "Contracts cannot be signed until either 100% advance payment is received or underwriters approve credit limit.",
       suggestedPrompt: "What documents are legally required for corporate SIMAH credit verification in KSA?",
     };
   }
 
-  // Step 6: Master Rental Agreement & SLAs
+  // Step 6: Master Service Agreement & SLAs
   if (pathname.startsWith("/rental-contracts")) {
     return {
       stepNumber: 6,
-      stageName: "Step 6 of 8 • Master Rental Agreement Assembly",
-      message: "Formulate & Execute Master Equipment Rental Agreement",
-      explanation: "Draft the legal equipment lease, attach technical BoQ specifications, and secure client & company digital signatures before fleet dispatch.",
+      stageName: "Step 6 of 8 • Master Service Agreement Assembly",
+      message: "Formulate & Execute Master Industrial Service Agreement",
+      explanation: "Draft the legal service agreement, attach technical BoQ specifications, and secure client & company digital signatures before site mobilization.",
       recommendedAction: "Generate Contract & Complete Dual Signatures",
       actionLabel: "Generate & Sign Contract (Step 6)",
       actionPath: "/rental-contracts",
-      technicalTip: "Energia standard requires dual digital execution (Client Signatory + Regional Director) to activate the 4-hour SLA warranty.",
-      suggestedPrompt: "What legal clauses are mandatory in industrial power rental agreements in Saudi Arabia?",
+      technicalTip: "FACE standard requires dual digital execution (Client Signatory + Regional Director) to activate site mobilization SLAs.",
+      suggestedPrompt: "What legal clauses are mandatory in industrial contracting & rental agreements in Saudi Arabia?",
     };
   }
 

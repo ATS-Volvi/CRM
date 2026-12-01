@@ -53,16 +53,16 @@ export function AiCopilotDrawer({ isOpen, onClose }: { isOpen: boolean; onClose:
   const [messages, setMessages] = useState<CopilotMessage[]>([
     {
       sender: "ai",
-      text: `Hello ${user?.name || "Sophia"}! I am **Volvi Copilot**, your industrial power rental intelligence copilot and notification center. Grounded in SEC grid standards, motor inrush math, ZATCA tax rules, and live KSA fleet availability. Ask me technical calculations or inspect your active operational alerts.`
+      text: `Hello ${user?.name || "Sophia"}! I am **Volvi Copilot**, your FACE / FFHAT / FTC commercial intelligence assistant and notification center. Grounded in all 11 FACE service divisions, MWAN/NCEC compliance, ZATCA 15% VAT rules, and KSA site mobilization standards. Ask me commercial questions or inspect your active operational alerts.`
     }
   ]);
 
   const quickPrompts = [
-    "Recommend generator for 260 kW with 3x DOL motor inrush",
-    "Calculate voltage drop for 70m copper cable run at 400V",
-    "Explain 20x monthly rental rate card multiplier & margin floor",
+    "Draft a portable cabin & toilet rental scope for Jubail Industrial City",
+    "Check MWAN hazardous vs general waste skip requirements",
+    "Explain Jafurah camp accommodation 2-meal vs 3-meal catering rates",
     "Verify ZATCA 15% VAT & Wathq CR compliance rules",
-    "Show live available fleet in Riyadh & Jubail yards"
+    "Summarize mob/demob rules for Aramco & SABIC project sites"
   ];
 
   // Fetch Live Notifications
