@@ -130,6 +130,21 @@ export function decide(
     };
   }
 
+  // 4b. Repeat / Known CRM Contact sending a new substantive email (no open lead) -> Fast-track!
+  if (senderContext?.knownContact && !senderContext.openLeadId) {
+    const clsLabel = classifierResult?.label;
+    if (clsLabel !== 'spam' && clsLabel !== 'newsletter' && clsLabel !== 'auto_reply') {
+      return {
+        action: 'CREATE_LEAD',
+        label: 'existing_contact_reply',
+        score: Math.max(classifierResult?.leadScore ?? 85, 85),
+        confidence: 'high',
+        language: classifierResult?.language || 'en',
+        reason: 'Known CRM contact (repeat customer) fast-tracked to Lead',
+      };
+    }
+  }
+
   // 5. Fail-safe on AI classifier error or timeout -> Fail toward REVIEW
   if (classifierError || !classifierResult) {
     return {

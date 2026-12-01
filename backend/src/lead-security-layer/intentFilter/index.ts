@@ -37,7 +37,7 @@ export async function evaluateInboundEmail(
   rawText: string,
   createdLeadId?: string | null
 ): Promise<IntentDecisionResult> {
-  const mode = (process.env.INTENT_FILTER_MODE || 'shadow').toLowerCase();
+  const mode = (process.env.INTENT_FILTER_MODE || 'enforce').toLowerCase();
   const configuredChannels = (process.env.INTENT_FILTER_CHANNELS || 'email')
     .split(',')
     .map((c) => c.trim().toLowerCase());

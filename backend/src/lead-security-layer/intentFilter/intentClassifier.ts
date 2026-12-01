@@ -28,10 +28,10 @@ const VALID_LABELS = new Set<IntentLabel>([
 const VALID_CONFIDENCES = new Set<IntentConfidence>(['low', 'medium', 'high']);
 
 function getSystemPrompt(): string {
-  const companyName = process.env.COMPANY_NAME || 'Nexus Enterprise Solutions';
+  const companyName = process.env.COMPANY_NAME || 'FACE / FFHAT / FTC Industrial & Contracting Services';
   const businessDesc =
     process.env.BUSINESS_DESCRIPTION ||
-    'Provider of modular prefabricated buildings, site cabins, commercial industrial structures, asset procurement, and field engineering services.';
+    'Saudi industrial contracting group offering 11 core commercial services: (1) Portable Cabins Sale & Modification, (2) Portable Toilets Sale, (3) Portable Toilets Rental & Servicing, (4) Heavy Equipment & Vehicle Rental (skid loaders, excavators, boom trucks, dump trucks, pumps), (5) Steel Fabrication & Welding, (6) Camp Accommodation & Catering (Jafurah Camp rooms & meals), (7) General Non-Hazardous Waste Management (10/16/20-yard skips & hook loaders), (8) Hazardous Waste Management (MWAN-licensed transport & disposal), (9) Sewage & Vacuum Tanker Services, (10) Potable & Sweet Water Supply by Tanker, and (11) Transportation & Mobilization.';
 
   const examplesSnippet = (fewShotExamples as any[])
     .slice(0, 10)
@@ -47,14 +47,15 @@ ${businessDesc}
 Your job is to analyze incoming inbound emails and judge whether the sender is expressing genuine commercial prospective interest (a Sales Lead) or non-lead traffic.
 
 CRITICAL RULES:
-1. A LEAD ("new_enquiry") is a person or business showing interest in buying, pricing, renting, a quote, a service, a product, a catalog, or asking about solutions offered. For any genuine commercial inquiry (including short inquiries), assign leadScore between 80 and 95 with high confidence.
-2. Short or terse messages asking about pricing, availability, lead times, or commercial capabilities (even in a single sentence or fragment in English, Arabic, or Hinglish) ARE VALID LEADS. Legitimate commercial buyers and project contractors are frequently direct and concise.
+1. A LEAD ("new_enquiry") is a person or business showing interest in buying, pricing, renting, an RFQ, BOQ, PO, quote, or any of our 11 services (including Portable Cabins, Portable Toilets, Camp Accommodation & Catering, Waste Management / Skips / MWAN HazMat, Sewage / Vacuum Tankers, Sweet / Potable Water Tankers, Heavy Equipment Rental, Fabrication, or Mobilization/Haulage). Assign leadScore between 80 and 95 with high confidence.
+2. Short or terse messages asking about pricing, availability, lead times, or commercial capabilities (even in a single sentence or fragment in English, Arabic, or Hinglish) ARE VALID LEADS.
 3. Greetings ("hi", "hello"), test messages, wrong numbers, personal banter, and unrelated inquiries are "too_vague" or "irrelevant" (leadScore 10-30).
-4. Solicitations selling offshore dev, SEO, email lists, catering, HR/payroll outsourcing, staff recruitment, web design, or asking for a call to sell THEIR services to us are "vendor_pitch" (leadScore 10-25).
-5. Newsletters, receipts, OTPs, promotional blasts, and social media notifications are "newsletter" or "spam" (leadScore 0-15).
-6. Out of office and vacation replies are "auto_reply" (leadScore 5-15).
-7. Existing customer discussing active orders or issue resolution is "existing_contact_reply" or "support_request".
-8. Language can be English, Arabic, or Hinglish.
+4. Solicitations selling offshore dev, SEO, email lists, digital marketing, HR/payroll outsourcing, staff recruitment, web design, or asking for a call to sell THEIR services to us are "vendor_pitch" (leadScore 10-25). Note: Requests FROM clients looking FOR Camp Accommodation & Catering ARE valid leads!
+5. Job applications, CVs, resumes, and candidates applying for positions (driver, safety officer, accountant, engineer) are "irrelevant" (leadScore 5-15).
+6. Newsletters, bank alerts, receipts, OTPs, password resets, promotional blasts, and social media notifications are "newsletter" or "spam" (leadScore 0-15).
+7. Out of office and vacation replies are "auto_reply" (leadScore 5-15).
+8. Existing customer discussing active orders or issue resolution is "existing_contact_reply" or "support_request".
+9. Language can be English, Arabic, or Hinglish.
 
 OUTPUT FORMAT:
 Respond with ONLY a strict JSON object (no Markdown code block, no preamble):
@@ -68,6 +69,59 @@ Respond with ONLY a strict JSON object (no Markdown code block, no preamble):
 
 FEW-SHOT EXAMPLES:
 ${examplesSnippet}`;
+}
+
+/**
+ * Deterministic pre-filter & fallback classifier tailored to FACE / FFHAT / FTC
+ * (handles CVs, OTPs/bank alerts, and English + Arabic commercial RFQs).
+ */
+function deterministicClassify(textToAnalyze: string): IntentClassifierResult | null {
+  const lower = textToAnalyze.toLowerCase();
+  const isAr = /[\u0600-\u06FF]/.test(textToAnalyze);
+  const lang = isAr ? 'ar' : 'en';
+
+  // 1. Job applications / CVs
+  if (
+    /\b(applying\s+for\s+(the\s+)?(position|role|post|job)|job\s+application|attached\s+(is\s+)?my\s+(cv|resume)|curriculum\s+vitae|seeking\s+(a\s+)?(job|employment|opportunity)|hiring\s+manager)\b|السيرة\s*الذاتية|طلب\s*توظيف|أبحث\s*عن\s*عمل/i.test(textToAnalyze) &&
+    !/\b(rfq|quotation|quote|boq|purchase\s*order|عرض\s*سعر)\b/i.test(textToAnalyze)
+  ) {
+    return {
+      label: 'irrelevant',
+      leadScore: 10,
+      confidence: 'high',
+      language: lang,
+      reason: 'Job application / CV detected (non-sales HR email)',
+    };
+  }
+
+  // 2. OTPs / verification codes / bank security alerts
+  if (
+    /\b(one[\s-]?time\s+password|verification\s+code|security\s+code|your\s+otp\s+is|reset\s+your\s+password|bank\s+statement\s+ready)\b|رمز\s*التحقق/i.test(lower)
+  ) {
+    return {
+      label: 'spam',
+      leadScore: 5,
+      confidence: 'high',
+      language: lang,
+      reason: 'Automated OTP / account verification / bank alert',
+    };
+  }
+
+  // 3. Strong FACE commercial RFQ keywords (EN + AR)
+  const hasCommercialKeyword =
+    /\b(rfq|boq|quote|quotation|pricing|price|cost|rate|inquiry|enquiry|proposal|purchase\s*order|po\b|rental|rent|supply|mobiliz|cabin|porta\s*cabin|modular|toilet|skip\s*bucket|hook\s*loader|waste|hazmat|mwan|ncec|sewage|septic|vacuum\s*tanker|water\s*tanker|sweet\s*water|potable\s*water|camp|catering|pax|crane|excavator|skid\s*loader|boom\s*truck|dump\s*truck|wheel\s*loader|pump|fabricat|welding|haulage|trailer)\b|عرض\s*سعر|تسعير|كرفان|حمام|دورات\s*مياه|نفايات|صرف\s*صحي|شفط|وايت\s*ماء|مياه\s*حلوة|معدات|رافعة|مخيم|إعاشة|تصنيع|لحام|نقل/i.test(textToAnalyze);
+
+  if (hasCommercialKeyword) {
+    return {
+      label: 'new_enquiry',
+      leadScore: 82,
+      confidence: 'medium',
+      language: lang,
+      reason: 'Commercial RFQ / FACE service keyword match',
+    };
+  }
+
+  return null;
 }
 
 /**
@@ -135,6 +189,13 @@ export async function classifyIntent(
     senderCallCounts.set(senderEmail, { count: 1, dateStr: todayStr });
   }
 
+  // Deterministic fast-path for obvious CVs / job applications / OTPs (saves LLM calls & avoids false leads)
+  const preCheck = deterministicClassify(textToAnalyze);
+  if (preCheck && preCheck.confidence === 'high' && (preCheck.label === 'irrelevant' || preCheck.label === 'spam')) {
+    classifierCache.set(cacheKey, { result: preCheck, timestamp: Date.now() });
+    return preCheck;
+  }
+
   const timeoutMs = parseInt(process.env.INTENT_AI_TIMEOUT_MS || '6000', 10);
   const provider = (process.env.AI_MODERATION_PROVIDER || 'openrouter').toLowerCase();
 
@@ -155,16 +216,16 @@ export async function classifyIntent(
       } else if (hasValidAnthropicKey) {
         rawVerdict = await callAnthropicWithTimeout(textToAnalyze, timeoutMs);
       } else {
-        // Deterministic fallback when no external AI API key is configured or available:
-        const lowerText = textToAnalyze.toLowerCase();
-        const hasCommercialKeyword = /quote|quotation|pricing|cost|rate|inquiry|enquiry|service|order|supply|spec|proposal|request|toilet|clean/i.test(lowerText);
-        return {
-          label: hasCommercialKeyword ? 'new_enquiry' : 'too_vague',
-          leadScore: hasCommercialKeyword ? 75 : 40,
-          confidence: 'medium',
-          language: 'en',
-          reason: hasCommercialKeyword ? 'Deterministic commercial keyword match (AI fallback)' : 'Heuristic intent evaluation (no active LLM key)',
-        };
+        // Deterministic fallback when no external AI API key is configured
+        return (
+          preCheck || {
+            label: 'too_vague',
+            leadScore: 40,
+            confidence: 'medium',
+            language: /[\u0600-\u06FF]/.test(textToAnalyze) ? 'ar' : 'en',
+            reason: 'Heuristic intent evaluation (no active LLM key)',
+          }
+        );
       }
 
       const normalized = normalizeVerdict(rawVerdict);
@@ -174,6 +235,11 @@ export async function classifyIntent(
       lastError = err;
       console.warn(`[intentClassifier] Attempt ${attempt} failed: ${err.message}`);
     }
+  }
+
+  // Resilient fallback if LLM API is unreachable/timed out
+  if (preCheck) {
+    return preCheck;
   }
 
   throw lastError || new Error('Intent classification failed after retries');

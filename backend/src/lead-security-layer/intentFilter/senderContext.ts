@@ -14,12 +14,19 @@ export interface SenderContextResult {
 
 const TERMINAL_LEAD_STATUSES = [
   'Won',
+  'WON',
   'Lost',
+  'LOST',
   'Closed',
+  'CLOSED',
   'Closed Won',
   'Closed Lost',
+  'Converted',
+  'CONVERTED',
   'Not Converted',
+  'NOT_CONVERTED',
   'Archived',
+  'ARCHIVED',
 ];
 
 /**
