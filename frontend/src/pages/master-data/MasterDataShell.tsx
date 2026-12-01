@@ -7,7 +7,7 @@ import { Outlet } from "react-router-dom";
  */
 export default function MasterDataShell() {
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex min-h-screen bg-[var(--crm-bg-page,#FFFFFF)]">
       {/* Left Sidebar */}
       <div className="w-56 shrink-0 bg-white border-r border-slate-200 pt-8 pb-8 px-4">
         <MasterDataSidebar />

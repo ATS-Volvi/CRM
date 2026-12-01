@@ -6,44 +6,15 @@
 @tailwind utilities;
 
 :root {
-  /* Enterprise Light Design Tokens */
-  --background: 210 40% 98%;    /* #f8fafc */
-  --foreground: 222 47% 11%;    /* #0f172a */
-  
-  --card: 0 0% 100%;             /* #ffffff */
-  --card-foreground: 222 47% 11%;
-  
-  --popover: 0 0% 100%;
-  --popover-foreground: 222 47% 11%;
-  
-  /* Brand Primary & Actions - Restrained Enterprise Blue */
-  --primary: 221 83% 53%;        /* #2563eb */
-  --primary-foreground: 0 0% 100%;
-  --primary-container: 224 76% 48%; /* #1d4ed8 */
-  
-  --secondary: 215 16% 47%;      /* #64748b */
-  --secondary-foreground: 0 0% 100%;
-  
-  --muted: 210 40% 96.1%;        /* #f1f5f9 */
-  --muted-foreground: 215 16% 47%; /* #64748b */
-  
-  --accent: 210 40% 96.1%;       /* #f1f5f9 */
-  --accent-foreground: 221 83% 53%;
-  
-  --destructive: 0 84% 60%;      /* #ef4444 */
+  --radius: 0.5rem;
+  --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 100%;
-  
-  --border: 214 32% 91%;         /* #e2e8f0 */
-  --input: 214 32% 91%;
-  --ring: 221 83% 53%;
-  
-  --radius: 0.5rem;              /* 8px radius */
 
   /* Meaningful Semantic Status Colors */
-  --success: 142 71% 45%;        /* #22c55e */
-  --warning: 38 92% 50%;         /* #f59e0b */
-  --danger: 0 84% 60%;           /* #ef4444 */
-  --info: 199 89% 48%;           /* #0ea5e9 */
+  --success: 142 71% 45%;
+  --warning: 38 92% 50%;
+  --danger: 0 84% 60%;
+  --info: 199 89% 48%;
 }
 
 @layer base {
@@ -91,13 +62,17 @@
   .enterprise-input {
     background-color: #ffffff;
     border: 1px solid hsl(var(--border));
-    @apply rounded-lg px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all;
+    @apply rounded-lg px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all;
   }
 
   .enterprise-btn-primary {
-    background-color: hsl(var(--primary));
-    color: hsl(var(--primary-foreground));
-    @apply px-3.5 py-1.5 rounded-lg text-xs font-semibold hover:bg-blue-700 active:scale-[0.98] transition-all duration-150 flex items-center gap-1.5 justify-center shadow-sm;
+    background-color: var(--crm-primary, #235347);
+    color: #ffffff;
+    @apply px-3.5 py-1.5 rounded-lg text-xs font-semibold active:scale-[0.98] transition-all duration-150 flex items-center gap-1.5 justify-center shadow-sm;
+  }
+
+  .enterprise-btn-primary:hover {
+    background-color: var(--crm-primary-hover, #163832);
   }
 
   .enterprise-btn-secondary {
@@ -160,14 +135,14 @@
   overflow: hidden;
   border-radius: 1.25rem; /* rounded-2xl */
   padding: 2px;
-  background-color: #D8EEE1;
-  box-shadow: 0 2px 8px -1px rgba(5, 150, 105, 0.06);
+  background-color: var(--crm-snake-track, #D6EBDC);
+  box-shadow: 0 2px 8px -1px rgba(35, 83, 71, 0.08);
   transition: all 0.25s ease;
 }
 
 .dark .face-snake-border {
   background-color: #1E293B;
-  box-shadow: 0 2px 8px -1px rgba(5, 150, 105, 0.12);
+  box-shadow: 0 2px 8px -1px rgba(35, 83, 71, 0.16);
 }
 
 .face-snake-border::before {
@@ -181,9 +156,9 @@
     from 0deg,
     transparent 0%,
     transparent 70%,
-    rgba(168, 230, 200, 0.35) 82%,
-    rgba(16, 185, 129, 0.75) 91%,
-    #059669 97%,
+    var(--crm-snake-beam-soft, rgba(218, 241, 222, 0.65)) 82%,
+    var(--crm-snake-beam-mid, rgba(142, 182, 155, 0.85)) 91%,
+    var(--crm-snake-beam-core, #235347) 97%,
     transparent 100%
   );
   animation: snakeBorderRotate 8s linear infinite;
@@ -194,7 +169,7 @@
 .face-snake-inner {
   position: relative;
   z-index: 1;
-  background-color: #FFFFFF;
+  background-color: var(--crm-card-bg, #FFFFFF);
   border-radius: calc(1.25rem - 2px);
   width: 100%;
   height: 100%;
@@ -225,16 +200,16 @@
 }
 
 .zen-card {
-  background: #ffffff;
-  border: 1px solid #eef2f6;
+  background: var(--crm-card-bg, #ffffff);
+  border: 1px solid var(--crm-card-border, #eef2f6);
   border-radius: 1.25rem;
-  box-shadow: 0 4px 20px -2px rgba(112, 144, 176, 0.06);
+  box-shadow: var(--crm-card-shadow, 0 4px 20px -2px rgba(112, 144, 176, 0.06));
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .zen-card:hover {
-  box-shadow: 0 10px 30px -4px rgba(112, 144, 176, 0.12);
-  border-color: #e2e8f0;
+  box-shadow: 0 10px 30px -4px rgba(35, 83, 71, 0.09);
+  border-color: var(--crm-perf-border, #e2e8f0);
 }
 
 .dark .zen-card {
@@ -271,12 +246,19 @@
   border-color: rgba(255, 255, 255, 0.08);
 }
 
-/* Ambient Subtle Cloud Glow Backdrop */
+/* Warm Cream Workspace Backdrop (Forest Mode) */
 .zen-subtle-glow {
-  background: radial-gradient(circle at 12% 10%, rgba(209, 250, 229, 0.5) 0%, transparent 40%),
-              radial-gradient(circle at 88% 15%, rgba(224, 231, 255, 0.55) 0%, transparent 45%),
-              radial-gradient(circle at 50% 85%, rgba(254, 243, 199, 0.35) 0%, transparent 45%),
-              #f8fafc;
+  background: radial-gradient(circle at 12% 10%, rgba(245, 232, 204, 0.62) 0%, transparent 45%),
+              radial-gradient(circle at 88% 15%, rgba(218, 241, 222, 0.22) 0%, transparent 42%),
+              radial-gradient(circle at 50% 88%, rgba(242, 229, 198, 0.5) 0%, transparent 48%),
+              var(--crm-bg-page, #F8F3E6);
+}
+
+.theme-emerald .zen-subtle-glow {
+  background: radial-gradient(circle at 12% 10%, rgba(191, 219, 254, 0.58) 0%, transparent 45%),
+              radial-gradient(circle at 88% 15%, rgba(219, 234, 254, 0.72) 0%, transparent 48%),
+              radial-gradient(circle at 50% 90%, rgba(224, 242, 254, 0.55) 0%, transparent 48%),
+              var(--crm-bg-page, #EAF1FB);
 }
 
 .dark .zen-subtle-glow {

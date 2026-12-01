@@ -86,6 +86,15 @@ export default {
           red:   { DEFAULT: "#B02F2B", light: "#FBE8E7" },
           field: "#F2F3F8", line: "#E8E9F2", ink: "#1A1C21", muted: "#6B6F7B",
         },
+        forest: {
+          950: "#051F20",
+          900: "#0B2B26",
+          800: "#163832",
+          700: "#235347",
+          400: "#8EB69B",
+          100: "#DAF1DE",
+          50:  "#F5FAF6",
+        },
       },
       fontFamily: {
         sans: ['Inter', 'sans-serif'],

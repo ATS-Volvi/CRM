@@ -81,10 +81,10 @@ export function SalesLayout() {
   };
 
   return (
-    <div className="flex flex-col h-screen w-full bg-[#F8FAFC] dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans overflow-hidden">
+    <div className="flex flex-col h-screen w-full bg-[var(--crm-bg-page,#FFFFFF)] dark:bg-slate-950 text-[var(--crm-text-heading,#051F20)] dark:text-slate-100 font-sans overflow-hidden">
       
       {/* BRAND & ACTION HEADER */}
-      <header className="h-14 border-b border-slate-200 dark:border-slate-800 bg-slate-900 text-white flex items-center justify-between px-6 shrink-0 z-30 shadow-xs">
+      <header className="h-14 border-b border-[#163832] bg-gradient-to-r from-[#051F20] via-[#0B2B26] to-[#051F20] text-white flex items-center justify-between px-6 shrink-0 z-30 shadow-xs">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-xl bg-primary text-white flex items-center justify-center font-black text-xs shadow-xs">
             NX

@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
 
 export type BrandMode = "nexus";
-export type ThemeColor = "sky" | "emerald" | "velvet" | "forest";
+export type ThemeColor = "forest" | "emerald" | "sky" | "velvet";
 
 export interface BrandConfig {
   mode: BrandMode;
@@ -25,16 +25,19 @@ interface BrandContextType {
 
 const BrandContext = createContext<BrandContextType | undefined>(undefined);
 
+const THEME_STORAGE_KEY = "crm_theme_mode_v2";
+
 export const BrandProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [themeColor, setThemeColorState] = useState<ThemeColor>(() => {
-    const saved = localStorage.getItem("sidebar_theme");
-    if (saved === "sky") return "sky";
-    return "emerald"; // Default to FACE Light Green
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === "emerald") return "emerald";
+    return "forest"; // Default to Deep Forest & Soft Mint
   });
 
   const setThemeColor = (theme: ThemeColor) => {
-    setThemeColorState(theme);
-    localStorage.setItem("sidebar_theme", theme);
+    const normalized: ThemeColor = theme === "emerald" ? "emerald" : "forest";
+    setThemeColorState(normalized);
+    localStorage.setItem(THEME_STORAGE_KEY, normalized);
   };
 
   const brandMode: BrandMode = "nexus";
@@ -45,16 +48,16 @@ export const BrandProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   useEffect(() => {
-    if (themeColor === "emerald" || themeColor === "velvet" || themeColor === "forest") {
-      document.documentElement.classList.add("theme-emerald");
-      document.documentElement.classList.remove("theme-sky");
+    const root = document.documentElement;
+    root.classList.remove("theme-sky", "theme-emerald", "theme-velvet", "theme-forest");
+    if (themeColor === "emerald") {
+      root.classList.add("theme-emerald");
     } else {
-      document.documentElement.classList.add("theme-sky");
-      document.documentElement.classList.remove("theme-emerald");
+      root.classList.add("theme-forest");
     }
   }, [themeColor]);
 
-  const isGreen = themeColor === "emerald" || themeColor === "velvet" || themeColor === "forest";
+  const isForest = themeColor !== "emerald";
 
   const brand: BrandConfig = {
     mode: "nexus",
@@ -63,11 +66,11 @@ export const BrandProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     appName: "NEXUS CRM",
     tagline: "Workspace OS",
     logoUrl: null,
-    primaryColor: isGreen ? "#059669" : "#2563EB",
+    primaryColor: isForest ? "#235347" : "#059669",
     badgeText: "NX",
-    badgeGradient: isGreen
-      ? "bg-gradient-to-r from-[#1D4ED8] via-[#0D9488] to-[#10B981] shadow-emerald-500/20"
-      : "bg-gradient-to-tr from-blue-600 to-indigo-600 shadow-blue-500/20",
+    badgeGradient: isForest
+      ? "bg-gradient-to-br from-[#235347] to-[#163832] shadow-[#051F20]/30"
+      : "bg-gradient-to-r from-[#1D4ED8] via-[#0D9488] to-[#10B981] shadow-emerald-500/20",
   };
 
   return (

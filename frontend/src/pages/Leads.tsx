@@ -227,7 +227,7 @@ export default function Leads() {
           {/* + New Lead Action */}
           <button
             onClick={() => navigate("/leads/new")}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-[#17614A] hover:bg-[#124e3b] text-white flex items-center gap-1.5 shadow-sm hover:shadow transition-all active:scale-[0.98] cursor-pointer"
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--crm-primary,#235347)] hover:bg-[var(--crm-primary-hover,#163832)] text-white flex items-center gap-1.5 shadow-sm hover:shadow transition-all active:scale-[0.98] cursor-pointer"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
             <span>New Lead</span>

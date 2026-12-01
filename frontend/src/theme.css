@@ -1,91 +1,167 @@
 /* ==========================================================================
-   FACE CONTRACTORS CRM - UNIFIED THEME TOKENS
-   Light, clean & airy CSS variables for Sky Blue & FACE Light Green themes
+   NEXUS CRM - UNIFIED THEME TOKENS
+   Two curated themes:
+   1. Deep Forest & Soft Mint (:root / .theme-forest) — Dark Pine Sidebar + Bright Mint-White Workspace
+   2. FACE Classic Light (.theme-emerald) — Clean White Sidebar + FACE Brand Green/Blue
    ========================================================================== */
 
 :root,
-:root.theme-sky {
-  /* Page & Surfaces */
-  --crm-bg-page: #F4F7FC;
-  --crm-card-bg: #FFFFFF;
-  --crm-card-border: #E3E8F0;
-  --crm-row-divider: #EEF2F7;
-  --crm-card-shadow: 0 1px 3px rgba(15, 37, 64, 0.06);
+:root.theme-forest {
+  /* Core Tailwind / Shadcn HSL Tokens (Warm Cream Workspace, Soft Grey Cards, Forest Accents) */
+  --background: 43 56% 94%;            /* #F8F3E6 */
+  --foreground: 182 73% 7%;            /* #051F20 */
+  --card: 210 14% 95%;                 /* #F2F4F5 */
+  --card-foreground: 182 73% 7%;       /* #051F20 */
+  --popover: 0 0% 100%;
+  --popover-foreground: 182 73% 7%;
+  --primary: 165 41% 23%;              /* #235347 */
+  --primary-foreground: 0 0% 100%;     /* #FFFFFF */
+  --primary-container: 169 44% 15%;    /* #163832 */
+  --secondary: 139 22% 64%;            /* #8EB69B */
+  --secondary-foreground: 182 73% 7%;  /* #051F20 */
+  --muted: 42 36% 90%;                 /* #EFE9DA */
+  --muted-foreground: 160 12% 41%;     /* #5C746C */
+  --accent: 130 48% 90%;               /* #DAF1DE */
+  --accent-foreground: 165 41% 23%;    /* #235347 */
+  --border: 40 24% 85%;                /* #E2DCD0 */
+  --input: 40 24% 85%;                 /* #E2DCD0 */
+  --ring: 165 41% 23%;                 /* #235347 */
 
-  /* Primary Brand Colors */
-  --crm-primary: #2563EB;
-  --crm-primary-hover: #1D4ED8;
-  --crm-primary-soft: #EFF4FF;
-  --crm-chip-light: #DBEAFE;
-  --crm-primary-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
-  --crm-popup-shadow: 0 8px 24px rgba(37, 99, 235, 0.18);
+  /* Page & Warm Cream Workspace with Soft Grey Cards */
+  --crm-bg-page: #F8F3E6;
+  --crm-card-bg: #F2F4F5;
+  --crm-card-border: #E0DBD0;
+  --crm-row-divider: #E6E3DC;
+  --crm-card-shadow: 0 2px 10px -2px rgba(35, 83, 71, 0.06), 0 1px 2px rgba(90, 74, 46, 0.05);
+
+  /* Primary Brand Colors — Deep Forest Palette */
+  --crm-primary: #235347;
+  --crm-primary-hover: #163832;
+  --crm-primary-deep: #0B2B26;
+  --crm-primary-soft: #EDF8EF;
+  --crm-chip-light: #DAF1DE;
+  --crm-sage: #8EB69B;
+  --crm-primary-shadow: 0 4px 12px rgba(35, 83, 71, 0.22);
+  --crm-popup-shadow: 0 10px 28px rgba(5, 31, 32, 0.16);
 
   /* Performance Card */
-  --crm-perf-gradient: linear-gradient(135deg, #EAF2FF, #DCE9FF);
-  --crm-perf-border: #D5E3FA;
+  --crm-perf-gradient: linear-gradient(135deg, #F2FAF4, #DAF1DE);
+  --crm-perf-border: #BBD8C4;
 
   /* Typography */
-  --crm-text-heading: #0F172A;
-  --crm-text-body: #334155;
-  --crm-text-muted: #64748B;
+  --crm-text-heading: #051F20;
+  --crm-text-body: #1E332E;
+  --crm-text-muted: #5C746C;
   --crm-amber: #F59E0B;
 
-  /* Status Colors */
-  --crm-status-success-text: #16A34A;
-  --crm-status-success-bg: #DCFCE7;
+  /* Status Colors (Semantic — High Clarity) */
+  --crm-status-success-text: #166534;
+  --crm-status-success-bg: #DAF1DE;
   --crm-status-warning-text: #D97706;
   --crm-status-warning-bg: #FEF3C7;
   --crm-status-critical-text: #DC2626;
   --crm-status-critical-bg: #FEE2E2;
-  --crm-status-info-text: #2563EB;
-  --crm-status-info-bg: #DBEAFE;
+  --crm-status-info-text: #235347;
+  --crm-status-info-bg: #DAF1DE;
 
-  /* Sidebar Tokens - Combination 1: Modern Executive Clean */
-  --crm-sidebar-bg: #FFFFFF;
-  --crm-sidebar-border: #E2E8F4;
-  --crm-sidebar-panel-bg: #FFFFFF;
-  --crm-sidebar-panel-border: #E2E8F4;
-  --crm-sidebar-heading: #0F172A;
-  --crm-sidebar-text: #475569;
-  --crm-sidebar-icon: #475569;
-  --crm-sidebar-hover: #E8EEF8;
-  --crm-sidebar-hover-text: #2B5BA8;
-  --crm-sidebar-active-bg: #2B5BA8;
+  /* Sidebar Tokens — Airy Botanical Mint (#EFF8F1 -> #DAF1DE) with Forest Active Pills */
+  --crm-sidebar-bg: linear-gradient(180deg, #F0F9F2 0%, #E4F4E7 52%, #DAF1DE 100%);
+  --crm-sidebar-solid: #E4F4E7;
+  --crm-sidebar-header-bg: rgba(255, 255, 255, 0.42);
+  --crm-sidebar-footer-bg: rgba(255, 255, 255, 0.48);
+  --crm-sidebar-border: #C4DFCB;
+  --crm-sidebar-panel-bg: rgba(255, 255, 255, 0.72);
+  --crm-sidebar-panel-border: #CBE4D1;
+  --crm-sidebar-panel-active-border: #8EB69B;
+  --crm-sidebar-sub-bg: rgba(242, 250, 244, 0.85);
+  --crm-sidebar-sub-border: #D4E9D9;
+  --crm-sidebar-heading: #051F20;
+  --crm-sidebar-tagline: #235347;
+  --crm-sidebar-text: #163832;
+  --crm-sidebar-icon: #235347;
+  --crm-sidebar-icon-box: #E3F3E6;
+  --crm-sidebar-icon-box-hover: #C6E2CD;
+  --crm-sidebar-hover: #CBE5D1;
+  --crm-sidebar-hover-text: #051F20;
+  --crm-sidebar-parent-active-bg: #CFE7D5;
+  --crm-sidebar-parent-active-text: #051F20;
+  --crm-sidebar-parent-active-icon-bg: #235347;
+  --crm-sidebar-parent-active-icon: #DAF1DE;
+  --crm-sidebar-active-bg: #235347;
+  --crm-sidebar-active-border: #163832;
   --crm-sidebar-active-text: #FFFFFF;
-  --crm-sidebar-indicator: #3AAA35;
-  --crm-sidebar-box-bg: #F8FAFC;
-  --crm-sidebar-box-border: #E2E8F4;
-  --crm-sidebar-toggle-bg: #F1F5F9;
-  --crm-sidebar-toggle-active-bg: #2B5BA8;
+  --crm-sidebar-active-icon-bg: rgba(218, 241, 222, 0.22);
+  --crm-sidebar-active-icon: #DAF1DE;
+  --crm-sidebar-indicator: #235347;
+  --crm-sidebar-logo-bg: linear-gradient(135deg, #235347 0%, #163832 100%);
+  --crm-sidebar-logo-border: rgba(35, 83, 71, 0.35);
+  --crm-sidebar-logo-text: #DAF1DE;
+  --crm-sidebar-box-bg: rgba(255, 255, 255, 0.82);
+  --crm-sidebar-box-hover: #FFFFFF;
+  --crm-sidebar-box-border: #C4DFCB;
+  --crm-sidebar-kbd-bg: #EDF8EF;
+  --crm-sidebar-kbd-border: #C4DFCB;
+  --crm-sidebar-kbd-text: #235347;
+  --crm-sidebar-toggle-bg: rgba(255, 255, 255, 0.78);
+  --crm-sidebar-toggle-border: #C4DFCB;
+  --crm-sidebar-toggle-active-bg: #235347;
   --crm-sidebar-toggle-active-text: #FFFFFF;
-  --crm-sidebar-ratio-bg: #FFFFFF;
-  --crm-sidebar-ratio-border: #E2E8F4;
-  --crm-sidebar-progress-track: #E2E8F4;
-  --crm-sidebar-progress-fill: #3AAA35;
-  --crm-sidebar-pill-bg: #3AAA35;
-  --crm-sidebar-pill-text: #FFFFFF;
-  --crm-sidebar-dot: #3AAA35;
-  --crm-sidebar-punch-bg: #3AAA35;
-  --crm-sidebar-punch-hover: #2D8A29;
-  --crm-sidebar-user-name: #0F172A;
-  --crm-sidebar-user-role: #64748B;
+  --crm-sidebar-toggle-inactive-text: #235347;
+  --crm-sidebar-pill-bg: #235347;
+  --crm-sidebar-pill-text: #DAF1DE;
+  --crm-sidebar-avatar-bg: #235347;
+  --crm-sidebar-avatar-border: #8EB69B;
+  --crm-sidebar-avatar-text: #DAF1DE;
+  --crm-sidebar-user-name: #051F20;
+  --crm-sidebar-user-role: #235347;
+  --crm-sidebar-logout-hover-bg: #FEE2E2;
+  --crm-sidebar-logout-hover-text: #DC2626;
+  --crm-snake-track: #D6EBDC;
+  --crm-snake-beam-soft: rgba(218, 241, 222, 0.65);
+  --crm-snake-beam-mid: rgba(142, 182, 155, 0.85);
+  --crm-snake-beam-core: #235347;
 }
 
-/* FACE LIGHT GREEN THEME (Fresh Emerald / Mint Green for FACE Contractor Services) */
+/* ==========================================================================
+   FACE CLASSIC LIGHT THEME (Clean White Sidebar + FACE Brand Green / Blue)
+   ========================================================================== */
 :root.theme-emerald,
-:root.theme-velvet {
-  /* Page & Surfaces (FACE Fresh Workspace) */
-  --crm-bg-page: #F4F7FC;
+:root.theme-velvet,
+:root.theme-sky {
+  /* Core Tailwind / Shadcn HSL Tokens (FACE Soft Sky-Blue Workspace) */
+  --background: 215 68% 95%;           /* #EAF1FB */
+  --foreground: 222 47% 11%;           /* #0F172A */
+  --card: 0 0% 100%;                   /* #FFFFFF */
+  --card-foreground: 222 47% 11%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 47% 11%;
+  --primary: 161 94% 30%;              /* #059669 */
+  --primary-foreground: 0 0% 100%;
+  --primary-container: 163 94% 24%;    /* #047857 */
+  --secondary: 215 16% 47%;
+  --secondary-foreground: 0 0% 100%;
+  --muted: 214 55% 94%;                /* #E7EFFA */
+  --muted-foreground: 215 16% 47%;
+  --accent: 214 82% 94%;               /* #E3EEFD */
+  --accent-foreground: 217 59% 41%;    /* #2B5BA8 */
+  --border: 215 48% 88%;               /* #D4E1F4 */
+  --input: 215 42% 89%;
+  --ring: 217 59% 41%;
+
+  /* Page & Surfaces (FACE Soft Bluish Workspace) */
+  --crm-bg-page: #EAF1FB;
   --crm-card-bg: #FFFFFF;
-  --crm-card-border: #D8EEE1;
-  --crm-row-divider: #E9F6EE;
-  --crm-card-shadow: 0 1px 4px rgba(5, 150, 105, 0.05);
+  --crm-card-border: #D4E1F4;
+  --crm-row-divider: #E6EEF9;
+  --crm-card-shadow: 0 2px 10px -2px rgba(43, 91, 168, 0.08), 0 1px 2px rgba(43, 91, 168, 0.04);
 
   /* Primary Brand Colors - FACE Emerald Green */
   --crm-primary: #059669;
   --crm-primary-hover: #047857;
+  --crm-primary-deep: #065F46;
   --crm-primary-soft: #ECFDF5;
   --crm-chip-light: #D1FAE5;
+  --crm-sage: #34D399;
   --crm-primary-shadow: 0 2px 6px rgba(5, 150, 105, 0.25);
   --crm-popup-shadow: 0 8px 24px rgba(5, 150, 105, 0.18);
 
@@ -109,35 +185,62 @@
   --crm-status-info-text: #059669;
   --crm-status-info-bg: #D1FAE5;
 
-  /* Sidebar Tokens - Combination 1: Modern Executive Clean */
+  /* Sidebar Tokens — FACE Clean Executive Light */
   --crm-sidebar-bg: #FFFFFF;
+  --crm-sidebar-solid: #FFFFFF;
+  --crm-sidebar-header-bg: #FFFFFF;
+  --crm-sidebar-footer-bg: #FFFFFF;
   --crm-sidebar-border: #E2E8F4;
   --crm-sidebar-panel-bg: #FFFFFF;
   --crm-sidebar-panel-border: #E2E8F4;
+  --crm-sidebar-panel-active-border: rgba(43, 91, 168, 0.30);
+  --crm-sidebar-sub-bg: #F8FAFC;
+  --crm-sidebar-sub-border: #E2E8F4;
   --crm-sidebar-heading: #0F172A;
+  --crm-sidebar-tagline: #3AAA35;
   --crm-sidebar-text: #475569;
   --crm-sidebar-icon: #475569;
+  --crm-sidebar-icon-box: #F1F5F9;
+  --crm-sidebar-icon-box-hover: #E2ECF9;
   --crm-sidebar-hover: #E8EEF8;
   --crm-sidebar-hover-text: #2B5BA8;
+  --crm-sidebar-parent-active-bg: #2B5BA8;
+  --crm-sidebar-parent-active-text: #FFFFFF;
+  --crm-sidebar-parent-active-icon-bg: rgba(255, 255, 255, 0.20);
+  --crm-sidebar-parent-active-icon: #FFFFFF;
   --crm-sidebar-active-bg: #2B5BA8;
+  --crm-sidebar-active-border: #2B5BA8;
   --crm-sidebar-active-text: #FFFFFF;
+  --crm-sidebar-active-icon-bg: rgba(255, 255, 255, 0.20);
+  --crm-sidebar-active-icon: #FFFFFF;
   --crm-sidebar-indicator: #3AAA35;
+  --crm-sidebar-logo-bg: linear-gradient(135deg, #2B5BA8 0%, #1E4690 100%);
+  --crm-sidebar-logo-border: rgba(58, 111, 196, 0.40);
+  --crm-sidebar-logo-text: #FFFFFF;
   --crm-sidebar-box-bg: #F8FAFC;
+  --crm-sidebar-box-hover: #E8EEF8;
   --crm-sidebar-box-border: #E2E8F4;
+  --crm-sidebar-kbd-bg: #FFFFFF;
+  --crm-sidebar-kbd-border: #E2E8F4;
+  --crm-sidebar-kbd-text: #94A3B8;
   --crm-sidebar-toggle-bg: #F1F5F9;
+  --crm-sidebar-toggle-border: #E2E8F4;
   --crm-sidebar-toggle-active-bg: #3AAA35;
   --crm-sidebar-toggle-active-text: #FFFFFF;
-  --crm-sidebar-ratio-bg: #FFFFFF;
-  --crm-sidebar-ratio-border: #E2E8F4;
-  --crm-sidebar-progress-track: #E2E8F4;
-  --crm-sidebar-progress-fill: #3AAA35;
+  --crm-sidebar-toggle-inactive-text: #475569;
   --crm-sidebar-pill-bg: #3AAA35;
   --crm-sidebar-pill-text: #FFFFFF;
-  --crm-sidebar-dot: #3AAA35;
-  --crm-sidebar-punch-bg: #3AAA35;
-  --crm-sidebar-punch-hover: #2D8A29;
+  --crm-sidebar-avatar-bg: #2B5BA8;
+  --crm-sidebar-avatar-border: rgba(58, 111, 196, 0.40);
+  --crm-sidebar-avatar-text: #FFFFFF;
   --crm-sidebar-user-name: #0F172A;
   --crm-sidebar-user-role: #64748B;
+  --crm-sidebar-logout-hover-bg: #FFF1F2;
+  --crm-sidebar-logout-hover-text: #E11D48;
+  --crm-snake-track: #D8EEE1;
+  --crm-snake-beam-soft: rgba(168, 230, 200, 0.35);
+  --crm-snake-beam-mid: rgba(16, 185, 129, 0.75);
+  --crm-snake-beam-core: #059669;
 }
 
 /* Helper Utilities */
@@ -172,3 +275,71 @@
 .crm-muted {
   color: var(--crm-text-muted);
 }
+
+/* Sidebar Interactive Helpers (Variable-Driven) */
+.crm-sidebar-shell {
+  background: var(--crm-sidebar-bg);
+  border-right: 1px solid var(--crm-sidebar-border);
+}
+
+.crm-sidebar-nav-btn {
+  color: var(--crm-sidebar-text);
+}
+
+.crm-sidebar-nav-btn:hover {
+  background-color: var(--crm-sidebar-hover);
+  color: var(--crm-sidebar-hover-text);
+}
+
+.crm-sidebar-nav-btn:hover .crm-sidebar-icon-wrap {
+  background-color: var(--crm-sidebar-icon-box-hover);
+  color: var(--crm-sidebar-hover-text);
+}
+
+.crm-sidebar-action-btn {
+  background-color: var(--crm-sidebar-box-bg);
+  border: 1px solid var(--crm-sidebar-box-border);
+  color: var(--crm-sidebar-text);
+}
+
+.crm-sidebar-action-btn:hover {
+  background-color: var(--crm-sidebar-box-hover);
+  color: var(--crm-sidebar-hover-text);
+}
+
+.crm-sidebar-logout-btn {
+  color: var(--crm-sidebar-icon);
+}
+
+.crm-sidebar-logout-btn:hover {
+  background-color: var(--crm-sidebar-logout-hover-bg);
+  color: var(--crm-sidebar-logout-hover-text);
+}
+
+/* Forest Mode: Consistent Soft Grey Right-Side Workspace Cards on White Canvas */
+:root.theme-forest:not(.dark) main .zen-card,
+:root.theme-forest:not(.dark) main .face-snake-inner,
+:root.theme-forest:not(.dark) main .crm-card-surface,
+:root.theme-forest:not(.dark) main .enterprise-card,
+:root.theme-forest:not(.dark) main .zen-glass,
+:root.theme-forest:not(.dark) main div.bg-white.rounded-2xl:not(.w-8):not(.w-9):not(.w-10):not(.w-11):not(.w-12),
+:root.theme-forest:not(.dark) main div.bg-white.rounded-3xl:not(.w-8):not(.w-9):not(.w-10):not(.w-11):not(.w-12),
+:root.theme-forest:not(.dark) main div.bg-white.rounded-t-2xl,
+:root.theme-forest:not(.dark) main div.bg-white\/80.rounded-2xl,
+:root.theme-forest:not(.dark) main div.bg-white\/90.rounded-2xl,
+:root.theme-forest:not(.dark) main div.bg-white\/95.rounded-2xl,
+:root.theme-forest:not(.dark) main section.bg-white.rounded-2xl,
+:root.theme-forest:not(.dark) main article.bg-white.rounded-2xl {
+  background-color: var(--crm-card-bg, #F2F4F5);
+}
+
+/* Keep floating modals, dropdown popovers & nested sub-surfaces crisp white inside grey cards */
+:root.theme-forest:not(.dark) main .fixed div.bg-white,
+:root.theme-forest:not(.dark) main .fixed div.bg-white\/95,
+:root.theme-forest:not(.dark) main div.z-50.bg-white,
+:root.theme-forest:not(.dark) main .zen-card div.bg-white,
+:root.theme-forest:not(.dark) main .face-snake-inner div.bg-white,
+:root.theme-forest:not(.dark) main .bg-white\/80.rounded-2xl div.bg-white {
+  background-color: #FFFFFF;
+}
+

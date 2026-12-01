@@ -188,7 +188,7 @@ export default function ProjectSiteLocations() {
   });
 
   return (
-    <div className="w-full px-6 md:px-8 py-6 min-h-screen bg-slate-50 font-sans">
+    <div className="w-full px-6 md:px-8 py-6 min-h-screen bg-[var(--crm-bg-page,#FFFFFF)] font-sans">
       <MasterDataNav />
 
       {/* Main Content Pane */}

@@ -143,6 +143,7 @@ export default function LeadDetail() {
 
   // Activity Timeline Filter & Note States
   const [activityFilter, setActivityFilter] = useState<string>("whatsapp");
+  const [notesOnly, setNotesOnly] = useState(false);
   const [noteText, setNoteText] = useState("");
 
   // Quick Action Form States
@@ -1235,9 +1236,9 @@ export default function LeadDetail() {
                   onClick={handleStageClick}
                   className={`group relative flex items-center gap-2.5 py-2 px-3 rounded-xl transition-all duration-200 cursor-pointer select-none text-left border ${
                     isCurrent
-                      ? "bg-gradient-to-r from-[#17614A] to-emerald-600 text-white font-bold shadow-sm shadow-emerald-700/20 ring-1 ring-white/30 border-transparent z-10"
+                      ? "bg-gradient-to-r from-[#1E4690] via-[#2B5BA8] to-[#3B82F6] text-white font-bold shadow-md shadow-blue-700/20 ring-1 ring-white/30 border-transparent z-10"
                       : isPast
-                      ? "bg-emerald-50/80 hover:bg-emerald-100/70 dark:bg-emerald-950/30 dark:hover:bg-emerald-950/50 text-slate-800 dark:text-slate-100 border-emerald-200/60 dark:border-emerald-800/60"
+                      ? "bg-blue-50/85 hover:bg-blue-100/75 dark:bg-blue-950/30 dark:hover:bg-blue-950/50 text-slate-800 dark:text-slate-100 border-blue-200/75 dark:border-blue-800/60"
                       : "bg-white/80 dark:bg-slate-900/60 hover:bg-white dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200/60 dark:border-slate-800/70"
                   }`}
                   title={`Click to set stage to ${stage.label}`}
@@ -1246,9 +1247,9 @@ export default function LeadDetail() {
                   <div
                     className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 transition-transform group-hover:scale-105 shadow-2xs ${
                       isCurrent
-                        ? "bg-white text-[#059669] ring-2 ring-white/40 shadow-xs"
+                        ? "bg-white text-[#2B5BA8] ring-2 ring-white/40 shadow-xs"
                         : isPast
-                        ? "bg-[#059669] text-white"
+                        ? "bg-[#2B5BA8] text-white"
                         : "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700"
                     }`}
                   >
@@ -1266,9 +1267,9 @@ export default function LeadDetail() {
                     </p>
                     <span className={`text-[10px] flex items-center gap-1 truncate mt-0.5 ${
                       isCurrent 
-                        ? "text-emerald-100 font-bold" 
+                        ? "text-blue-100 font-bold" 
                         : isPast 
-                        ? "text-[#059669] dark:text-emerald-400 font-semibold" 
+                        ? "text-[#2B5BA8] dark:text-blue-400 font-semibold" 
                         : "text-slate-400 dark:text-slate-500 font-medium"
                     }`}>
                       {isCurrent ? (
@@ -1975,22 +1976,24 @@ export default function LeadDetail() {
                   <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                     {[
                       { key: "whatsapp", label: "Customer Chat (WhatsApp / SMS)", count: whatsAppActivities.length, icon: MessageSquare, color: "emerald" },
-                      { key: "note", label: "Internal Notes", count: humanActivities.filter(a => a.type === "note").length, icon: FileText, color: "indigo" },
+                      { key: "all", label: "Activity & Notes", count: humanActivities.length, icon: Activity, color: "slate" },
                       { key: "call", label: "Calls", count: humanActivities.filter(a => a.type === "call").length, icon: Phone, color: "emerald" },
                       { key: "email", label: "Emails", count: humanActivities.filter(a => (a.type || "").toLowerCase().includes("email")).length, icon: Mail, color: "sky", show: isEmailRelevant },
-                      { key: "all", label: "All Activity", count: humanActivities.length, icon: Activity, color: "slate" },
                     ].filter(f => f.show !== false).map(f => {
-                      const isActive = activityFilter === f.key;
+                      const isActive = activityFilter === f.key || (f.key === "all" && activityFilter === "note");
                       const Icon = f.icon;
                       return (
                         <button
                           key={f.key}
-                          onClick={() => setActivityFilter(f.key)}
+                          onClick={() => {
+                            setActivityFilter(f.key);
+                            if (f.key !== "all") setNotesOnly(false);
+                          }}
                           className={`px-3.5 py-1.5 rounded-full border text-xs font-bold transition-all duration-150 flex items-center gap-1.5 shrink-0 cursor-pointer shadow-2xs ${
                             isActive
                               ? f.key === "whatsapp"
                                 ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/20"
-                                : "bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100 shadow-sm"
+                                : "bg-[var(--crm-primary,#235347)] text-white border-[var(--crm-primary,#235347)] shadow-sm"
                               : "bg-white/90 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300"
                           }`}
                         >
@@ -2009,6 +2012,34 @@ export default function LeadDetail() {
                   </div>
 
                   <div className="flex items-center gap-2">
+                    {(activityFilter === "all" || activityFilter === "note") && (
+                      <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => setNotesOnly(false)}
+                          className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                            !notesOnly
+                              ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs"
+                              : "text-slate-500 dark:text-slate-400 hover:text-slate-800"
+                          }`}
+                        >
+                          All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setNotesOnly(true)}
+                          className={`px-2.5 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
+                            notesOnly
+                              ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs"
+                              : "text-slate-500 dark:text-slate-400 hover:text-slate-800"
+                          }`}
+                        >
+                          <FileText className="w-3 h-3" />
+                          <span>Notes Only</span>
+                        </button>
+                      </div>
+                    )}
+
                     {activityFilter === "call" && (
                       <button
                         onClick={() => setActiveModal("call")}
@@ -2033,9 +2064,9 @@ export default function LeadDetail() {
                   </div>
                 </div>
 
-                {/* Internal Note Composer (when on Note or All tab) */}
+                {/* Internal Note Composer (when on Activity & Notes tab) */}
                 {(activityFilter === "note" || activityFilter === "all") && (
-                  <div className="flex gap-2 items-center bg-slate-50 dark:bg-slate-800/70 p-2 rounded-xl border border-slate-200 dark:border-slate-700">
+                  <div className="flex gap-2 items-center bg-white dark:bg-slate-800/70 p-2 rounded-xl border border-slate-200 dark:border-slate-700">
                     <input
                       type="text"
                       placeholder="Add an internal note or sales comment..."
@@ -2052,7 +2083,7 @@ export default function LeadDetail() {
                     <button
                       disabled={!noteText.trim() || addNoteMutation.isPending}
                       onClick={() => addNoteMutation.mutate()}
-                      className="text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-30 transition-all flex items-center gap-1 shrink-0 px-3 py-1.5 rounded-lg cursor-pointer shadow-2xs"
+                      className="text-xs font-bold text-white bg-[var(--crm-primary,#235347)] hover:bg-[var(--crm-primary-hover,#163832)] disabled:opacity-35 transition-all flex items-center gap-1 shrink-0 px-3 py-1.5 rounded-lg cursor-pointer shadow-2xs"
                     >
                       <Send className="w-3 h-3" /> Post Note
                     </button>
@@ -2173,7 +2204,9 @@ export default function LeadDetail() {
                   ) : (
                     (activityFilter === "whatsapp" ? whatsAppActivities : humanActivities)
                       .filter((act: any) => {
-                        if (activityFilter === "all") return true;
+                        if (activityFilter === "all" || activityFilter === "note") {
+                          return notesOnly ? (act.type || "").toLowerCase() === "note" : true;
+                        }
                         if (activityFilter === "whatsapp") return act.type === "whatsapp_sms";
                         return (act.type || "").toLowerCase().includes(activityFilter);
                       })
@@ -2182,6 +2215,8 @@ export default function LeadDetail() {
                         if (activityFilter === "whatsapp") {
                           return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
                         }
+                        const pinDiff = (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0);
+                        if (pinDiff !== 0) return pinDiff;
                         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
                       })
                       .map((act: any) => {

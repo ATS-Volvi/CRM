@@ -294,10 +294,10 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
   const recommendedAction = data?.recommendedAction || (lead?.firstName ? `Schedule product demo & confirm quote parameters with ${lead.firstName}.` : "Prepare and review quotation package based on customer scope.");
 
   return (
-    <div className={`bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-2 border-emerald-400/60 dark:border-emerald-600/50 ring-4 ring-emerald-500/10 rounded-[22px] p-5 sm:p-6 shadow-[0_8px_28px_-6px_rgba(5,150,105,0.12)] text-slate-900 dark:text-slate-100 relative transition-all duration-200 ${className}`}>
+    <div className={`bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-2 border-blue-400/70 dark:border-blue-500/50 ring-4 ring-blue-500/10 rounded-[22px] p-5 sm:p-6 shadow-[0_8px_28px_-6px_rgba(43,91,168,0.15)] text-slate-900 dark:text-slate-100 relative transition-all duration-200 ${className}`}>
       {/* ── Zenvest Soft Aurora Ambient Glows ── */}
       <div className="absolute inset-0 rounded-[20px] overflow-hidden pointer-events-none">
-        <div className="absolute -top-32 -right-32 w-80 h-80 bg-gradient-to-br from-emerald-400/15 via-teal-300/10 to-transparent rounded-full blur-3xl" />
+        <div className="absolute -top-32 -right-32 w-80 h-80 bg-gradient-to-br from-blue-400/15 via-sky-300/10 to-transparent rounded-full blur-3xl" />
         <div className="absolute -bottom-32 -left-32 w-80 h-80 bg-gradient-to-tr from-cyan-400/15 via-blue-300/10 to-transparent rounded-full blur-3xl" />
       </div>
 

@@ -174,7 +174,7 @@ export default function LineItemCatalog() {
   );
 
   return (
-    <div className="w-full px-6 md:px-8 py-6 min-h-screen bg-slate-50">
+    <div className="w-full px-6 md:px-8 py-6 min-h-screen bg-[var(--crm-bg-page,#FFFFFF)]">
       <MasterDataNav />
 
       {/* Main Content */}

@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../context/AuthContext";
+import { useBrand } from "../context/BrandContext";
 import { useNavigate, Link } from "react-router-dom";
 import {
   Users,
@@ -59,7 +60,13 @@ function formatDateSafe(dateVal: any, pattern: string = "MMM d", fallback: strin
 
 export default function MyDashboard() {
   const { user } = useAuth();
+  const { themeColor } = useBrand();
   const navigate = useNavigate();
+
+  const isForest = themeColor !== "emerald";
+  const chartPrimary = isForest ? "#235347" : "#059669";
+  const chartHover = isForest ? "#163832" : "#047857";
+  const chartSoft = isForest ? "#DAF1DE" : "#E3F1E8";
 
   const userName = user?.name?.split(" ")[0] || "there";
   const todayFormatted = useMemo(() => {
@@ -489,7 +496,7 @@ export default function MyDashboard() {
           <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-2 border-emerald-500/70 shadow-2xl rounded-3xl p-4 sm:p-5 space-y-3 ring-4 ring-emerald-500/10">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#17614A] to-emerald-600 text-white flex items-center justify-center font-bold shadow-md shadow-emerald-700/20 shrink-0 animate-pulse">
+                <div className="w-10 h-10 rounded-2xl bg-[var(--crm-primary,#235347)] text-white flex items-center justify-center font-bold shadow-md shadow-emerald-900/20 shrink-0 animate-pulse">
                   <MessageSquare className="w-5 h-5" />
                 </div>
                 <div>
@@ -540,7 +547,7 @@ export default function MyDashboard() {
                     navigate("/leads");
                   }
                 }}
-                className="px-4 py-2 bg-gradient-to-r from-[#17614A] to-emerald-600 hover:from-emerald-700 hover:to-emerald-800 text-white text-xs font-black rounded-xl shadow-md shadow-emerald-700/20 flex items-center gap-1.5 transition-all cursor-pointer"
+                className="px-4 py-2 bg-[var(--crm-primary,#235347)] hover:bg-[var(--crm-primary-hover,#163832)] text-white text-xs font-black rounded-xl shadow-md shadow-emerald-900/20 flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 <span>Open Lead &amp; Reply</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -584,10 +591,10 @@ export default function MyDashboard() {
             <RefreshCw className="w-4 h-4" />
           </button>
 
-          {/* Primary Action Button (Brand FACE Emerald) */}
+          {/* Primary Action Button */}
           <button
             onClick={() => navigate("/leads/new")}
-            className="flex items-center gap-2 px-4 py-2.5 bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold rounded-2xl shadow-sm shadow-emerald-600/20 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2.5 bg-[var(--crm-primary,#235347)] hover:bg-[var(--crm-primary-hover,#163832)] text-white text-xs font-bold rounded-2xl shadow-sm shadow-emerald-900/20 transition-all cursor-pointer"
           >
             <span className="text-sm font-black leading-none">+</span>
             <span>Inbound Lead</span>
@@ -836,7 +843,7 @@ export default function MyDashboard() {
                 <path
                   d="M 10 50 A 40 40 0 0 1 90 50"
                   fill="none"
-                  stroke="#059669"
+                  stroke={chartPrimary}
                   strokeWidth="8"
                   strokeLinecap="round"
                   strokeDasharray="125.66"
@@ -900,8 +907,8 @@ export default function MyDashboard() {
               <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="faceGreenSplineGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#059669" stopOpacity={0.28} />
-                    <stop offset="95%" stopColor="#E3F1E8" stopOpacity={0.0} />
+                    <stop offset="5%" stopColor={chartPrimary} stopOpacity={0.28} />
+                    <stop offset="95%" stopColor={chartSoft} stopOpacity={0.0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
@@ -938,11 +945,11 @@ export default function MyDashboard() {
                 <Area
                   type="monotone"
                   dataKey={chartMetric}
-                  stroke="#059669"
+                  stroke={chartPrimary}
                   strokeWidth={3}
                   fill="url(#faceGreenSplineGradient)"
-                  dot={{ r: 4, fill: "#059669", strokeWidth: 2, stroke: "#FFFFFF" }}
-                  activeDot={{ r: 6, fill: "#047857", strokeWidth: 2, stroke: "#FFFFFF" }}
+                  dot={{ r: 4, fill: chartPrimary, strokeWidth: 2, stroke: "#FFFFFF" }}
+                  activeDot={{ r: 6, fill: chartHover, strokeWidth: 2, stroke: "#FFFFFF" }}
                 />
               </AreaChart>
             </ResponsiveContainer>

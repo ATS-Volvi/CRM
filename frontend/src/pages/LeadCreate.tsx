@@ -6,6 +6,7 @@ import { apiClient } from "../lib/apiClient";
 import { 
   Save, 
   ChevronRight, 
+  ChevronLeft,
   Trash2, 
   Loader2, 
   Sparkles, 
@@ -146,6 +147,8 @@ export default function LeadCreate() {
   }, [clientIdParam]);
 
   const [selectedGroups, setSelectedGroups] = useState<any[]>([]);
+  type TabType = "lead-details" | "scope-deliverables" | "discovery-notes";
+  const [activeTab, setActiveTab] = useState<TabType>("lead-details");
 
   // New Customer inline form states
   const [showNewCustomerForm, setShowNewCustomerForm] = useState(false);
@@ -488,7 +491,7 @@ export default function LeadCreate() {
             type="button"
             onClick={() => saveMutation.mutate({ status: "Contacted" })}
             disabled={saveMutation.isPending}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#17614A] hover:bg-[#124e3b] text-white font-extrabold text-xs active:scale-[0.98] transition-all disabled:opacity-50 shadow-md shadow-emerald-900/10 cursor-pointer"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--crm-primary,#235347)] hover:bg-[var(--crm-primary-hover,#163832)] text-white font-extrabold text-xs active:scale-[0.98] transition-all disabled:opacity-50 shadow-md shadow-emerald-900/10 cursor-pointer"
           >
             {saveMutation.isPending ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -500,8 +503,65 @@ export default function LeadCreate() {
         </div>
       </div>
 
+      {/* Tab Navigation Bar */}
+      <div className="flex items-center gap-2 p-1.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-x-auto">
+        <button
+          type="button"
+          onClick={() => setActiveTab("lead-details")}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs transition-all cursor-pointer whitespace-nowrap ${
+            activeTab === "lead-details"
+              ? "bg-[var(--crm-primary,#235347)] text-white shadow-xs font-extrabold"
+              : "text-slate-600 dark:text-slate-400 font-bold hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+          }`}
+        >
+          <Briefcase className="w-3.5 h-3.5" />
+          <span>1. Lead & Account Details</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("scope-deliverables")}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs transition-all cursor-pointer whitespace-nowrap ${
+            activeTab === "scope-deliverables"
+              ? "bg-[var(--crm-primary,#235347)] text-white shadow-xs font-extrabold"
+              : "text-slate-600 dark:text-slate-400 font-bold hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+          }`}
+        >
+          <Layers className="w-3.5 h-3.5" />
+          <span>2. Service Specifications & Scope Deliverables</span>
+          {selectedGroups.length > 0 && (
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+              activeTab === "scope-deliverables"
+                ? "bg-white/20 text-white"
+                : "bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+            }`}>
+              {selectedGroups.length}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("discovery-notes")}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs transition-all cursor-pointer whitespace-nowrap ${
+            activeTab === "discovery-notes"
+              ? "bg-[var(--crm-primary,#235347)] text-white shadow-xs font-extrabold"
+              : "text-slate-600 dark:text-slate-400 font-bold hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>3. Scope Specifications & Discovery Notes</span>
+          {notes.trim().length > 0 && (
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          )}
+        </button>
+      </div>
+
       {/* SECTION 1: LEAD & ACCOUNT DETAILS */}
-      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5">
+      <div 
+        id="section-lead-details" 
+        className={`${activeTab === "lead-details" ? "block" : "hidden"} bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5`}
+      >
         
         {/* Section Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
@@ -599,7 +659,7 @@ export default function LeadCreate() {
                 type="button" 
                 onClick={() => createCustomerMutation.mutate()} 
                 disabled={createCustomerMutation.isPending}
-                className="px-4 py-1.5 bg-[#17614A] hover:bg-[#124e3b] text-white rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                className="px-4 py-1.5 bg-[var(--crm-primary,#235347)] hover:bg-[var(--crm-primary-hover,#163832)] text-white rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
               >
                 {createCustomerMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 Save Customer Account
@@ -800,10 +860,25 @@ export default function LeadCreate() {
 
         </div>
 
+        {/* Next Tab Navigation Footer */}
+        <div className="flex justify-end pt-4 border-t border-slate-100 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={() => setActiveTab("scope-deliverables")}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-black dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 font-extrabold text-xs transition-all cursor-pointer shadow-sm hover:scale-[1.01] active:scale-[0.99]"
+          >
+            <span>Next: Service Specifications & Scope Deliverables</span>
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+
       </div>
 
       {/* SECTION 2: SERVICE SPECIFICATIONS & SCOPE DELIVERABLES */}
-      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5">
+      <div 
+        id="section-scope-deliverables" 
+        className={`${activeTab === "scope-deliverables" ? "block" : "hidden"} bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5`}
+      >
         
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
@@ -975,10 +1050,34 @@ export default function LeadCreate() {
             </div>
           </div>
         )}
+
+        {/* Tab 2 Navigation Footer */}
+        <div className="flex flex-col sm:flex-row justify-between items-center gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={() => setActiveTab("lead-details")}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>Back: Lead & Account Details</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("discovery-notes")}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-black dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 font-extrabold text-xs transition-all cursor-pointer shadow-sm hover:scale-[1.01] active:scale-[0.99]"
+          >
+            <span>Next: Scope Specifications & Discovery Notes</span>
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+
       </div>
 
       {/* SECTION 3: SCOPE SPECIFICATIONS & DISCOVERY NOTES */}
-      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4">
+      <div 
+        id="section-discovery-notes" 
+        className={`${activeTab === "discovery-notes" ? "block" : "hidden"} bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4`}
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold border border-emerald-500/20">
@@ -1014,6 +1113,19 @@ export default function LeadCreate() {
             className="w-full bg-slate-50/90 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700 rounded-xl p-3.5 text-xs text-slate-900 dark:text-white font-normal leading-relaxed focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none shadow-2xs"
           />
         </div>
+
+        {/* Tab 3 Navigation Footer */}
+        <div className="flex justify-start pt-4 border-t border-slate-100 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={() => setActiveTab("scope-deliverables")}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>Back: Service Specifications & Scope Deliverables</span>
+          </button>
+        </div>
+
       </div>
 
       {/* Floating Bottom Quick Action Dock */}
@@ -1044,7 +1156,7 @@ export default function LeadCreate() {
             type="button"
             onClick={() => saveMutation.mutate({ status: "Contacted" })}
             disabled={saveMutation.isPending}
-            className="inline-flex items-center gap-2 px-5 py-2 bg-[#17614A] hover:bg-[#124e3b] text-white font-extrabold text-xs rounded-xl shadow-md active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-2 px-5 py-2 bg-[var(--crm-primary,#235347)] hover:bg-[var(--crm-primary-hover,#163832)] text-white font-extrabold text-xs rounded-xl shadow-md active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
           >
             {saveMutation.isPending ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />

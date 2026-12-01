@@ -231,7 +231,7 @@ export default function Opportunities() {
           </button>
           <button
             onClick={() => navigate("/quotes/new")}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#17614A] hover:bg-[#124e3b] flex items-center gap-1.5 shadow-xs hover:shadow transition-all cursor-pointer active:scale-95"
+            className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-[var(--crm-primary,#235347)] hover:bg-[var(--crm-primary-hover,#163832)] flex items-center gap-1.5 shadow-xs hover:shadow transition-all cursor-pointer active:scale-95"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
             <span>New Quotation</span>
@@ -789,7 +789,7 @@ export default function Opportunities() {
                   })
                 }
                 disabled={markWonMutation.isPending}
-                className="px-4 py-2 bg-[#17614A] hover:bg-[#124e3b] text-white rounded-xl text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer"
+                className="px-4 py-2 bg-[var(--crm-primary,#235347)] hover:bg-[var(--crm-primary-hover,#163832)] text-white rounded-xl text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer"
               >
                 {markWonMutation.isPending ? "Confirming..." : "Confirm Won"}
               </button>

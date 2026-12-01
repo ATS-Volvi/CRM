@@ -134,7 +134,7 @@ export function Layout() {
 
   return (
     <OrbitProvider>
-      <div className="flex flex-col h-screen w-full bg-[var(--crm-bg-page,#F4F7FC)] dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans overflow-hidden transition-colors duration-300">
+      <div className="flex flex-col h-screen w-full bg-[var(--crm-bg-page,#FFFFFF)] dark:bg-slate-950 text-[var(--crm-text-heading,#051F20)] dark:text-slate-100 font-sans overflow-hidden transition-colors duration-300">
         {/* MAIN CONTENT AREA CONTAINER WITH PERSISTENT SIDEBAR */}
         <div className="flex-1 flex overflow-hidden relative">
           <Sidebar
@@ -142,7 +142,7 @@ export function Layout() {
             onOpenAi={() => openAssist()}
             onOpenNotifications={() => setIsNotificationsOpen(true)}
           />
-          <main className="flex-1 overflow-y-auto relative">
+          <main className="flex-1 overflow-y-auto relative bg-[var(--crm-bg-page,#FFFFFF)] dark:bg-slate-950 transition-colors duration-300">
             <ErrorBoundary>
               <WorkspaceTransition>
                 <Outlet />

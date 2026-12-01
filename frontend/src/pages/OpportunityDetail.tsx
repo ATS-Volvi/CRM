@@ -1271,10 +1271,10 @@ export default function OpportunityDetail() {
                   disabled={moveStageMutation.isPending}
                   className={`group flex items-center gap-2.5 p-2 sm:px-3 sm:py-2.5 rounded-xl border text-left transition-all duration-200 cursor-pointer active:scale-98 ${
                     isCurrent
-                      ? "bg-gradient-to-r from-[#1D4ED8] via-[#0D9488] to-[#10B981] text-white font-bold shadow-sm shadow-emerald-600/20 ring-1 ring-white/30 border-transparent z-10"
+                      ? "bg-gradient-to-r from-[#1E4690] via-[#2B5BA8] to-[#3B82F6] text-white font-bold shadow-md shadow-blue-700/20 ring-1 ring-white/30 border-transparent z-10"
                       : isPast
-                      ? "bg-emerald-50/80 hover:bg-emerald-100/70 dark:bg-emerald-950/30 dark:hover:bg-emerald-950/50 text-slate-800 dark:text-slate-100 border-emerald-200/60 dark:border-emerald-800/60"
-                      : "bg-white dark:bg-slate-900/60 hover:bg-[#EAF7F0] hover:border-emerald-300 hover:text-[#059669] dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300 text-slate-500 dark:text-slate-400 border-slate-200/60 dark:border-slate-800/70"
+                      ? "bg-blue-50/85 hover:bg-blue-100/75 dark:bg-blue-950/30 dark:hover:bg-blue-950/50 text-slate-800 dark:text-slate-100 border-blue-200/75 dark:border-blue-800/60"
+                      : "bg-white dark:bg-slate-900/60 hover:bg-blue-50/70 hover:border-blue-300 hover:text-[#2B5BA8] dark:hover:bg-blue-950/40 dark:hover:text-blue-300 text-slate-500 dark:text-slate-400 border-slate-200/60 dark:border-slate-800/70"
                   }`}
                   title={`Click to set stage to ${stage.label}`}
                 >
@@ -1282,9 +1282,9 @@ export default function OpportunityDetail() {
                   <div
                     className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 transition-transform group-hover:scale-105 shadow-2xs ${
                       isCurrent
-                        ? "bg-white text-[#059669] ring-2 ring-white/40 shadow-xs"
+                        ? "bg-white text-[#2B5BA8] ring-2 ring-white/40 shadow-xs"
                         : isPast
-                        ? "bg-[#059669] text-white"
+                        ? "bg-[#2B5BA8] text-white"
                         : "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700"
                     }`}
                   >
@@ -1311,9 +1311,9 @@ export default function OpportunityDetail() {
                     <span
                       className={`text-[10px] flex items-center gap-1 truncate mt-0.5 ${
                         isCurrent
-                          ? "text-emerald-100 font-bold"
+                          ? "text-blue-100 font-bold"
                           : isPast
-                          ? "text-[#059669] dark:text-emerald-400 font-semibold"
+                          ? "text-[#2B5BA8] dark:text-blue-400 font-semibold"
                           : "text-slate-400 dark:text-slate-500 font-medium"
                       }`}
                     >
