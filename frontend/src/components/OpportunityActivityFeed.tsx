@@ -23,6 +23,8 @@ interface OpportunityActivityFeedProps {
   systemAuditActivities: any[];
   onReplyEmail: (act: any) => void;
   onRecordPoFromActivity: (act: any) => void;
+  forcedFilter?: ActivityFilterType;
+  embedded?: boolean;
 }
 
 interface ParsedNotes {
@@ -160,9 +162,13 @@ export const OpportunityActivityFeed: React.FC<OpportunityActivityFeedProps> = (
   humanActivities,
   systemAuditActivities,
   onReplyEmail,
-  onRecordPoFromActivity
+  onRecordPoFromActivity,
+  forcedFilter,
+  embedded = false
 }) => {
-  const [filter, setFilter] = useState<ActivityFilterType>("all");
+  const [internalFilter, setInternalFilter] = useState<ActivityFilterType>("all");
+  const filter = forcedFilter ?? internalFilter;
+  const setFilter = setInternalFilter;
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
 
   const toggleExpand = (id: string) => {
@@ -224,9 +230,16 @@ export const OpportunityActivityFeed: React.FC<OpportunityActivityFeedProps> = (
   ];
 
   return (
-    <div className="space-y-4">
-      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-4">
-        {/* Header & Filter Pills */}
+    <div className={embedded ? "space-y-4 pt-1" : "space-y-4"}>
+      <div
+        className={
+          embedded
+            ? "space-y-4"
+            : "bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-4"
+        }
+      >
+        {/* Header & Filter Pills (hidden when controlled by parent unified tabs) */}
+        {!forcedFilter && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-2">
             <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
@@ -265,6 +278,7 @@ export const OpportunityActivityFeed: React.FC<OpportunityActivityFeedProps> = (
             })}
           </div>
         </div>
+        )}
 
         {/* VIEW A: AUDIT & HISTORY (COMPACT, ZERO RAW JSON, DEDUPLICATED) */}
         {filter === "audit" ? (

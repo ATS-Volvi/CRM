@@ -212,7 +212,7 @@ export default function OpportunityDetail() {
   const [sendQuoteId, setSendQuoteId] = useState<string | null>(null);
 
   // Email & Communication Composer State
-  const [composerMode, setComposerMode] = useState<"whatsapp" | "email" | "note">("whatsapp");
+  const [composerMode, setComposerMode] = useState<"whatsapp" | "email" | "note" | "activity" | "audit">("whatsapp");
   const [emailSubject, setEmailSubject] = useState("");
   const [emailBody, setEmailBody] = useState("");
   const [emailTo, setEmailTo] = useState("");
@@ -1468,13 +1468,13 @@ export default function OpportunityDetail() {
               <div className="space-y-4">
                 {/* Communication & Commercial Hub Composer (WhatsApp Chat | Email Chat | Internal Note) */}
                 <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-3">
-                  {/* Clean 3-Tab Mode Selector */}
+                  {/* Clean Unified 5-Tab Mode Selector (Matching Pre-Sales) */}
                   <div className="flex items-center justify-between gap-2.5 border-b border-slate-100 dark:border-slate-800 pb-2.5 flex-wrap">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <button
                         type="button"
                         onClick={() => setComposerMode("whatsapp")}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                           composerMode === "whatsapp"
                             ? "bg-emerald-600 text-white shadow-2xs"
                             : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
@@ -1486,7 +1486,7 @@ export default function OpportunityDetail() {
                       <button
                         type="button"
                         onClick={() => setComposerMode("email")}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                           composerMode === "email"
                             ? "bg-[#2B5BA8] text-white shadow-2xs"
                             : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
@@ -1498,14 +1498,38 @@ export default function OpportunityDetail() {
                       <button
                         type="button"
                         onClick={() => setComposerMode("note")}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                           composerMode === "note"
                             ? "bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs"
                             : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
                         }`}
                       >
                         <FileText className="w-3.5 h-3.5" />
-                        <span>Internal Note</span>
+                        <span>Internal Notes</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setComposerMode("activity")}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                          composerMode === "activity"
+                            ? "bg-[#2B5BA8] text-white shadow-2xs"
+                            : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
+                        }`}
+                      >
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>All Activity ({humanActivities.length})</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setComposerMode("audit")}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                          composerMode === "audit"
+                            ? "bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900 shadow-2xs"
+                            : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
+                        }`}
+                      >
+                        <History className="w-3.5 h-3.5" />
+                        <span>Audit &amp; History ({systemAuditActivities.length})</span>
                       </button>
                     </div>
                   </div>
@@ -1694,55 +1718,83 @@ export default function OpportunityDetail() {
                         </button>
                       </div>
                     </div>
-                  ) : (
-                    <div className="space-y-3 pt-1">
-                      <textarea
-                        rows={3}
-                        placeholder="Log an internal commercial note, client requirement update, or meeting outcome..."
-                        value={noteText}
-                        onChange={(e) => setNoteText(e.target.value)}
-                        className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-blue-500 focus:bg-white resize-none text-slate-900 dark:text-white"
-                      />
-                      <div className="flex justify-between items-center pt-1">
-                        <span className="text-[11px] text-slate-400">
-                          Internal notes are visible only to the sales team on this deal.
-                        </span>
-                        <button
-                          onClick={() => noteText.trim() && addNoteMutation.mutate(noteText.trim())}
-                          disabled={!noteText.trim() || addNoteMutation.isPending}
-                          className="px-4 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95"
-                        >
-                          <Send className="w-3.5 h-3.5" />
-                          <span>{addNoteMutation.isPending ? "Posting..." : "Post Note"}</span>
-                        </button>
+                  ) : composerMode === "note" ? (
+                    <div className="space-y-4 pt-1">
+                      <div className="space-y-2.5">
+                        <textarea
+                          rows={3}
+                          placeholder="Log an internal commercial note, client requirement update, or meeting outcome..."
+                          value={noteText}
+                          onChange={(e) => setNoteText(e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-blue-500 focus:bg-white resize-none text-slate-900 dark:text-white"
+                        />
+                        <div className="flex justify-between items-center">
+                          <span className="text-[11px] text-slate-400">
+                            Internal notes are visible only to the sales team on this deal.
+                          </span>
+                          <button
+                            onClick={() => noteText.trim() && addNoteMutation.mutate(noteText.trim())}
+                            disabled={!noteText.trim() || addNoteMutation.isPending}
+                            className="px-4 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            <span>{addNoteMutation.isPending ? "Posting..." : "Post Note"}</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+                        <OpportunityActivityFeed
+                          dealId={opp.id}
+                          humanActivities={humanActivities}
+                          systemAuditActivities={systemAuditActivities}
+                          forcedFilter="note"
+                          embedded
+                          onReplyEmail={(act) => {
+                            setComposerMode("email");
+                            setEmailSubject(
+                              `Re: ${(act.outcome || act.notes || opp.name).replace(/^Email (Sent|attached to lead):\s*/i, "")}`
+                            );
+                          }}
+                          onRecordPoFromActivity={(act) => {
+                            const match = (act.notes || act.outcome || "").match(/PO[-\s]?([A-Za-z0-9_-]+)/i);
+                            const extracted = match
+                              ? `PO-${match[1]}`
+                              : `PO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+                            const q = quotes.find((x) => x.isFinalAgreed) || quotes[0];
+                            setPoModalQuote(q || { totalAmount: opp.amount || 500000 });
+                            setPoAmountInput(String(q?.totalAmount || opp.amount || 500000));
+                            setPoNumberInput(extracted);
+                          }}
+                        />
                       </div>
                     </div>
+                  ) : (
+                    <OpportunityActivityFeed
+                      dealId={opp.id}
+                      humanActivities={humanActivities}
+                      systemAuditActivities={systemAuditActivities}
+                      forcedFilter={composerMode === "audit" ? "audit" : "all"}
+                      embedded
+                      onReplyEmail={(act) => {
+                        setComposerMode("email");
+                        setEmailSubject(
+                          `Re: ${(act.outcome || act.notes || opp.name).replace(/^Email (Sent|attached to lead):\s*/i, "")}`
+                        );
+                      }}
+                      onRecordPoFromActivity={(act) => {
+                        const match = (act.notes || act.outcome || "").match(/PO[-\s]?([A-Za-z0-9_-]+)/i);
+                        const extracted = match
+                          ? `PO-${match[1]}`
+                          : `PO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+                        const q = quotes.find((x) => x.isFinalAgreed) || quotes[0];
+                        setPoModalQuote(q || { totalAmount: opp.amount || 500000 });
+                        setPoAmountInput(String(q?.totalAmount || opp.amount || 500000));
+                        setPoNumberInput(extracted);
+                      }}
+                    />
                   )}
                 </div>
-
-                {/* Unified Sales Activity Timeline + Audit & History Feed */}
-                <OpportunityActivityFeed
-                  dealId={opp.id}
-                  humanActivities={humanActivities}
-                  systemAuditActivities={systemAuditActivities}
-                  onReplyEmail={(act) => {
-                    setComposerMode("email");
-                    setEmailSubject(
-                      `Re: ${(act.outcome || act.notes || opp.name).replace(/^Email (Sent|attached to lead):\s*/i, "")}`
-                    );
-                    window.scrollTo({ top: 400, behavior: "smooth" });
-                  }}
-                  onRecordPoFromActivity={(act) => {
-                    const match = (act.notes || act.outcome || "").match(/PO[-\s]?([A-Za-z0-9_-]+)/i);
-                    const extracted = match
-                      ? `PO-${match[1]}`
-                      : `PO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-                    const q = quotes.find((x) => x.isFinalAgreed) || quotes[0];
-                    setPoModalQuote(q || { totalAmount: opp.amount || 500000 });
-                    setPoAmountInput(String(q?.totalAmount || opp.amount || 500000));
-                    setPoNumberInput(extracted);
-                  }}
-                />
               </div>
             )}
 
