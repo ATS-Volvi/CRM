@@ -842,24 +842,6 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
             <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? "animate-spin text-[#059669]" : ""}`} />
             <span>Remix</span>
           </button>
-
-          <button
-            type="button"
-            onClick={onLogCallClick}
-            className="px-4 py-1.5 rounded-full bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold transition-all border border-slate-200/80 dark:border-slate-700 flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95"
-          >
-            <Phone className="w-3.5 h-3.5 text-[#059669]" />
-            <span>Log Call</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onActionClick && onActionClick(recommendedAction)}
-            className="px-5 py-2 rounded-full bg-gradient-to-r from-[#17614A] to-emerald-600 hover:from-emerald-700 hover:to-emerald-800 text-white text-xs font-bold transition-all shadow-md shadow-emerald-700/20 flex items-center gap-1.5 cursor-pointer active:scale-95"
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Generate All Quotes</span>
-          </button>
         </div>
       </div>
     </div>

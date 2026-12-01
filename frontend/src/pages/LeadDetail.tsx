@@ -1977,7 +1977,6 @@ export default function LeadDetail() {
                     {[
                       { key: "whatsapp", label: "Customer Chat (WhatsApp / SMS)", count: whatsAppActivities.length, icon: MessageSquare, color: "emerald" },
                       { key: "all", label: "Activity & Notes", count: humanActivities.length, icon: Activity, color: "slate" },
-                      { key: "call", label: "Calls", count: humanActivities.filter(a => a.type === "call").length, icon: Phone, color: "emerald" },
                       { key: "email", label: "Emails", count: humanActivities.filter(a => (a.type || "").toLowerCase().includes("email")).length, icon: Mail, color: "sky", show: isEmailRelevant },
                     ].filter(f => f.show !== false).map(f => {
                       const isActive = activityFilter === f.key || (f.key === "all" && activityFilter === "note");
