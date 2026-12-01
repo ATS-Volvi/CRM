@@ -8,6 +8,7 @@ import { extractEmailMetadata } from "../lead-security-layer/intentFilter/header
 import { handlePromoteOnReply } from "../lead-security-layer/intentFilter/autoReplyService";
 import { attachEmailToLeadActivity } from "../lead-security-layer/intentFilter/attachActivity";
 import { getSenderContext } from "../lead-security-layer/intentFilter/senderContext";
+import { getIntakeSettings } from "../services/intakeSettingsService";
 
 // Concurrency-capped queue for background shadow evaluations
 class ShadowEvaluationQueue {
@@ -131,7 +132,8 @@ export const syncGmail = async (req: Request, res: Response) => {
     } else {
       const decrypted = decryptToken(config.encryptedRefreshToken);
       const emails = await fetchUnreadEmails(decrypted);
-      const mode = (process.env.INTENT_FILTER_MODE || "off").toLowerCase();
+      const intakeSettings = await getIntakeSettings().catch(() => null);
+      const mode = (intakeSettings?.emailFilterMode || process.env.INTENT_FILTER_MODE || "enforce").toLowerCase();
 
       if (mode === "off") {
         // Mode OFF: Skip gate completely (no evaluateInboundEmail, no extractEmailMetadata, no DB/AI calls)

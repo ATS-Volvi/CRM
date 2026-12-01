@@ -58,6 +58,7 @@ const MASTER_DATA_CATEGORIES: NavCategory[] = [
     icon: ShieldCheck,
     adminOnly: true,
     items: [
+      { name: "AI Intake Rules", path: "/master-data/intake-rules", icon: ShieldCheck, badge: "AI Gate", adminOnly: true },
       { name: "Discount Rules", path: "/master-data/discount-rules", icon: Percent, adminOnly: true },
       { name: "Lead Sources", path: "/master-data/lead-sources", icon: List },
       { name: "KPI Master", path: "/master-data/kpis", icon: Target, adminOnly: true },
@@ -106,17 +107,17 @@ export function MasterDataNav() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 bg-[#2B5BA8]/10 rounded-xl">
-            <Database className="w-5 h-5 text-[#2B5BA8]" />
+          <div className="p-2.5 bg-[var(--crm-chip-light,#DAF1DE)] rounded-xl">
+            <Database className="w-5 h-5 text-[var(--crm-primary,#235347)]" />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-slate-900">Master Data</h2>
-            <p className="text-xs text-slate-500">{activeCategory.description}</p>
+            <h2 className="text-xl font-bold text-[var(--crm-text-heading,#051F20)]">Master Data</h2>
+            <p className="text-xs text-[var(--crm-text-muted,#5C746C)]">{activeCategory.description}</p>
           </div>
         </div>
 
         {/* Category Switcher */}
-        <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80 self-start sm:self-auto">
+        <div className="inline-flex items-center bg-[var(--crm-primary-soft,#EDF8EF)] p-1 rounded-xl border border-[var(--crm-card-border,#DCECE0)] self-start sm:self-auto">
           {visibleCategories.map((cat) => {
             const CatIcon = cat.icon;
             const isSelected = cat.id === activeCategory.id;
@@ -128,7 +129,7 @@ export function MasterDataNav() {
                 onClick={() => setActiveCategoryId(cat.id)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                   isSelected
-                    ? "bg-white text-[#2B5BA8] shadow-xs"
+                    ? "bg-white text-[var(--crm-primary,#235347)] shadow-xs"
                     : "text-slate-500 hover:text-slate-800"
                 }`}
               >
@@ -141,7 +142,7 @@ export function MasterDataNav() {
       </div>
 
       {/* Sub-page Pills */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2.5 border-b border-slate-200 no-scrollbar">
+      <div className="flex items-center gap-2 overflow-x-auto pb-2.5 border-b border-[var(--crm-card-border,#DCECE0)] no-scrollbar">
         {visibleItems.map((tab) => {
           const Icon = tab.icon;
           const isActive =
@@ -152,8 +153,8 @@ export function MasterDataNav() {
               to={tab.path}
               className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${
                 isActive
-                  ? "bg-[#2B5BA8] text-white shadow-xs"
-                  : "bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 border border-slate-200"
+                  ? "bg-[var(--crm-primary,#235347)] text-white shadow-xs"
+                  : "bg-white hover:bg-[var(--crm-primary-soft,#EDF8EF)] text-slate-600 hover:text-[var(--crm-primary,#235347)] border border-[var(--crm-card-border,#DCECE0)]"
               }`}
             >
               <Icon className={`w-3.5 h-3.5 ${isActive ? "text-white" : "text-slate-400"}`} />
@@ -161,7 +162,7 @@ export function MasterDataNav() {
               {tab.badge && (
                 <span
                   className={`text-[9px] font-black px-1.5 py-0.5 rounded-full ${
-                    isActive ? "bg-white/20 text-white" : "bg-[#2B5BA8]/10 text-[#2B5BA8]"
+                    isActive ? "bg-white/20 text-white" : "bg-[var(--crm-chip-light,#DAF1DE)] text-[var(--crm-primary,#235347)]"
                   }`}
                 >
                   {tab.badge}
@@ -210,8 +211,8 @@ export function MasterDataSidebar() {
                       to={item.path}
                       className={`flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold transition-all group ${
                         isActive
-                          ? "bg-[#2B5BA8] text-white shadow-sm"
-                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                          ? "bg-[var(--crm-primary,#235347)] text-white shadow-sm"
+                          : "text-slate-600 hover:bg-[var(--crm-primary-soft,#EDF8EF)] hover:text-[var(--crm-primary,#235347)]"
                       }`}
                     >
                       <Icon

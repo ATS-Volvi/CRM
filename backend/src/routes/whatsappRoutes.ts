@@ -15,6 +15,9 @@ import {
   getWhatsAppIntakeSessions,
   promoteWhatsAppIntakeSession,
   dismissWhatsAppIntakeSession,
+  sweepWhatsAppIntakeSessions,
+  getAiIntakeSettings,
+  updateAiIntakeSettings,
 } from "../controllers/whatsappController";
 import { authMiddleware } from "../middleware/auth";
 
@@ -31,10 +34,13 @@ router.get("/conversations", authMiddleware, getConversations);
 router.get("/messages", authMiddleware, getMessages);
 router.get("/messages/:targetId", authMiddleware, getMessages);
 
-// WhatsApp AI Intake Queue Endpoints
+// WhatsApp AI Intake Queue & Unified Intake Settings Endpoints
 router.get("/intake-sessions", authMiddleware, getWhatsAppIntakeSessions);
+router.post("/intake-sessions/sweep", authMiddleware, sweepWhatsAppIntakeSessions);
 router.post("/intake-sessions/:id/promote", authMiddleware, promoteWhatsAppIntakeSession);
 router.post("/intake-sessions/:id/dismiss", authMiddleware, dismissWhatsAppIntakeSession);
+router.get("/intake-settings", authMiddleware, getAiIntakeSettings);
+router.put("/intake-settings", authMiddleware, updateAiIntakeSettings);
 
 // Diagnostics & Error Logging Endpoints
 router.get("/health", authMiddleware, getHealth);

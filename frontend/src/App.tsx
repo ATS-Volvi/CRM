@@ -36,6 +36,7 @@ import LineItemCatalog from "./pages/master-data/LineItemCatalog";
 import ProjectSiteLocations from "./pages/master-data/ProjectSiteLocations";
 import DiscountRules from "./pages/master-data/DiscountRules";
 import DiscoveryQuestions from "./pages/master-data/DiscoveryQuestions";
+import IntakeRules from "./pages/IntakeRules";
 import Accounts from "./pages/Accounts";
 import Contacts from "./pages/Contacts";
 
@@ -156,6 +157,7 @@ function App() {
                 <Route path="/leads/new" element={<LeadCreate />} />
                 <Route path="/leads/:id" element={<LeadDetail />} />
                 <Route path="/held-emails" element={<HeldEmails />} />
+                <Route path="/intake-queue" element={<HeldEmails />} />
                 
                 {/* Commercial Opportunities Workspace */}
                 <Route path="/opportunities" element={<Opportunities />} />
@@ -222,6 +224,7 @@ function App() {
                 <Route path="/master-data/message-templates" element={<MessageTemplates />} />
                 <Route path="/master-data/discount-rules" element={<DiscountRules />} />
                 <Route path="/master-data/discovery-questions" element={<DiscoveryQuestions />} />
+                <Route path="/master-data/intake-rules" element={<IntakeRules />} />
               </Route>
             </Route>
           </Route>

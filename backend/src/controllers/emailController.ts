@@ -9,6 +9,7 @@ import { evaluateInboundEmail } from "../lead-security-layer/intentFilter";
 import { getSenderContext } from "../lead-security-layer/intentFilter/senderContext";
 import { attachEmailToLeadActivity } from "../lead-security-layer/intentFilter/attachActivity";
 import { shouldSendClarificationAutoReply, sendClarificationAutoReply, handlePromoteOnReply } from "../lead-security-layer/intentFilter/autoReplyService";
+import { getIntakeSettings } from "../services/intakeSettingsService";
 
 const WHITELIST_ROLES = ["sales_rep", "manager", "admin", "director"];
 const TERMINAL_LEAD_STATUSES = ["Won", "Lost", "Closed", "Closed Won", "Closed Lost"];
@@ -339,7 +340,8 @@ export const receiveInboundEmail = async (req: Request, res: Response) => {
       }
     }
 
-    const mode = (process.env.INTENT_FILTER_MODE || "off").trim().toLowerCase();
+    const intakeSettings = await getIntakeSettings().catch(() => null);
+    const mode = (intakeSettings?.emailFilterMode || process.env.INTENT_FILTER_MODE || "enforce").trim().toLowerCase();
 
     if (mode === "enforce") {
       let emailMeta: any = undefined;

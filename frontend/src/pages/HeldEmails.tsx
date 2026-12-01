@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ShieldAlert,
@@ -20,6 +21,9 @@ import {
   Layers,
   Sparkles,
   MessageSquare,
+  SlidersHorizontal,
+  GitMerge,
+  BellRing,
 } from "lucide-react";
 import { leadFilterApi, FlaggedEmailItem, SenderRuleItem } from "../api/leadFilter";
 import { useAuth } from "../context/AuthContext";
@@ -207,6 +211,22 @@ export default function HeldEmails() {
     },
   });
 
+  const sweepWaMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiClient.post("/whatsapp/intake-sessions/sweep");
+      return res.data;
+    },
+    onSuccess: (res) => {
+      showNotification(
+        `Nudge sweep done: checked ${res?.checked ?? 0}, nudged ${res?.nudged ?? 0}, escalated ${res?.escalated ?? 0}`
+      );
+      queryClient.invalidateQueries({ queryKey: ["whatsappIntakeSessions"] });
+    },
+    onError: (err: any) => {
+      showNotification(`Sweep failed: ${err?.message || "Unknown error"}`);
+    },
+  });
+
   const refreshAll = () => {
     refetchStats();
     if (isHeldTab) refetchHeld();
@@ -241,16 +261,23 @@ export default function HeldEmails() {
             </div>
             <div>
               <h1 className="text-xl font-black tracking-tight text-slate-900 dark:text-white">
-                Held Emails & Intent Gate
+                AI Intake Queue
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                Filtering newsletters, bulk mail, and non-leads to protect sales rep pipelines.
+                Email intent filtering, WhatsApp AI pre-qualification, auto-nudges, and cross-channel deduplication.
               </p>
             </div>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
+          <Link
+            to="/master-data/intake-rules"
+            className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[#2B5BA8]" />
+            <span>Intake Rules</span>
+          </Link>
           {stats?.mode && (
             <span
               className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border ${
@@ -471,17 +498,27 @@ export default function HeldEmails() {
           {/* TAB 6: WhatsApp AI Intake Sessions */}
           {activeTab === "whatsapp_intake" && (
             <div className="p-3 space-y-3">
-              <div className="flex items-center justify-between text-xs text-slate-500 px-1">
+              <div className="flex items-center justify-between gap-2 text-xs text-slate-500 px-1">
                 <span>
-                  New WhatsApp numbers are held here while the AI bot collects required details (Service, Site Location, Name/Company, Email). Repeat customers auto-qualify straight into Leads.
+                  New WhatsApp numbers are held here while the AI bot collects required details (Service, Site Location, Name/Company, Email). Idle warm enquiries auto-nudge &amp; escalate automatically.
                 </span>
-                <button
-                  type="button"
-                  onClick={() => refetchWaIntake()}
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold flex items-center gap-1 shrink-0 cursor-pointer"
-                >
-                  <RefreshCw className="w-3 h-3" /> Refresh
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => sweepWaMutation.mutate()}
+                    disabled={sweepWaMutation.isPending}
+                    className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    <BellRing className="w-3 h-3" /> {sweepWaMutation.isPending ? "Sweeping..." : "Run Nudge Sweep"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => refetchWaIntake()}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" /> Refresh
+                  </button>
+                </div>
               </div>
 
               {waIntakeLoading ? (
@@ -510,6 +547,21 @@ export default function HeldEmails() {
                           {s.isRepeatCustomer && (
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-[#2B5BA8] border border-blue-200">
                               Repeat Customer
+                            </span>
+                          )}
+                          {s.mergedIntoExistingLead && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 inline-flex items-center gap-1">
+                              <GitMerge className="w-2.5 h-2.5" /> Cross-Channel Merged
+                            </span>
+                          )}
+                          {s.nudgeSentAt && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 inline-flex items-center gap-1">
+                              <BellRing className="w-2.5 h-2.5" /> Nudged
+                            </span>
+                          )}
+                          {s.escalationNote && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                              {s.escalationNote}
                             </span>
                           )}
                           <span

@@ -1,5 +1,19 @@
 import { sequelize } from '@nexus-crm/database';
 import { Op } from 'sequelize';
+import { getIntakeSettings } from '../../services/intakeSettingsService';
+
+function extractPhoneCandidates(text?: string): string[] {
+  if (!text) return [];
+  const matches = text.match(/(?:\+?\d[\d\s\-().]{7,18}\d)/g) || [];
+  const keys = new Set<string>();
+  for (const m of matches) {
+    const digits = m.replace(/\D/g, '');
+    if (digits.length >= 9 && digits.length <= 15) {
+      keys.add(digits.length > 10 ? digits.slice(-10) : digits);
+    }
+  }
+  return Array.from(keys).slice(0, 5);
+}
 
 export interface SenderContextResult {
   senderEmail: string;
@@ -33,7 +47,8 @@ const TERMINAL_LEAD_STATUSES = [
  * Looks up sender in Contact, Lead, FlaggedLeads, and SenderRules.
  */
 export async function getSenderContext(
-  email: string
+  email: string,
+  rawText?: string
 ): Promise<SenderContextResult> {
   const senderEmail = (email || '').trim().toLowerCase();
   const senderDomain = senderEmail.split('@')[1] || '';
@@ -105,6 +120,49 @@ export async function getSenderContext(
       }
     } catch (e: any) {
       console.warn('[senderContext] Open Lead lookup error:', e.message);
+    }
+  }
+
+  // 3b. Cross-Channel Dedup (Email -> Open WhatsApp Lead via phone number in email body/signature)
+  if (!openLeadId && Lead && rawText) {
+    try {
+      const settings = await getIntakeSettings();
+      if (settings.crossChannelDedupEnabled) {
+        const phoneKeys = extractPhoneCandidates(rawText);
+        for (const pKey of phoneKeys) {
+          const tail = pKey.slice(-7);
+          const candidates: any[] = (await Lead.findAll({
+            where: {
+              status: { [Op.notIn]: TERMINAL_LEAD_STATUSES },
+              [Op.or]: [
+                { phone: { [Op.like]: `%${tail}%` } },
+                { whatsappPhone: { [Op.like]: `%${tail}%` } },
+              ],
+            },
+            order: [['updatedAt', 'DESC'], ['createdAt', 'DESC']],
+            limit: 10,
+          })) as any[];
+
+          for (const cand of candidates) {
+            const cPhone = String(cand.phone || '').replace(/\D/g, '');
+            const cWa = String(cand.whatsappPhone || '').replace(/\D/g, '');
+            const cPhoneKey = cPhone.length > 10 ? cPhone.slice(-10) : cPhone;
+            const cWaKey = cWa.length > 10 ? cWa.slice(-10) : cWa;
+            if ((cPhoneKey && cPhoneKey === pKey) || (cWaKey && cWaKey === pKey)) {
+              openLeadId = cand.id;
+              lastInboundAt = cand.lastInboundAt || cand.createdAt;
+              // Backfill real email if the WhatsApp Lead still has a @whatsapp.local placeholder
+              if (senderEmail && (!cand.email || String(cand.email).endsWith('@whatsapp.local'))) {
+                await Lead.update({ email: senderEmail }, { where: { id: cand.id } }).catch(() => {});
+              }
+              break;
+            }
+          }
+          if (openLeadId) break;
+        }
+      }
+    } catch (e: any) {
+      console.warn('[senderContext] Cross-channel phone lookup error:', e.message);
     }
   }
 

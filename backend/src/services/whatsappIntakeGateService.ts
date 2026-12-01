@@ -3,6 +3,7 @@ import { Op } from "sequelize";
 import { sequelize } from "@nexus-crm/database";
 import { sendWhatsAppMessage } from "./whatsappService";
 import { extractLeadDetailsFromText } from "./aiLeadExtraction";
+import { getIntakeSettings, IntakeSettings } from "./intakeSettingsService";
 
 export interface WhatsAppIntakeCollected {
   serviceId?: string;
@@ -29,6 +30,11 @@ export interface WhatsAppIntakeSession {
   missingFields: string[];
   messages: { text: string; direction: "inbound" | "outbound"; timestamp: string }[];
   leadId?: string | null;
+  mergedIntoExistingLead?: boolean;
+  lastInboundAt?: string;
+  nudgeSentAt?: string | null;
+  escalatedAt?: string | null;
+  escalationNote?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -209,18 +215,23 @@ async function extractFieldsFromMessage(
   return next;
 }
 
-function computeMissingFields(collected: WhatsAppIntakeCollected, isRepeat: boolean): string[] {
+function computeMissingFields(
+  collected: WhatsAppIntakeCollected,
+  isRepeat: boolean,
+  settings?: IntakeSettings
+): string[] {
+  const required = settings?.whatsappRequiredFields || ["service", "location", "name", "company", "email"];
   const missing: string[] = [];
-  if (!collected.serviceName && !(collected.notes && collected.notes.length >= 15)) {
+  if (required.includes("service") && !collected.serviceName && !(collected.notes && collected.notes.length >= 15)) {
     missing.push("service");
   }
-  if (!collected.location) {
+  if (required.includes("location") && !collected.location) {
     missing.push("location");
   }
   if (!isRepeat) {
-    if (!collected.name) missing.push("name");
-    if (!collected.company) missing.push("company");
-    if (!collected.email) missing.push("email");
+    if (required.includes("name") && !collected.name) missing.push("name");
+    if (required.includes("company") && !collected.company) missing.push("company");
+    if (required.includes("email") && !collected.email) missing.push("email");
   }
   return missing;
 }
@@ -229,7 +240,8 @@ function buildMissingFieldsPrompt(
   collected: WhatsAppIntakeCollected,
   missing: string[],
   lang: "en" | "ar",
-  isRepeat: boolean
+  isRepeat: boolean,
+  settings?: IntakeSettings
 ): string {
   const labelsEn: Record<string, string> = {
     service: "Service Needed (e.g., Portable Cabins, Toilets, Waste, Equipment, Camp, Sewage, Water)",
@@ -249,7 +261,7 @@ function buildMissingFieldsPrompt(
   if (lang === "ar") {
     const greeting = isRepeat && collected.name
       ? `أهلاً بعودتك ${collected.name}${collected.company ? ` (${collected.company})` : ""}!`
-      : "أهلاً بك في FACE! شكراً لتواصلك معنا.";
+      : (settings?.whatsappGreetingAr || "أهلاً بك في FACE! شكراً لتواصلك معنا.");
     const notedParts = [
       collected.serviceName ? `• الخدمة: ${collected.serviceName}` : "",
       collected.location ? `• الموقع: ${collected.location}` : ""
@@ -261,7 +273,7 @@ function buildMissingFieldsPrompt(
 
   const greeting = isRepeat && collected.name
     ? `Welcome back ${collected.name}${collected.company ? ` (${collected.company})` : ""}!`
-    : "Thank you for contacting FACE!";
+    : (settings?.whatsappGreetingEn || "Thank you for contacting FACE!");
   const notedParts = [
     collected.serviceName ? `• Service: ${collected.serviceName}` : "",
     collected.location ? `• Site Location: ${collected.location}` : ""
@@ -271,11 +283,102 @@ function buildMissingFieldsPrompt(
   return `${greeting}${notedBlock}\nTo qualify your request and prepare your quotation, please also share:\n${missingList}`;
 }
 
+function buildNudgePrompt(
+  collected: WhatsAppIntakeCollected,
+  missing: string[],
+  lang: "en" | "ar"
+): string {
+  const labelsEn: Record<string, string> = {
+    service: "Service Needed",
+    location: "Project Site Location",
+    name: "Your Full Name",
+    company: "Company Name",
+    email: "Email Address"
+  };
+  const labelsAr: Record<string, string> = {
+    service: "الخدمة المطلوبة",
+    location: "موقع المشروع",
+    name: "الاسم الكامل",
+    company: "اسم الشركة",
+    email: "البريد الإلكتروني"
+  };
+
+  if (lang === "ar") {
+    const list = missing.map((m, i) => `${i + 1}. ${labelsAr[m] || m}`).join("\n");
+    return `تذكير لطيف من FACE — ما زلنا جاهزين لإعداد عرض السعر لطلبك${collected.serviceName ? ` (${collected.serviceName})` : ""}.\nيرجى مشاركة التالي لنتمكن من البدء فوراً:\n${list}`;
+  }
+
+  const list = missing.map((m, i) => `${i + 1}. ${labelsEn[m] || m}`).join("\n");
+  return `Quick follow-up from FACE — we're ready to prepare your quotation${collected.serviceName ? ` for ${collected.serviceName}` : ""}.\nJust reply with the remaining details below and our team will get right on it:\n${list}`;
+}
+
+const TERMINAL_LEAD_STATUSES = [
+  "CONVERTED", "Converted",
+  "WON", "Won", "Closed Won",
+  "LOST", "Lost", "Closed Lost",
+  "NOT_CONVERTED", "Not Converted",
+  "CLOSED", "Closed",
+  "ARCHIVED", "Archived"
+];
+
+async function findExistingOpenLeadForCrossChannel(
+  email?: string,
+  phoneKey?: string
+): Promise<any | null> {
+  const { Lead } = sequelize.models;
+  if (!Lead) return null;
+
+  const isSqlite =
+    typeof (sequelize as any).getDialect === "function" &&
+    (sequelize as any).getDialect() === "sqlite";
+  const likeOp = isSqlite ? Op.like : Op.iLike;
+
+  // 1. Match by real email address (highest precision for Email <-> WhatsApp cross-channel merge)
+  const cleanEmail = (email || "").trim().toLowerCase();
+  if (cleanEmail && !cleanEmail.endsWith("@whatsapp.local")) {
+    const emailMatch = await Lead.findOne({
+      where: {
+        email: { [likeOp]: cleanEmail },
+        status: { [Op.notIn]: TERMINAL_LEAD_STATUSES }
+      },
+      order: [["updatedAt", "DESC"], ["createdAt", "DESC"]]
+    }).catch(() => null);
+    if (emailMatch) return emailMatch;
+  }
+
+  // 2. Fallback: match by phone / whatsappPhone last 7+ digits on an open Lead
+  if (phoneKey && phoneKey.length >= 7) {
+    const tail = phoneKey.slice(-7);
+    const candidates: any[] = (await Lead.findAll({
+      where: {
+        status: { [Op.notIn]: TERMINAL_LEAD_STATUSES },
+        [Op.or]: [
+          { phone: { [Op.like]: `%${tail}%` } },
+          { whatsappPhone: { [Op.like]: `%${tail}%` } }
+        ]
+      },
+      order: [["updatedAt", "DESC"], ["createdAt", "DESC"]],
+      limit: 10
+    }).catch(() => [])) as any[];
+
+    for (const c of candidates) {
+      const p1 = getPhoneKey(c.phone || "");
+      const p2 = getPhoneKey(c.whatsappPhone || "");
+      if ((p1 && p1 === phoneKey) || (p2 && p2 === phoneKey)) {
+        return c;
+      }
+    }
+  }
+
+  return null;
+}
+
 export async function promoteIntakeSessionToLead(
   session: WhatsAppIntakeSession,
   options?: { overrideStatus?: "QUALIFIED" | "NEW"; notifyCustomer?: boolean }
 ): Promise<string> {
   const { ingestLead } = require("./leadIngestion");
+  const settings = await getIntakeSettings();
   const nameTokens = (session.collected.name || session.senderName || "WhatsApp Customer").trim().split(/\s+/);
   const firstName = nameTokens[0] || "WhatsApp";
   const lastName = nameTokens.slice(1).join(" ") || `User ${session.phoneKey.slice(-4)}`;
@@ -293,6 +396,98 @@ export async function promoteIntakeSessionToLead(
   ]
     .filter(Boolean)
     .join("\n");
+
+  const { Lead, Activity, Notification, User } = sequelize.models;
+  const targetStatus = options?.overrideStatus || "QUALIFIED";
+
+  // Cross-Channel Deduplication: If this buyer already has an OPEN Lead (e.g., via Email), merge instead of duplicating!
+  if (settings.crossChannelDedupEnabled && Lead) {
+    const existingOpenLead = await findExistingOpenLeadForCrossChannel(session.collected.email, session.phoneKey);
+    if (existingOpenLead) {
+      const existingId: string = existingOpenLead.id;
+      session.mergedIntoExistingLead = true;
+
+      const existingQual =
+        existingOpenLead.qualificationData && typeof existingOpenLead.qualificationData === "object"
+          ? existingOpenLead.qualificationData
+          : {};
+
+      const mergedRequirements = [existingOpenLead.requirements || "", structuredSummary ? `[WhatsApp Follow-Up]\n${structuredSummary}` : ""]
+        .filter(Boolean)
+        .join("\n\n");
+
+      const updateFields: any = {
+        whatsappPhone: existingOpenLead.whatsappPhone || session.phone,
+        phone: existingOpenLead.phone || session.phone,
+        city: existingOpenLead.city || session.collected.location || undefined,
+        requirements: mergedRequirements || existingOpenLead.requirements
+      };
+      if ((existingOpenLead.status || "").toUpperCase() === "NEW" && targetStatus === "QUALIFIED") {
+        updateFields.status = "QUALIFIED";
+      }
+      if (!existingQual.discoveryCall && (session.collected.serviceName || session.collected.location)) {
+        updateFields.qualificationData = {
+          ...existingQual,
+          discoveryCall: {
+            serviceId: session.collected.serviceId || "cat_01_portable_cabins",
+            serviceName: session.collected.serviceName || "General FACE Service",
+            location: session.collected.location || "",
+            facility: "To be confirmed",
+            urgency: "To be confirmed",
+            sowVerified: false,
+            utilitiesVerified: false,
+            selectedSpecs: [],
+            customNotes: session.collected.notes || "",
+            capturedAt: new Date().toISOString()
+          }
+        };
+      }
+
+      await Lead.update(updateFields, { where: { id: existingId } }).catch((err: any) =>
+        console.warn("[WhatsAppIntake] Cross-channel merge update warn:", err.message)
+      );
+
+      if (Activity && transcript) {
+        let creatorId = existingOpenLead.assignedToId || session.previousRepId;
+        if (!creatorId && User) {
+          const admin: any = await User.findOne({ where: { role: "admin" } });
+          creatorId = admin?.id || null;
+        }
+        await Activity.create({
+          id: crypto.randomUUID(),
+          leadId: existingId,
+          type: "whatsapp_sms",
+          outcome: "Cross-Channel Linked: WhatsApp Intake Merged into Existing Lead",
+          notes: transcript,
+          direction: "inbound",
+          isCompleted: true,
+          createdById: creatorId
+        } as any).catch(() => {});
+      }
+
+      if (Notification && existingOpenLead.assignedToId) {
+        await Notification.create({
+          id: crypto.randomUUID(),
+          userId: existingOpenLead.assignedToId,
+          type: "whatsapp_inbound",
+          title: `🔗 Cross-Channel WhatsApp Linked: ${firstName} (${company})`,
+          message: `Matched existing open Lead (${existingOpenLead.leadNumber || "Lead"}) — WhatsApp details attached.`,
+          link: `/leads/${existingId}`,
+          isRead: false
+        } as any).catch(() => {});
+      }
+
+      if (options?.notifyCustomer !== false) {
+        const confirmMsg =
+          session.language === "ar"
+            ? `شكراً ${firstName}! تم ربط رسالتك بملف طلبك الحالي لدى فريق المبيعات وسنتواصل معك قريباً.`
+            : `Thank you ${firstName}! We've linked your WhatsApp message directly to your active enquiry with our commercial team and will be in touch shortly.`;
+        await sendWhatsAppMessage(session.phone, confirmMsg).catch(() => {});
+      }
+
+      return existingId;
+    }
+  }
 
   const leadId = await ingestLead({
     firstName,
@@ -317,8 +512,6 @@ export async function promoteIntakeSessionToLead(
   });
 
   // Update the newly created lead with QUALIFIED status, previous rep (if repeat), city, and structured discoveryCall
-  const { Lead, Activity, Notification, User } = sequelize.models;
-  const targetStatus = options?.overrideStatus || "QUALIFIED";
 
   if (Lead && leadId) {
     const updatePayload: any = {
@@ -428,6 +621,12 @@ export async function evaluateWhatsAppIntakeGate(params: {
   const pKey = getPhoneKey(from);
   if (pKey.length < 7) return { handled: false };
 
+  // 0. Check Admin Intake Settings — if WhatsApp Intake Gate is disabled, bypass cleanly
+  const settings = await getIntakeSettings();
+  if (!settings.whatsappIntakeEnabled) {
+    return { handled: false };
+  }
+
   // 1. If there is already an OPEN Lead or OPEN Deal -> DO NOT intercept; let normal live chat handle it!
   const leadStatus = (matchingLead?.status || "").toUpperCase();
   const isLeadOpen =
@@ -487,12 +686,17 @@ export async function evaluateWhatsAppIntakeGate(params: {
         : {},
       missingFields: [],
       messages: [],
+      lastInboundAt: nowIso,
+      nudgeSentAt: null,
+      escalatedAt: null,
+      escalationNote: null,
       createdAt: nowIso,
       updatedAt: nowIso
     };
     sessions.unshift(session);
   } else {
     session.language = detectedLang;
+    session.lastInboundAt = nowIso;
     session.updatedAt = nowIso;
   }
 
@@ -504,13 +708,16 @@ export async function evaluateWhatsAppIntakeGate(params: {
 
   // Extract details from this message
   session.collected = await extractFieldsFromMessage(msgBody, session.collected, senderName);
-  session.missingFields = computeMissingFields(session.collected, session.isRepeatCustomer);
+  session.missingFields = computeMissingFields(session.collected, session.isRepeatCustomer, settings);
 
   // Safety Net / Escape Hatch: attachment (BOQ/PDF/Image) or urgent/human request -> fast-track immediately!
   const shouldFastTrack =
     Boolean(mediaUrl) ||
     isUrgentOrHumanRequest(msgBody) ||
-    (session.isRepeatCustomer && !isGreetingOnly(msgBody) && (Boolean(session.collected.serviceName) || (session.collected.notes || "").length >= 15));
+    (settings.whatsappRepeatFastTrack &&
+      session.isRepeatCustomer &&
+      !isGreetingOnly(msgBody) &&
+      (Boolean(session.collected.serviceName) || (session.collected.notes || "").length >= 15));
 
   if (session.missingFields.length === 0 || shouldFastTrack) {
     const newLeadId = await promoteIntakeSessionToLead(session, {
@@ -521,7 +728,15 @@ export async function evaluateWhatsAppIntakeGate(params: {
     session.leadId = newLeadId;
     session.updatedAt = new Date().toISOString();
     await saveWhatsAppIntakeSessions(sessions);
-    return { handled: true, leadId: newLeadId, action: session.isRepeatCustomer ? "repeat_auto_qualified" : "intake_qualified" };
+    return {
+      handled: true,
+      leadId: newLeadId,
+      action: session.mergedIntoExistingLead
+        ? "cross_channel_merged"
+        : session.isRepeatCustomer
+        ? "repeat_auto_qualified"
+        : "intake_qualified"
+    };
   }
 
   // Otherwise: send automated prompt asking ONLY for missing details!
@@ -529,7 +744,8 @@ export async function evaluateWhatsAppIntakeGate(params: {
     session.collected,
     session.missingFields,
     session.language,
-    session.isRepeatCustomer
+    session.isRepeatCustomer,
+    settings
   );
   session.messages.push({
     text: followUpText,
@@ -544,4 +760,150 @@ export async function evaluateWhatsAppIntakeGate(params: {
   );
 
   return { handled: true, leadId: null, action: "asked_missing_details" };
+}
+
+/**
+ * Abandoned WhatsApp Auto-Nudge & Escalation Sweep.
+ * Checks all 'collecting' sessions:
+ * - After whatsappNudgeAfterMinutes (default 30m): sends 1 polite EN/AR reminder for remaining fields.
+ * - After whatsappEscalateAfterMinutes (default 120m): auto-promotes warm enquiries as NEW (or alerts managers)
+ *   so no real buyer dies silently in the queue. Pure "hi" greetings are skipped from auto-promotion.
+ */
+export async function runWhatsAppIntakeSweep(nowMs: number = Date.now()): Promise<{
+  checked: number;
+  nudged: number;
+  escalated: number;
+  autoPromoted: number;
+}> {
+  const settings = await getIntakeSettings();
+  if (!settings.whatsappIntakeEnabled || !settings.whatsappNudgeEnabled) {
+    return { checked: 0, nudged: 0, escalated: 0, autoPromoted: 0 };
+  }
+
+  const sessions = await loadWhatsAppIntakeSessions();
+  const collecting = sessions.filter((s) => s.status === "collecting");
+  if (collecting.length === 0) {
+    return { checked: 0, nudged: 0, escalated: 0, autoPromoted: 0 };
+  }
+
+  let nudged = 0;
+  let escalated = 0;
+  let autoPromoted = 0;
+  let dirty = false;
+  const nowIso = new Date(nowMs).toISOString();
+
+  for (const session of collecting) {
+    const refTime = session.lastInboundAt || session.updatedAt || session.createdAt;
+    const idleMinutes = (nowMs - new Date(refTime).getTime()) / 60_000;
+    if (!Number.isFinite(idleMinutes) || idleMinutes < 0) continue;
+
+    const hasWarmContent = Boolean(
+      session.collected?.serviceName ||
+      session.collected?.location ||
+      (session.collected?.notes && session.collected.notes.trim().length >= 10)
+    );
+
+    // 1. Escalation threshold reached
+    if (idleMinutes >= settings.whatsappEscalateAfterMinutes && !session.escalatedAt) {
+      if (!hasWarmContent) {
+        session.escalatedAt = nowIso;
+        session.escalationNote = "Idle greeting only (not auto-promoted)";
+        dirty = true;
+        continue;
+      }
+
+      if (settings.whatsappEscalateAction === "auto_promote") {
+        try {
+          const leadId = await promoteIntakeSessionToLead(session, {
+            overrideStatus: "NEW",
+            notifyCustomer: false
+          });
+          session.status = "promoted";
+          session.leadId = leadId;
+          session.escalatedAt = nowIso;
+          session.escalationNote = `Auto-promoted after ${Math.round(idleMinutes)}m idle`;
+          session.updatedAt = nowIso;
+          escalated++;
+          autoPromoted++;
+          dirty = true;
+        } catch (err: any) {
+          console.warn("[WhatsAppIntake] Auto-promote escalation failed:", err?.message);
+        }
+      } else {
+        // Notify managers/admins without promoting
+        try {
+          const { Notification, User } = sequelize.models;
+          if (Notification && User) {
+            const managers: any[] = (await User.findAll({
+              where: { role: { [Op.in]: ["admin", "director", "sales_director", "sales_manager", "manager"] } },
+              attributes: ["id"],
+              limit: 5
+            })) as any[];
+            for (const mgr of managers) {
+              await Notification.create({
+                id: crypto.randomUUID(),
+                userId: mgr.id,
+                type: "whatsapp_inbound",
+                title: `⏰ Abandoned WhatsApp Enquiry: ${session.collected.name || session.senderName || session.phone}`,
+                message: `${session.collected.serviceName || "Warm enquiry"} (${session.collected.location || "Location pending"}) has been idle for ${Math.round(idleMinutes)} mins.`,
+                link: "/held-emails",
+                isRead: false
+              } as any).catch(() => {});
+            }
+          }
+          session.escalatedAt = nowIso;
+          session.escalationNote = `Managers alerted after ${Math.round(idleMinutes)}m idle`;
+          dirty = true;
+          escalated++;
+        } catch (err: any) {
+          console.warn("[WhatsAppIntake] Manager alert escalation failed:", err?.message);
+        }
+      }
+      continue;
+    }
+
+    // 2. Nudge threshold reached (send 1 polite reminder if not yet nudged)
+    if (idleMinutes >= settings.whatsappNudgeAfterMinutes && !session.nudgeSentAt && !session.escalatedAt) {
+      const missing = session.missingFields?.length
+        ? session.missingFields
+        : computeMissingFields(session.collected, session.isRepeatCustomer, settings);
+      if (missing.length > 0) {
+        const nudgeText = buildNudgePrompt(session.collected, missing, session.language);
+        session.messages.push({
+          text: nudgeText,
+          direction: "outbound",
+          timestamp: nowIso
+        });
+        session.nudgeSentAt = nowIso;
+        dirty = true;
+        nudged++;
+
+        await sendWhatsAppMessage(session.phone, nudgeText).catch((err: any) =>
+          console.warn("[WhatsAppIntake] Failed to send auto-nudge:", err?.message)
+        );
+      }
+    }
+  }
+
+  if (dirty) {
+    await saveWhatsAppIntakeSessions(sessions);
+  }
+
+  return { checked: collecting.length, nudged, escalated, autoPromoted };
+}
+
+let intakeSchedulerHandle: NodeJS.Timeout | null = null;
+
+export function startWhatsAppIntakeScheduler(): void {
+  if (intakeSchedulerHandle) return;
+  const intervalMs = 5 * 60 * 1000; // Every 5 minutes
+  intakeSchedulerHandle = setInterval(() => {
+    runWhatsAppIntakeSweep().catch((err: any) =>
+      console.warn("[WhatsAppIntake] Scheduled sweep error:", err?.message)
+    );
+  }, intervalMs);
+  if (intakeSchedulerHandle.unref) {
+    intakeSchedulerHandle.unref();
+  }
+  console.log("🤖 WhatsApp Abandoned Intake Auto-Nudge & Escalation Scheduler active (5m interval).");
 }

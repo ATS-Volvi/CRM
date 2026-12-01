@@ -16,6 +16,7 @@ import {
 } from './intentClassifier';
 import { decide, DecisionSignals } from './decision';
 import { extractEmailMetadata, parseHeaderMap } from './headerParser';
+import { getIntakeSettings } from '../../services/intakeSettingsService';
 
 export * from './types';
 export * from './headerRules';
@@ -37,7 +38,8 @@ export async function evaluateInboundEmail(
   rawText: string,
   createdLeadId?: string | null
 ): Promise<IntentDecisionResult> {
-  const mode = (process.env.INTENT_FILTER_MODE || 'enforce').toLowerCase();
+  const intakeSettings = await getIntakeSettings().catch(() => null);
+  const mode = (intakeSettings?.emailFilterMode || process.env.INTENT_FILTER_MODE || 'enforce').toLowerCase();
   const configuredChannels = (process.env.INTENT_FILTER_CHANNELS || 'email')
     .split(',')
     .map((c) => c.trim().toLowerCase());
@@ -55,8 +57,8 @@ export async function evaluateInboundEmail(
     };
   }
 
-  // 1. Sender Database Context (Allow/Block lists, Contacts, Open Leads)
-  const senderContext = await getSenderContext(emailMeta.senderEmail);
+  // 1. Sender Database Context (Allow/Block lists, Contacts, Open Leads, Cross-Channel Phone Match)
+  const senderContext = await getSenderContext(emailMeta.senderEmail, rawText);
 
   // 2. Deterministic Header Rules
   const headerResult = checkHeaderRules(emailMeta);

@@ -6,8 +6,10 @@ import {
   evaluateWhatsAppIntakeGate,
   loadWhatsAppIntakeSessions,
   saveWhatsAppIntakeSessions,
-  promoteIntakeSessionToLead
+  promoteIntakeSessionToLead,
+  runWhatsAppIntakeSweep
 } from "../services/whatsappIntakeGateService";
+import { getIntakeSettings, saveIntakeSettings } from "../services/intakeSettingsService";
 import { checkRecordAccess } from "../services/handoffAccessService";
 import { assignLead } from "../services/assignmentEngine";
 import { extractLeadDetailsFromText } from "../services/aiLeadExtraction";
@@ -1280,6 +1282,41 @@ export const dismissWhatsAppIntakeSession = async (req: Request, res: Response) 
     res.json({ dismissed: true, session });
   } catch (error: any) {
     console.error("[WhatsApp Intake] dismissWhatsAppIntakeSession error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const sweepWhatsAppIntakeSessions = async (_req: Request, res: Response) => {
+  try {
+    const summary = await runWhatsAppIntakeSweep();
+    res.json({ success: true, ...summary });
+  } catch (error: any) {
+    console.error("[WhatsApp Intake] sweepWhatsAppIntakeSessions error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const getAiIntakeSettings = async (_req: Request, res: Response) => {
+  try {
+    const settings = await getIntakeSettings(true);
+    res.json({ settings });
+  } catch (error: any) {
+    console.error("[IntakeSettings] getAiIntakeSettings error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const updateAiIntakeSettings = async (req: Request, res: Response) => {
+  try {
+    const role = ((req as any).user?.role || "").toLowerCase();
+    const allowed = ["admin", "director", "sales_director", "sales_manager", "manager", "team_lead"];
+    if (role && !allowed.includes(role)) {
+      return res.status(403).json({ error: "Only administrators or managers can update AI Intake settings." });
+    }
+    const settings = await saveIntakeSettings(req.body || {});
+    res.json({ settings });
+  } catch (error: any) {
+    console.error("[IntakeSettings] updateAiIntakeSettings error:", error);
     res.status(500).json({ error: error.message });
   }
 };

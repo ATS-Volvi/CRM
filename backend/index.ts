@@ -111,6 +111,10 @@ const startServer = async () => {
     const { startWorkOrderNotificationScheduler, validateWorkOrderNotificationConfigOnStartup } = require("./src/services/workOrderNotificationService");
     validateWorkOrderNotificationConfigOnStartup();
     startWorkOrderNotificationScheduler();
+
+    // Start WhatsApp Abandoned Intake Auto-Nudge & Escalation Scheduler (5m)
+    const { startWhatsAppIntakeScheduler } = require("./src/services/whatsappIntakeGateService");
+    startWhatsAppIntakeScheduler();
   } catch (error) {
     console.error("Failed during background startup tasks:", error);
   }
