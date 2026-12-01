@@ -612,53 +612,19 @@ export const OpportunityIntelligenceHub: React.FC<OpportunityIntelligenceHubProp
             type="button"
             onClick={() => refetch()}
             disabled={isFetching}
-            className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95"
-            title="Re-run AI extraction query"
+            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-[#059669] hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer active:scale-95"
+            title="Refresh AI Summary"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? "animate-spin text-[#059669]" : ""}`} />
-            <span>Remix</span>
           </button>
 
           <button
             type="button"
             onClick={onLogCallClick}
-            className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold transition-all border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 cursor-pointer active:scale-95"
+            className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold transition-all border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 cursor-pointer active:scale-95"
           >
             <Phone className="w-3.5 h-3.5 text-[#059669]" />
             <span>Log Call</span>
-          </button>
-
-          {quotes.length > 0 && onSendQuoteClick && (
-            <button
-              type="button"
-              onClick={() => onSendQuoteClick(quotes[0].id)}
-              className="px-3 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300 text-xs font-bold transition-all border border-sky-300 dark:border-sky-800 flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-2xs"
-              title="Send quote via Email or WhatsApp"
-            >
-              <Send className="w-3.5 h-3.5 text-sky-600" />
-              <span>Send Quote (Email/WhatsApp)</span>
-            </button>
-          )}
-
-          {onRecordPoClick && (
-            <button
-              type="button"
-              onClick={onRecordPoClick}
-              className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-2xs"
-              title="Record client purchase order"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>Record PO</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => onActionClick && onActionClick(recommendedAction)}
-            className="px-3.5 py-1 rounded-lg bg-gradient-to-r from-[#1D4ED8] via-[#0D9488] to-[#10B981] text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer active:scale-95"
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Launch Proposal Builder</span>
           </button>
         </div>
       </div>
