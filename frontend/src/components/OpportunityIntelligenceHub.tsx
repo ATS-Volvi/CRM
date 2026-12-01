@@ -617,15 +617,6 @@ export const OpportunityIntelligenceHub: React.FC<OpportunityIntelligenceHubProp
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? "animate-spin text-[#059669]" : ""}`} />
           </button>
-
-          <button
-            type="button"
-            onClick={onLogCallClick}
-            className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold transition-all border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 cursor-pointer active:scale-95"
-          >
-            <Phone className="w-3.5 h-3.5 text-[#059669]" />
-            <span>Log Call</span>
-          </button>
         </div>
       </div>
     </div>

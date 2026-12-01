@@ -185,7 +185,10 @@ export const OpportunityActivityFeed: React.FC<OpportunityActivityFeedProps> = (
       if (filter === "comms") {
         return t.includes("whatsapp") || t.includes("sms") || t === "call" || t === "meeting";
       }
-      if (filter === "note") return t === "note" || !t;
+      if (filter === "note") {
+        const isAutoLog = /commercial quote #|quote #qt-|customer requirements documented|purchase order|stage changed/i.test(content);
+        return (t === "note" || !t) && !isAutoLog;
+      }
       return true;
     });
   }, [humanActivities, filter]);
