@@ -12,8 +12,8 @@ const options: swaggerJsdoc.Options = {
     },
     servers: [
       {
-        url: 'http://localhost:5506/api/v1',
-        description: 'Local Development Server',
+        url: `${(process.env.BASE_URL || 'http://localhost:5506').replace(/\/+$/, '')}/api/v1`,
+        description: process.env.BASE_URL ? 'API Server' : 'Local Development Server',
       },
     ],
     components: {
