@@ -575,6 +575,21 @@ export default function HeldEmails() {
                           >
                             {s.status === "collecting" ? "Waiting for Details" : s.status}
                           </span>
+                          {(s.updatedAt || s.createdAt) && (
+                            <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              <Clock className="w-3 h-3 text-slate-400" />
+                              <span>
+                                {s.status === "promoted" ? "Reached CRM " : "Received "}
+                                {new Date(s.updatedAt || s.createdAt).toLocaleString([], {
+                                  day: "2-digit",
+                                  month: "short",
+                                  year: "numeric",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </span>
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex flex-wrap gap-1.5 text-[11px]">
@@ -611,6 +626,18 @@ export default function HeldEmails() {
                           </p>
                         )}
                       </div>
+
+                      {s.status === "promoted" && s.leadId && (
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Link
+                            to={`/leads/${s.leadId}`}
+                            className="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-xs flex items-center gap-1.5 shadow-2xs"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>View Lead</span>
+                          </Link>
+                        </div>
+                      )}
 
                       {s.status === "collecting" && (
                         <div className="flex items-center gap-2 shrink-0">
