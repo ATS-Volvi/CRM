@@ -424,11 +424,24 @@ export async function promoteIntakeSessionToLead(
   const { Lead, Activity, Notification, User } = sequelize.models;
   const targetStatus = options?.overrideStatus || "QUALIFIED";
 
-  // Cross-Channel Deduplication: If this buyer already has an OPEN Lead (e.g., via Email), merge instead of duplicating!
-  // Skip merge when forceNewLead is true (e.g., repeat customer explicitly requesting a DIFFERENT FACE service).
+  // Cross-Channel Deduplication: If this buyer already has an OPEN Lead (e.g., via Email) for the SAME need, merge instead of duplicating!
+  // Skip merge when forceNewLead is true OR when the incoming WhatsApp request is for a DIFFERENT FACE service than the existing open Lead.
   if (settings.crossChannelDedupEnabled && !session.forceNewLead && Lead) {
     const existingOpenLead = await findExistingOpenLeadForCrossChannel(session.collected.email, session.phoneKey);
-    if (existingOpenLead) {
+    const existingSvcId = existingOpenLead
+      ? existingOpenLead?.qualificationData?.discoveryCall?.serviceId ||
+        detectFaceService(
+          [existingOpenLead?.industry, existingOpenLead?.requirements, existingOpenLead?.body]
+            .filter(Boolean)
+            .join(" ")
+        )?.id ||
+        null
+      : null;
+    const isDifferentServiceFromExisting = Boolean(
+      session.collected.serviceId && existingSvcId && session.collected.serviceId !== existingSvcId
+    );
+
+    if (existingOpenLead && !isDifferentServiceFromExisting) {
       const existingId: string = existingOpenLead.id;
       session.mergedIntoExistingLead = true;
 
