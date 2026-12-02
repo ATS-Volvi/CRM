@@ -545,6 +545,7 @@ export async function promoteIntakeSessionToLead(
       intakeSessionId: session.id,
       isRepeatCustomer: session.isRepeatCustomer,
       allowMultiServiceRepeat: Boolean(session.forceNewLead),
+      whatsappIntakeVerified: true,
       collected: session.collected,
       transcript
     }

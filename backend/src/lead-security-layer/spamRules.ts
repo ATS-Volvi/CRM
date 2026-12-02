@@ -24,6 +24,11 @@ export interface SpamVerdict {
 }
 
 export async function spamRules(lead: Record<string, any>, meta?: Record<string, any>): Promise<SpamVerdict> {
+  // WhatsApp AI Intake already verified this customer interactively (asked & collected required details) — never reject them.
+  if (lead?.rawPayload?.whatsappIntakeVerified === true) {
+    return { isSpam: false };
+  }
+
   // Accepts either raw inbound payloads (name/message) or the Lead schema's
   // own fields (firstName/lastName, body) so this works for both public form
   // submissions and internal Lead objects without breaking either.
