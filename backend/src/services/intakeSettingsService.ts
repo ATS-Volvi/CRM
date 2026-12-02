@@ -177,6 +177,7 @@ export async function saveIntakeSettings(patch: Partial<IntakeSettings>): Promis
 
 export interface TeamWhatsAppNumber {
   id: string;
+  scope?: "all_teams" | "specific_team";
   teamName: string;
   phoneNumber: string;
   defaultOwnerId?: string | null;
@@ -204,7 +205,8 @@ function getDefaultTeamNumbers(): TeamWhatsAppNumber[] {
   return [
     {
       id: "default-primary-team",
-      teamName: "Sales Division (Primary)",
+      scope: "all_teams",
+      teamName: "All Teams (Company-Wide)",
       phoneNumber: envNum || "+14155238886",
       defaultOwnerId: null,
       defaultOwnerName: "Auto-Assign (Assignment Engine)",
@@ -231,16 +233,25 @@ export async function getTeamWhatsAppNumbers(): Promise<TeamWhatsAppNumber[]> {
 
 export async function saveTeamWhatsAppNumbers(rawList: any[]): Promise<TeamWhatsAppNumber[]> {
   const cleaned: TeamWhatsAppNumber[] = (Array.isArray(rawList) ? rawList : [])
-    .filter((item) => item && typeof item.teamName === "string" && item.teamName.trim() && typeof item.phoneNumber === "string" && item.phoneNumber.trim())
-    .map((item, idx) => ({
-      id: typeof item.id === "string" && item.id.trim() ? item.id.trim() : crypto.randomUUID(),
-      teamName: item.teamName.trim().slice(0, 120),
-      phoneNumber: item.phoneNumber.trim().replace(/^whatsapp:/i, "").slice(0, 32),
-      defaultOwnerId: item.defaultOwnerId ? String(item.defaultOwnerId) : null,
-      defaultOwnerName: item.defaultOwnerName ? String(item.defaultOwnerName).trim().slice(0, 120) : null,
-      isActive: typeof item.isActive === "boolean" ? item.isActive : true,
-      isDefault: Boolean(item.isDefault) || idx === 0
-    }));
+    .filter((item) => item && typeof item.phoneNumber === "string" && item.phoneNumber.trim())
+    .map((item, idx) => {
+      const scope: "all_teams" | "specific_team" =
+        item.scope === "all_teams" ? "all_teams" : "specific_team";
+      const teamName =
+        scope === "all_teams"
+          ? "All Teams (Company-Wide)"
+          : String(item.teamName || "Sales Team").trim().slice(0, 120);
+      return {
+        id: typeof item.id === "string" && item.id.trim() ? item.id.trim() : crypto.randomUUID(),
+        scope,
+        teamName,
+        phoneNumber: item.phoneNumber.trim().replace(/^whatsapp:/i, "").slice(0, 32),
+        defaultOwnerId: item.defaultOwnerId ? String(item.defaultOwnerId) : null,
+        defaultOwnerName: item.defaultOwnerName ? String(item.defaultOwnerName).trim().slice(0, 120) : null,
+        isActive: typeof item.isActive === "boolean" ? item.isActive : true,
+        isDefault: Boolean(item.isDefault) || idx === 0
+      };
+    });
 
   const finalList = cleaned.length > 0 ? cleaned : getDefaultTeamNumbers();
 
@@ -271,4 +282,94 @@ export async function findTeamByInboundNumber(toNumber?: string | null): Promise
     (t) => t.isActive && normalizeTeamNumberDigits(t.phoneNumber) === targetKey
   );
   return match || null;
+}
+
+// ─── Multi-Team Email Inboxes Registry (stored in WorkspaceSettings) ─────────
+
+export interface TeamEmailInbox {
+  id: string;
+  emailAddress: string;
+  scope: "all_teams" | "specific_team";
+  teamName: string;
+  isActive: boolean;
+  isDefault?: boolean;
+}
+
+const TEAM_EMAILS_KEY = "email_team_inboxes";
+
+function getDefaultTeamEmails(): TeamEmailInbox[] {
+  const envEmail = (process.env.SALES_INBOX_EMAIL || process.env.SMTP_USER || "").trim().toLowerCase();
+  if (!envEmail || envEmail.includes("your_") || envEmail.includes("example.com")) {
+    return [];
+  }
+  return [
+    {
+      id: "default-primary-email",
+      emailAddress: envEmail,
+      scope: "all_teams",
+      teamName: "All Teams (Company-Wide)",
+      isActive: true,
+      isDefault: true
+    }
+  ];
+}
+
+export async function getTeamEmailInboxes(): Promise<TeamEmailInbox[]> {
+  try {
+    const { WorkspaceSetting } = sequelize.models;
+    if (!WorkspaceSetting) return getDefaultTeamEmails();
+    const row: any = await WorkspaceSetting.findOne({ where: { key: TEAM_EMAILS_KEY } });
+    if (!row?.value) return getDefaultTeamEmails();
+    const parsed = JSON.parse(row.value);
+    return Array.isArray(parsed) ? parsed : getDefaultTeamEmails();
+  } catch (err: any) {
+    console.warn("[IntakeSettings] Failed to load team email inboxes:", err?.message);
+    return getDefaultTeamEmails();
+  }
+}
+
+export async function saveTeamEmailInboxes(rawList: any[]): Promise<TeamEmailInbox[]> {
+  const cleaned: TeamEmailInbox[] = (Array.isArray(rawList) ? rawList : [])
+    .filter((item) => item && typeof item.emailAddress === "string" && item.emailAddress.includes("@"))
+    .map((item, idx) => {
+      const scope: "all_teams" | "specific_team" =
+        item.scope === "all_teams" ? "all_teams" : "specific_team";
+      const teamName =
+        scope === "all_teams"
+          ? "All Teams (Company-Wide)"
+          : String(item.teamName || "Sales Team").trim().slice(0, 120);
+      return {
+        id: typeof item.id === "string" && item.id.trim() ? item.id.trim() : crypto.randomUUID(),
+        emailAddress: item.emailAddress.trim().toLowerCase().slice(0, 160),
+        scope,
+        teamName,
+        isActive: typeof item.isActive === "boolean" ? item.isActive : true,
+        isDefault: Boolean(item.isDefault) || idx === 0
+      };
+    });
+
+  const { WorkspaceSetting } = sequelize.models;
+  if (WorkspaceSetting) {
+    const [row, created] = await WorkspaceSetting.findOrCreate({
+      where: { key: TEAM_EMAILS_KEY },
+      defaults: {
+        id: crypto.randomUUID(),
+        key: TEAM_EMAILS_KEY,
+        value: JSON.stringify(cleaned),
+        description: "Multi-Team Email Inbox Routing Registry"
+      }
+    });
+    if (!created) {
+      await (row as any).update({ value: JSON.stringify(cleaned) });
+    }
+  }
+
+  return cleaned;
+}
+
+export async function findTeamByRecipientEmail(toEmail?: string | null): Promise<TeamEmailInbox | null> {
+  const target = String(toEmail || "").trim().toLowerCase();
+  if (!target || !target.includes("@")) return null;
+  const list = await getTeamEmailInboxes();
+  return list.find((e) => e.isActive && e.emailAddress.toLowerCase() === target) || null;
 }

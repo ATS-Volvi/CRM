@@ -20,6 +20,8 @@ import {
   updateAiIntakeSettings,
   getWhatsAppTeamNumbers,
   updateWhatsAppTeamNumbers,
+  getWhatsAppTeamEmails,
+  updateWhatsAppTeamEmails,
 } from "../controllers/whatsappController";
 import { authMiddleware } from "../middleware/auth";
 
@@ -45,6 +47,8 @@ router.get("/intake-settings", authMiddleware, getAiIntakeSettings);
 router.put("/intake-settings", authMiddleware, updateAiIntakeSettings);
 router.get("/team-numbers", authMiddleware, getWhatsAppTeamNumbers);
 router.put("/team-numbers", authMiddleware, updateWhatsAppTeamNumbers);
+router.get("/team-emails", authMiddleware, getWhatsAppTeamEmails);
+router.put("/team-emails", authMiddleware, updateWhatsAppTeamEmails);
 
 // Diagnostics & Error Logging Endpoints
 router.get("/health", authMiddleware, getHealth);

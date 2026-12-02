@@ -14,7 +14,9 @@ import {
   saveIntakeSettings,
   getTeamWhatsAppNumbers,
   saveTeamWhatsAppNumbers,
-  findTeamByInboundNumber
+  findTeamByInboundNumber,
+  getTeamEmailInboxes,
+  saveTeamEmailInboxes
 } from "../services/intakeSettingsService";
 import { checkRecordAccess } from "../services/handoffAccessService";
 import { assignLead } from "../services/assignmentEngine";
@@ -1386,6 +1388,32 @@ export const updateWhatsAppTeamNumbers = async (req: Request, res: Response) => 
     res.json({ teams });
   } catch (error: any) {
     console.error("[WhatsAppTeams] updateWhatsAppTeamNumbers error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const getWhatsAppTeamEmails = async (_req: Request, res: Response) => {
+  try {
+    const emails = await getTeamEmailInboxes();
+    res.json({ emails });
+  } catch (error: any) {
+    console.error("[TeamEmails] getWhatsAppTeamEmails error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const updateWhatsAppTeamEmails = async (req: Request, res: Response) => {
+  try {
+    const role = ((req as any).user?.role || "").toLowerCase();
+    const allowed = ["admin", "director", "sales_director", "sales_manager", "manager", "team_lead"];
+    if (role && !allowed.includes(role)) {
+      return res.status(403).json({ error: "Only administrators or managers can update team email inboxes." });
+    }
+    const list = Array.isArray(req.body?.emails) ? req.body.emails : [];
+    const emails = await saveTeamEmailInboxes(list);
+    res.json({ emails });
+  } catch (error: any) {
+    console.error("[TeamEmails] updateWhatsAppTeamEmails error:", error);
     res.status(500).json({ error: error.message });
   }
 };

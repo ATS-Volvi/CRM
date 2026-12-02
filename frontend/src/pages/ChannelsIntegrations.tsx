@@ -17,6 +17,7 @@ import {
   Plus,
   Trash2,
   Users,
+  Building2,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { MasterDataNav } from "../components/MasterDataNav";
@@ -25,12 +26,24 @@ import { DealAssignmentSettingsCard } from "../components/DealAssignmentSettings
 import { CommissionSplitAndTiersCard } from "../components/CommissionSplitAndTiersCard";
 import { apiClient } from "../lib/apiClient";
 
+type ChannelScope = "all_teams" | "specific_team";
+
 interface TeamWhatsAppNumber {
   id: string;
+  scope?: ChannelScope;
   teamName: string;
   phoneNumber: string;
   defaultOwnerId?: string | null;
   defaultOwnerName?: string | null;
+  isActive: boolean;
+  isDefault?: boolean;
+}
+
+interface TeamEmailInbox {
+  id: string;
+  emailAddress: string;
+  scope: ChannelScope;
+  teamName: string;
   isActive: boolean;
   isDefault?: boolean;
 }
@@ -47,8 +60,15 @@ export default function ChannelsIntegrations() {
 
   // Add Team WhatsApp Number form state
   const [showAddTeamForm, setShowAddTeamForm] = useState(false);
+  const [newTeamScope, setNewTeamScope] = useState<ChannelScope>("specific_team");
   const [newTeamName, setNewTeamName] = useState("");
   const [newTeamPhone, setNewTeamPhone] = useState("");
+
+  // Add Team Email Inbox form state
+  const [showAddEmailForm, setShowAddEmailForm] = useState(false);
+  const [newEmailScope, setNewEmailScope] = useState<ChannelScope>("specific_team");
+  const [newEmailTeamName, setNewEmailTeamName] = useState("");
+  const [newEmailAddress, setNewEmailAddress] = useState("");
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -86,16 +106,19 @@ export default function ChannelsIntegrations() {
   });
 
   const handleAddTeam = () => {
-    if (!newTeamName.trim() || !newTeamPhone.trim()) return;
+    if (!newTeamPhone.trim()) return;
+    if (newTeamScope === "specific_team" && !newTeamName.trim()) return;
     const nextEntry: TeamWhatsAppNumber = {
       id: `team-${Date.now()}`,
-      teamName: newTeamName.trim(),
+      scope: newTeamScope,
+      teamName: newTeamScope === "all_teams" ? "All Teams (Company-Wide)" : newTeamName.trim(),
       phoneNumber: newTeamPhone.trim(),
       isActive: true,
       isDefault: teamNumbers.length === 0,
     };
     saveTeamsMutation.mutate([...teamNumbers, nextEntry], {
       onSuccess: () => {
+        setNewTeamScope("specific_team");
         setNewTeamName("");
         setNewTeamPhone("");
         setShowAddTeamForm(false);
@@ -112,11 +135,69 @@ export default function ChannelsIntegrations() {
 
   const handleDeleteTeam = (id: string) => {
     if (teamNumbers.length <= 1) {
-      showToast("At least one primary team WhatsApp number is required.");
+      showToast("At least one primary WhatsApp number is required.");
       return;
     }
     const updated = teamNumbers.filter((t) => t.id !== id);
     saveTeamsMutation.mutate(updated);
+  };
+
+  // 2. Multi-Team Email Inboxes
+  const { data: teamEmails = [] } = useQuery<TeamEmailInbox[]>({
+    queryKey: ["teamEmailInboxes"],
+    queryFn: async () => {
+      const res = await apiClient.get("/whatsapp/team-emails");
+      return Array.isArray(res.data?.emails) ? res.data.emails : [];
+    },
+    enabled: Boolean(token),
+  });
+
+  const saveEmailsMutation = useMutation({
+    mutationFn: async (nextEmails: TeamEmailInbox[]) => {
+      const res = await apiClient.put("/whatsapp/team-emails", { emails: nextEmails });
+      return (res.data?.emails || nextEmails) as TeamEmailInbox[];
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["teamEmailInboxes"] });
+      showToast("Team email inboxes updated.");
+    },
+    onError: (err: any) => {
+      showToast(err?.response?.data?.error || err?.message || "Failed to update team email inboxes.");
+    },
+  });
+
+  const handleAddEmail = () => {
+    const trimmedEmail = newEmailAddress.trim().toLowerCase();
+    if (!trimmedEmail || !trimmedEmail.includes("@")) return;
+    if (newEmailScope === "specific_team" && !newEmailTeamName.trim()) return;
+    const nextEntry: TeamEmailInbox = {
+      id: `email-${Date.now()}`,
+      emailAddress: trimmedEmail,
+      scope: newEmailScope,
+      teamName: newEmailScope === "all_teams" ? "All Teams (Company-Wide)" : newEmailTeamName.trim(),
+      isActive: true,
+      isDefault: teamEmails.length === 0,
+    };
+    saveEmailsMutation.mutate([...teamEmails, nextEntry], {
+      onSuccess: () => {
+        setNewEmailScope("specific_team");
+        setNewEmailTeamName("");
+        setNewEmailAddress("");
+        setShowAddEmailForm(false);
+      },
+    });
+  };
+
+  const handleToggleEmailActive = (id: string) => {
+    const updated = teamEmails.map((e) =>
+      e.id === id ? { ...e, isActive: !e.isActive } : e
+    );
+    saveEmailsMutation.mutate(updated);
+  };
+
+  const handleDeleteEmail = (id: string) => {
+    const updated = teamEmails.filter((e) => e.id !== id);
+    saveEmailsMutation.mutate(updated);
   };
 
   // 3. Live WhatsApp Webhook URL (from health endpoint)
@@ -259,7 +340,7 @@ export default function ChannelsIntegrations() {
           <div>
             <h1 className="text-lg font-black text-slate-900">Channels &amp; Integrations</h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Assign WhatsApp Business numbers per team or division, connect commercial email inboxes, and manage website RFQ ingestion.
+              Assign WhatsApp Business numbers and commercial email inboxes company-wide or per sales team.
             </p>
           </div>
         </div>
@@ -307,7 +388,7 @@ export default function ChannelsIntegrations() {
                 <div>
                   <h2 className="text-sm font-black text-slate-900">Team WhatsApp Numbers</h2>
                   <p className="text-[11px] text-slate-500">
-                    Assign each sales team or division its official WhatsApp number for automatic inbound routing &amp; replies.
+                    Use one company-wide WhatsApp number for all teams, or assign dedicated numbers per team.
                   </p>
                 </div>
               </div>
@@ -318,7 +399,7 @@ export default function ChannelsIntegrations() {
                   className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Add Team</span>
+                  <span>Add Number</span>
                 </button>
               )}
             </div>
@@ -326,23 +407,68 @@ export default function ChannelsIntegrations() {
             {/* Add New Team Number Inline Form */}
             {showAddTeamForm && (
               <div className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-2.5 text-xs">
-                <p className="font-black text-emerald-950 text-[11px] uppercase tracking-wider">New Team WhatsApp Number</p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    value={newTeamName}
-                    onChange={(e) => setNewTeamName(e.target.value)}
-                    placeholder="Team / Division (e.g. FACEC Cabins)"
-                    className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs focus:outline-none focus:border-emerald-500"
-                  />
-                  <input
-                    type="text"
-                    value={newTeamPhone}
-                    onChange={(e) => setNewTeamPhone(e.target.value)}
-                    placeholder="WhatsApp Number (e.g. +966501234567)"
-                    className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-500"
-                  />
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <p className="font-black text-emerald-950 text-[11px] uppercase tracking-wider">New WhatsApp Number</p>
+                  <div className="inline-flex items-center bg-white p-0.5 rounded-lg border border-emerald-200">
+                    <button
+                      type="button"
+                      onClick={() => setNewTeamScope("all_teams")}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                        newTeamScope === "all_teams"
+                          ? "bg-emerald-600 text-white shadow-2xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      <Building2 className="w-3 h-3" />
+                      <span>All Teams</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewTeamScope("specific_team")}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                        newTeamScope === "specific_team"
+                          ? "bg-emerald-600 text-white shadow-2xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      <Users className="w-3 h-3" />
+                      <span>Specific Team</span>
+                    </button>
+                  </div>
                 </div>
+
+                {newTeamScope === "all_teams" ? (
+                  <div className="space-y-1.5">
+                    <input
+                      type="text"
+                      value={newTeamPhone}
+                      onChange={(e) => setNewTeamPhone(e.target.value)}
+                      placeholder="Company WhatsApp Number (e.g. +966501234567)"
+                      className="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-500"
+                    />
+                    <p className="text-[11px] text-emerald-900/80">
+                      Shared across all teams — AI auto-classifies incoming enquiries and routes to the right team.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={newTeamName}
+                      onChange={(e) => setNewTeamName(e.target.value)}
+                      placeholder="Team / Division (e.g. FACEC Cabins)"
+                      className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs focus:outline-none focus:border-emerald-500"
+                    />
+                    <input
+                      type="text"
+                      value={newTeamPhone}
+                      onChange={(e) => setNewTeamPhone(e.target.value)}
+                      placeholder="WhatsApp Number (e.g. +966501234567)"
+                      className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                )}
+
                 <div className="flex items-center justify-end gap-1.5">
                   <button
                     type="button"
@@ -354,7 +480,11 @@ export default function ChannelsIntegrations() {
                   <button
                     type="button"
                     onClick={handleAddTeam}
-                    disabled={saveTeamsMutation.isPending || !newTeamName.trim() || !newTeamPhone.trim()}
+                    disabled={
+                      saveTeamsMutation.isPending ||
+                      !newTeamPhone.trim() ||
+                      (newTeamScope === "specific_team" && !newTeamName.trim())
+                    }
                     className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs cursor-pointer"
                   >
                     Save
@@ -365,50 +495,61 @@ export default function ChannelsIntegrations() {
 
             {/* Configured Team Numbers List */}
             <div className="space-y-2">
-              {teamNumbers.map((team) => (
-                <div
-                  key={team.id}
-                  className={`p-3 rounded-xl border flex items-center justify-between gap-3 transition-colors ${
-                    team.isActive
-                      ? "bg-slate-50/70 border-slate-200"
-                      : "bg-slate-50/40 border-slate-200/60 opacity-60"
-                  }`}
-                >
-                  <div className="min-w-0 flex items-center gap-2 flex-wrap">
-                    <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      {team.teamName}
-                    </span>
-                    <span className="font-mono text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                      {team.phoneNumber}
-                    </span>
-                  </div>
+              {teamNumbers.map((team) => {
+                const isCompanyWide =
+                  team.scope === "all_teams" || team.teamName === "All Teams (Company-Wide)";
+                return (
+                  <div
+                    key={team.id}
+                    className={`p-3 rounded-xl border flex items-center justify-between gap-3 transition-colors ${
+                      team.isActive
+                        ? "bg-slate-50/70 border-slate-200"
+                        : "bg-slate-50/40 border-slate-200/60 opacity-60"
+                    }`}
+                  >
+                    <div className="min-w-0 flex items-center gap-2 flex-wrap">
+                      {isCompanyWide ? (
+                        <span className="text-[11px] font-black text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md flex items-center gap-1">
+                          <Building2 className="w-3 h-3 shrink-0" />
+                          <span>All Teams</span>
+                        </span>
+                      ) : (
+                        <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                          <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          {team.teamName}
+                        </span>
+                      )}
+                      <span className="font-mono text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                        {team.phoneNumber}
+                      </span>
+                    </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleTeamActive(team.id)}
-                      className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full border cursor-pointer ${
-                        team.isActive
-                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                          : "bg-slate-100 text-slate-500 border-slate-200"
-                      }`}
-                    >
-                      {team.isActive ? "Active" : "Paused"}
-                    </button>
-                    {isAdmin && teamNumbers.length > 1 && (
+                    <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => handleDeleteTeam(team.id)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                        title="Remove team number"
+                        onClick={() => handleToggleTeamActive(team.id)}
+                        className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full border cursor-pointer ${
+                          team.isActive
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-slate-100 text-slate-500 border-slate-200"
+                        }`}
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        {team.isActive ? "Active" : "Paused"}
                       </button>
-                    )}
+                      {isAdmin && teamNumbers.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTeam(team.id)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          title="Remove team number"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Subtle Webhook URL row */}
@@ -458,13 +599,177 @@ export default function ChannelsIntegrations() {
                   </div>
                   <div>
                     <h2 className="text-sm font-black text-slate-900">Email &amp; Gmail Lead Ingestion</h2>
-                    <p className="text-[11px] text-slate-500">Monitors your commercial inbox and filters RFQs via AI Intent Gate.</p>
+                    <p className="text-[11px] text-slate-500">
+                      Use one company-wide sales email for all teams, or assign dedicated inboxes per team.
+                    </p>
                   </div>
                 </div>
-                <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full border bg-blue-50 text-[#2B5BA8] border-blue-200 shrink-0">
-                  Filter: {intakeSettings?.emailFilterMode || "enforce"}
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full border bg-blue-50 text-[#2B5BA8] border-blue-200">
+                    Filter: {intakeSettings?.emailFilterMode || "enforce"}
+                  </span>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAddEmailForm((v) => !v)}
+                      className="px-3 py-1.5 rounded-xl bg-[#2B5BA8] hover:bg-[#234b8c] text-white text-xs font-bold flex items-center gap-1 cursor-pointer shadow-2xs"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Email</span>
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {/* Add New Team Email Inline Form */}
+              {showAddEmailForm && (
+                <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <p className="font-black text-slate-900 text-[11px] uppercase tracking-wider">New Email Inbox</p>
+                    <div className="inline-flex items-center bg-white p-0.5 rounded-lg border border-blue-200">
+                      <button
+                        type="button"
+                        onClick={() => setNewEmailScope("all_teams")}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                          newEmailScope === "all_teams"
+                            ? "bg-[#2B5BA8] text-white shadow-2xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        <Building2 className="w-3 h-3" />
+                        <span>All Teams</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewEmailScope("specific_team")}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                          newEmailScope === "specific_team"
+                            ? "bg-[#2B5BA8] text-white shadow-2xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        <Users className="w-3 h-3" />
+                        <span>Specific Team</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {newEmailScope === "all_teams" ? (
+                    <div className="space-y-1.5">
+                      <input
+                        type="email"
+                        value={newEmailAddress}
+                        onChange={(e) => setNewEmailAddress(e.target.value)}
+                        placeholder="Company Sales Email (e.g. sales@face.sa)"
+                        className="w-full px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-mono focus:outline-none focus:border-[#2B5BA8]"
+                      />
+                      <p className="text-[11px] text-slate-600">
+                        Shared across all teams — AI auto-classifies incoming RFQs and routes to the right team.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={newEmailTeamName}
+                        onChange={(e) => setNewEmailTeamName(e.target.value)}
+                        placeholder="Team / Division (e.g. FACEC Cabins)"
+                        className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs focus:outline-none focus:border-[#2B5BA8]"
+                      />
+                      <input
+                        type="email"
+                        value={newEmailAddress}
+                        onChange={(e) => setNewEmailAddress(e.target.value)}
+                        placeholder="Team Email (e.g. cabins@face.sa)"
+                        className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-mono focus:outline-none focus:border-[#2B5BA8]"
+                      />
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowAddEmailForm(false)}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold text-xs cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAddEmail}
+                      disabled={
+                        saveEmailsMutation.isPending ||
+                        !newEmailAddress.trim().includes("@") ||
+                        (newEmailScope === "specific_team" && !newEmailTeamName.trim())
+                      }
+                      className="px-3.5 py-1.5 rounded-lg bg-[#2B5BA8] hover:bg-[#234b8c] disabled:opacity-50 text-white font-bold text-xs cursor-pointer"
+                    >
+                      Save
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Configured Team Email Inboxes List */}
+              {teamEmails.length > 0 && (
+                <div className="space-y-2">
+                  {teamEmails.map((inbox) => {
+                    const isCompanyWide =
+                      inbox.scope === "all_teams" || inbox.teamName === "All Teams (Company-Wide)";
+                    return (
+                      <div
+                        key={inbox.id}
+                        className={`p-3 rounded-xl border flex items-center justify-between gap-3 transition-colors ${
+                          inbox.isActive
+                            ? "bg-slate-50/70 border-slate-200"
+                            : "bg-slate-50/40 border-slate-200/60 opacity-60"
+                        }`}
+                      >
+                        <div className="min-w-0 flex items-center gap-2 flex-wrap">
+                          {isCompanyWide ? (
+                            <span className="text-[11px] font-black text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md flex items-center gap-1">
+                              <Building2 className="w-3 h-3 shrink-0" />
+                              <span>All Teams</span>
+                            </span>
+                          ) : (
+                            <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                              <Users className="w-3.5 h-3.5 text-[#2B5BA8] shrink-0" />
+                              {inbox.teamName}
+                            </span>
+                          )}
+                          <span className="font-mono text-[11px] font-bold text-[#2B5BA8] bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md truncate">
+                            {inbox.emailAddress}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleEmailActive(inbox.id)}
+                            className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full border cursor-pointer ${
+                              inbox.isActive
+                                ? "bg-blue-50 text-[#2B5BA8] border-blue-200"
+                                : "bg-slate-100 text-slate-500 border-slate-200"
+                            }`}
+                          >
+                            {inbox.isActive ? "Active" : "Paused"}
+                          </button>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteEmail(inbox.id)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                              title="Remove email inbox"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
               {gmailConfig?.connected ? (
                 <div className="p-3.5 bg-blue-50/60 border border-blue-200 rounded-xl space-y-2.5 text-xs">
