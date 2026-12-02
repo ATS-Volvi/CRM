@@ -128,7 +128,7 @@ export const updateContact = async (req: Request, res: Response) => {
       return res.status(404).json({ message: "Contact not found" });
     }
 
-    const { firstName, lastName, email, phone, role, sourceChannel, accountId } = req.body;
+    const { firstName, lastName, email, phone, whatsappNumber, role, sourceChannel, accountId } = req.body;
 
     // Validate accountId if being changed
     if (accountId && accountId !== (contact as any).accountId) {
@@ -150,7 +150,8 @@ export const updateContact = async (req: Request, res: Response) => {
       ...(firstName !== undefined && { firstName }),
       ...(lastName !== undefined && { lastName }),
       ...(email !== undefined && { email }),
-      ...(phone !== undefined && { phone }),
+      ...(phone !== undefined && { phone, whatsappNumber: whatsappNumber !== undefined ? whatsappNumber : (phone || null) }),
+      ...(phone === undefined && whatsappNumber !== undefined && { whatsappNumber }),
       ...(role !== undefined && { role }),
       ...(sourceChannel !== undefined && { sourceChannel }),
       ...(accountId !== undefined && { accountId })
