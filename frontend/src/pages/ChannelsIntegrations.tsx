@@ -4,7 +4,6 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   MessageCircle,
   Mail,
-  Globe,
   Share2,
   Copy,
   Check,
@@ -252,7 +251,6 @@ export default function ChannelsIntegrations() {
       : window.location.origin;
 
   const waWebhookUrl = `${originBase}/api/v1/whatsapp/webhook`;
-  const webRfqWebhookUrl = `${originBase}/api/v1/public/leads`;
   const isAdmin = ["admin", "director", "sales_director", "sales_manager", "manager"].includes(
     (user?.role || "").toLowerCase()
   );
@@ -580,47 +578,8 @@ export default function ChannelsIntegrations() {
             </div>
           </div>
 
-          {/* 3. Website RFQ Forms (FaceWeb) */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-3.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
-                  <Globe className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-black text-slate-900">Website RFQ Forms (FaceWeb)</h2>
-                  <p className="text-[11px] text-slate-500">Direct lead ingestion from website forms &amp; interactive project map.</p>
-                </div>
-              </div>
-              <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Active
-              </span>
-            </div>
-
-            <div className="space-y-1">
-              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Public Ingestion Endpoint (POST)</p>
-              <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
-                <code className="text-[11px] text-slate-700 flex-1 truncate font-mono">{webRfqWebhookUrl}</code>
-                <button
-                  type="button"
-                  onClick={() => copyText("web", webRfqWebhookUrl)}
-                  className="shrink-0 text-slate-500 hover:text-slate-800 cursor-pointer"
-                  title="Copy Website endpoint"
-                >
-                  {copiedKey === "web" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                </button>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
-              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">✓ Rate Limited</span>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">✓ Honeypot Bot Shield</span>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">✓ Auto Ref # (LD-...)</span>
-            </div>
-          </div>
-
-          {/* 4. Social Channels (Instagram / Meta Ads) */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-3.5">
+          {/* 3. Social Channels (Instagram / Meta Ads) */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-3.5 lg:col-span-2">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-purple-50 text-purple-600">
