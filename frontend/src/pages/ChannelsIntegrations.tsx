@@ -49,7 +49,6 @@ export default function ChannelsIntegrations() {
   const [showAddTeamForm, setShowAddTeamForm] = useState(false);
   const [newTeamName, setNewTeamName] = useState("");
   const [newTeamPhone, setNewTeamPhone] = useState("");
-  const [newTeamOwnerId, setNewTeamOwnerId] = useState("");
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -72,17 +71,6 @@ export default function ChannelsIntegrations() {
     enabled: Boolean(token),
   });
 
-  // 2. Sales Reps / Managers list for optional Default Lead Owner picker
-  const { data: teamUsers = [] } = useQuery<any[]>({
-    queryKey: ["channelTeamUsers"],
-    queryFn: async () => {
-      const res = await apiClient.get("/salespersons");
-      const raw = res.data?.salespersons || res.data?.users || res.data?.data || res.data || [];
-      return Array.isArray(raw) ? raw : [];
-    },
-    enabled: Boolean(token),
-  });
-
   const saveTeamsMutation = useMutation({
     mutationFn: async (nextTeams: TeamWhatsAppNumber[]) => {
       const res = await apiClient.put("/whatsapp/team-numbers", { teams: nextTeams });
@@ -99,13 +87,10 @@ export default function ChannelsIntegrations() {
 
   const handleAddTeam = () => {
     if (!newTeamName.trim() || !newTeamPhone.trim()) return;
-    const owner = teamUsers.find((u: any) => u.id === newTeamOwnerId);
     const nextEntry: TeamWhatsAppNumber = {
       id: `team-${Date.now()}`,
       teamName: newTeamName.trim(),
       phoneNumber: newTeamPhone.trim(),
-      defaultOwnerId: owner?.id || null,
-      defaultOwnerName: owner ? (owner.name || owner.email) : "Auto-Assign (Assignment Engine)",
       isActive: true,
       isDefault: teamNumbers.length === 0,
     };
@@ -113,7 +98,6 @@ export default function ChannelsIntegrations() {
       onSuccess: () => {
         setNewTeamName("");
         setNewTeamPhone("");
-        setNewTeamOwnerId("");
         setShowAddTeamForm(false);
       },
     });
@@ -359,36 +343,22 @@ export default function ChannelsIntegrations() {
                     className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-500"
                   />
                 </div>
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                  <select
-                    value={newTeamOwnerId}
-                    onChange={(e) => setNewTeamOwnerId(e.target.value)}
-                    className="flex-1 px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs focus:outline-none focus:border-emerald-500"
+                <div className="flex items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddTeamForm(false)}
+                    className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold text-xs cursor-pointer"
                   >
-                    <option value="">Default Routing: Auto-Assign (Assignment Engine)</option>
-                    {teamUsers.map((u: any) => (
-                      <option key={u.id} value={u.id}>
-                        Route directly to: {u.name || u.email} ({u.role})
-                      </option>
-                    ))}
-                  </select>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleAddTeam}
-                      disabled={saveTeamsMutation.isPending || !newTeamName.trim() || !newTeamPhone.trim()}
-                      className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs cursor-pointer"
-                    >
-                      Save
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowAddTeamForm(false)}
-                      className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold text-xs cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  </div>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAddTeam}
+                    disabled={saveTeamsMutation.isPending || !newTeamName.trim() || !newTeamPhone.trim()}
+                    className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs cursor-pointer"
+                  >
+                    Save
+                  </button>
                 </div>
               </div>
             )}
@@ -404,19 +374,14 @@ export default function ChannelsIntegrations() {
                       : "bg-slate-50/40 border-slate-200/60 opacity-60"
                   }`}
                 >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
-                        <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        {team.teamName}
-                      </span>
-                      <span className="font-mono text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                        {team.phoneNumber}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-500">
-                      Lead Routing: <strong className="text-slate-700">{team.defaultOwnerName || "Auto-Assign (Assignment Engine)"}</strong>
-                    </p>
+                  <div className="min-w-0 flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      {team.teamName}
+                    </span>
+                    <span className="font-mono text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                      {team.phoneNumber}
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
