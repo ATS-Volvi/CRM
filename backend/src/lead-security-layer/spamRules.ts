@@ -74,7 +74,7 @@ export async function spamRules(lead: Record<string, any>, meta?: Record<string,
       }
     }
 
-    if (!skipDuplicateWindowCheck) {
+    if (!skipDuplicateWindowCheck && !lead?.rawPayload?.allowMultiServiceRepeat) {
       const sourceStr = `${meta?.source || ''} ${lead.source || ''} ${lead.sourceChannel || ''}`.toLowerCase();
       const isWebForm = sourceStr.includes('web') || sourceStr.includes('form') || sourceStr.includes('faceweb') || sourceStr.includes('rfq');
       

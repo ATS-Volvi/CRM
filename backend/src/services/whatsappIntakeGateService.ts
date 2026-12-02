@@ -31,6 +31,7 @@ export interface WhatsAppIntakeSession {
   messages: { text: string; direction: "inbound" | "outbound"; timestamp: string }[];
   leadId?: string | null;
   mergedIntoExistingLead?: boolean;
+  forceNewLead?: boolean;
   lastInboundAt?: string;
   nudgeSentAt?: string | null;
   escalatedAt?: string | null;
@@ -98,6 +99,22 @@ function hasSubstantiveScope(notes?: string): boolean {
 
 function isUrgentOrHumanRequest(text: string): boolean {
   return /\b(urgent|emergency|call\s*me|speak\s*to\s*(a\s*)?(human|agent|rep|manager)|talk\s*to\s*someone)\b|عاجل|طوارئ|اتصل\s*بي|كلمني/i.test(text || "");
+}
+
+function detectFaceService(text?: string | null): { id: string; name: string } | null {
+  if (!text) return null;
+  for (const svc of FACE_SERVICE_MATCHERS) {
+    if (svc.regex.test(text)) {
+      return { id: svc.id, name: svc.name };
+    }
+  }
+  return null;
+}
+
+function isExplicitNewRequirement(text?: string | null): boolean {
+  return /\b(new\s*(enquir|inquir|request|requirement|project|order|rfq|quote)|another\s*(project|site|request|requirement|service)|separate\s*(quote|enquir|inquir|project)|also\s*need)\b|طلب\s*جديد|مشروع\s*جديد|استفسار\s*جديد/i.test(
+    text || ""
+  );
 }
 
 // ─── Persist Sessions in WorkspaceSettings (zero DB migration needed) ─────────
@@ -408,7 +425,8 @@ export async function promoteIntakeSessionToLead(
   const targetStatus = options?.overrideStatus || "QUALIFIED";
 
   // Cross-Channel Deduplication: If this buyer already has an OPEN Lead (e.g., via Email), merge instead of duplicating!
-  if (settings.crossChannelDedupEnabled && Lead) {
+  // Skip merge when forceNewLead is true (e.g., repeat customer explicitly requesting a DIFFERENT FACE service).
+  if (settings.crossChannelDedupEnabled && !session.forceNewLead && Lead) {
     const existingOpenLead = await findExistingOpenLeadForCrossChannel(session.collected.email, session.phoneKey);
     if (existingOpenLead) {
       const existingId: string = existingOpenLead.id;
@@ -513,6 +531,7 @@ export async function promoteIntakeSessionToLead(
     rawPayload: {
       intakeSessionId: session.id,
       isRepeatCustomer: session.isRepeatCustomer,
+      allowMultiServiceRepeat: Boolean(session.forceNewLead),
       collected: session.collected,
       transcript
     }
@@ -634,7 +653,11 @@ export async function evaluateWhatsAppIntakeGate(params: {
     return { handled: false };
   }
 
-  // 1. If there is already an OPEN Lead or OPEN Deal -> DO NOT intercept; let normal live chat handle it!
+  // Load any active 'collecting' session first (e.g. mid-flow on a newly split requirement)
+  const sessions = await loadWhatsAppIntakeSessions();
+  let session = sessions.find((s) => s.phoneKey === pKey && s.status === "collecting");
+
+  // 1. Check if there is already an OPEN Lead or OPEN Deal
   const leadStatus = (matchingLead?.status || "").toUpperCase();
   const isLeadOpen =
     Boolean(matchingLead) &&
@@ -642,14 +665,50 @@ export async function evaluateWhatsAppIntakeGate(params: {
   const dealStatus = (matchingDeal?.status || "").toUpperCase();
   const isDealOpen = Boolean(matchingDeal) && !["WON", "LOST", "CLOSED"].includes(dealStatus);
 
-  if (isLeadOpen || isDealOpen) {
-    return { handled: false };
+  let autoSplitNewLead = false;
+
+  if ((isLeadOpen || isDealOpen) && !session) {
+    // Option A — Auto-Split on Different FACE Service, Explicit New Requirement, or 14-Day Dormant Open Lead:
+    // Normal follow-ups ("When is delivery?", "Send revised quote") bypass straight into live chat.
+    const incomingSvc = detectFaceService(msgBody);
+    const existingSvcId =
+      matchingLead?.qualificationData?.discoveryCall?.serviceId ||
+      detectFaceService(
+        [
+          matchingLead?.industry,
+          matchingLead?.requirements,
+          matchingLead?.body,
+          matchingDeal?.name
+        ]
+          .filter(Boolean)
+          .join(" ")
+      )?.id ||
+      null;
+
+    const isDifferentService = Boolean(incomingSvc && existingSvcId && incomingSvc.id !== existingSvcId);
+    const explicitNew = isExplicitNewRequirement(msgBody) && !isGreetingOnly(msgBody);
+
+    const lastTouchRaw =
+      matchingLead?.lastInboundAt || matchingLead?.updatedAt || matchingDeal?.updatedAt || null;
+    const daysSinceTouch = lastTouchRaw
+      ? (Date.now() - new Date(lastTouchRaw).getTime()) / (24 * 60 * 60 * 1000)
+      : 0;
+    const isDormantNewNeed = daysSinceTouch >= 14 && Boolean(incomingSvc);
+
+    if (isDifferentService || explicitNew || isDormantNewNeed) {
+      autoSplitNewLead = true;
+      console.log(
+        `[WhatsApp Intake Gate] Auto-splitting NEW Lead for active customer ${from} ` +
+        `(reason=${isDifferentService ? `different_service:${existingSvcId}->${incomingSvc?.id}` : explicitNew ? "explicit_new_requirement" : "dormant_14d"})`
+      );
+    } else {
+      // Normal follow-up on current open Lead/Deal -> let live chat handle it!
+      return { handled: false };
+    }
   }
 
-  // 2. Detect Repeat Customer (existing Contact OR past closed/converted Lead)
+  // 2. Detect Repeat Customer (existing Contact OR past/active Lead)
   const isRepeatCustomer = Boolean(matchingContact || matchingLead);
-  const sessions = await loadWhatsAppIntakeSessions();
-  let session = sessions.find((s) => s.phoneKey === pKey && s.status === "collecting");
 
   const nowIso = new Date().toISOString();
   const detectedLang: "en" | "ar" = isArabicText(msgBody) ? "ar" : (session?.language || "en");
@@ -682,6 +741,7 @@ export async function evaluateWhatsAppIntakeGate(params: {
       existingContactId: matchingContact?.id || null,
       existingAccountId: matchingContact?.accountId || matchingLead?.customerId || null,
       previousRepId,
+      forceNewLead: autoSplitNewLead,
       language: detectedLang,
       status: "collecting",
       collected: isRepeatCustomer
