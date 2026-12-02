@@ -60,61 +60,61 @@ export const globalSearch = async (req: Request, res: Response) => {
       models.Deal.findAll({
         where: {
           [Op.or]: [
-            { name: { [Op.like]: likeQuery } }
+            { name: { [likeOp]: likeQuery } }
           ]
         },
         limit: 10,
-        attributes: ["id", "name", "amount", "stageId", "accountId"]
-      }),
+        attributes: ["id", "name", "amount", "stageId", "customerId"]
+      }).catch(() => []),
       models.Quote.findAll({
         where: {
           [Op.or]: [
-            { quoteNumber: { [Op.like]: likeQuery } }
+            { quoteNumber: { [likeOp]: likeQuery } }
           ]
         },
         limit: 10,
         attributes: ["id", "quoteNumber", "totalAmount", "status", "version", "dealId"]
-      }),
+      }).catch(() => []),
       models.PurchaseOrder ? models.PurchaseOrder.findAll({
         where: {
           [Op.or]: [
-            { poNumber: { [Op.like]: likeQuery } }
+            { poNumber: { [likeOp]: likeQuery } }
           ]
         },
         limit: 10,
         attributes: ["id", "poNumber", "amount", "status", "quoteId"]
-      }) : Promise.resolve([]),
+      }).catch(() => []) : Promise.resolve([]),
       models.Task.findAll({
         where: {
           [Op.or]: [
-            { title: { [Op.like]: likeQuery } }
+            { title: { [likeOp]: likeQuery } }
           ]
         },
         limit: 5,
         attributes: ["id", "title", "priority", "dueDate"]
-      }),
+      }).catch(() => []),
       models.User.findAll({
         where: {
           [Op.or]: [
-            { name: { [Op.like]: likeQuery } },
-            { email: { [Op.like]: likeQuery } },
-            { department: { [Op.like]: likeQuery } }
+            { name: { [likeOp]: likeQuery } },
+            { email: { [likeOp]: likeQuery } },
+            { department: { [likeOp]: likeQuery } }
           ]
         },
         limit: 5,
         attributes: ["id", "name", "email", "role", "department", "territory"]
-      }),
+      }).catch(() => []),
       models.Asset ? models.Asset.findAll({
         where: {
           [Op.or]: [
-            { assetNumber: { [Op.like]: likeQuery } },
-            { name: { [Op.like]: likeQuery } },
-            { serialNumber: { [Op.like]: likeQuery } }
+            { assetNumber: { [likeOp]: likeQuery } },
+            { name: { [likeOp]: likeQuery } },
+            { serialNumber: { [likeOp]: likeQuery } }
           ]
         },
         limit: 10,
         attributes: ["id", "assetNumber", "name", "serialNumber", "status", "accountId", "orderId"]
-      }) : Promise.resolve([])
+      }).catch(() => []) : Promise.resolve([])
     ]);
 
     const assets = (assetsRes || []).map((a: any) => ({ ...a.toJSON(), entityType: "ASSET" }));
