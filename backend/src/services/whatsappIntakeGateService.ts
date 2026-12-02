@@ -86,7 +86,14 @@ function isArabicText(text: string): boolean {
 
 function isGreetingOnly(text: string): boolean {
   const cleaned = (text || "").trim().toLowerCase().replace(/[!.,?؟]/g, "");
-  return /^(hi|hello|hey|salam|assalam|assalamu\s*alaikum|marhaba|good\s*(morning|afternoon|evening)|السلام\s*عليكم|مرحبا|هلا|اهلا|صباح\s*الخير|مساء\s*الخير)$/.test(cleaned);
+  return /^(hi|hello|hey|yo|hlo|helo|hola|sup|ok|okay|yes|no|test|testing|service\s*needed|salam|assalam|assalamu\s*alaikum|marhaba|good\s*(morning|afternoon|evening)|السلام\s*عليكم|مرحبا|هلا|اهلا|صباح\s*الخير|مساء\s*الخير)$/.test(cleaned);
+}
+
+function hasSubstantiveScope(notes?: string): boolean {
+  const cleaned = (notes || "").trim();
+  if (cleaned.length < 30) return false;
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  return words.length >= 5;
 }
 
 function isUrgentOrHumanRequest(text: string): boolean {
@@ -222,17 +229,17 @@ function computeMissingFields(
 ): string[] {
   const required = settings?.whatsappRequiredFields || ["service", "location", "name", "company", "email"];
   const missing: string[] = [];
-  if (required.includes("service") && !collected.serviceName && !(collected.notes && collected.notes.length >= 15)) {
+  if (required.includes("service") && !collected.serviceName && !hasSubstantiveScope(collected.notes)) {
     missing.push("service");
   }
   if (required.includes("location") && !collected.location) {
     missing.push("location");
   }
-  if (!isRepeat) {
-    if (required.includes("name") && !collected.name) missing.push("name");
-    if (required.includes("company") && !collected.company) missing.push("company");
-    if (required.includes("email") && !collected.email) missing.push("email");
-  }
+  // Check contact/profile fields (repeat customers already have these pre-filled if present in CRM;
+  // if any required field like email is still missing, ask for it too!)
+  if (required.includes("name") && !collected.name) missing.push("name");
+  if (required.includes("company") && !collected.company) missing.push("company");
+  if (required.includes("email") && !collected.email) missing.push("email");
   return missing;
 }
 
@@ -710,14 +717,11 @@ export async function evaluateWhatsAppIntakeGate(params: {
   session.collected = await extractFieldsFromMessage(msgBody, session.collected, senderName);
   session.missingFields = computeMissingFields(session.collected, session.isRepeatCustomer, settings);
 
-  // Safety Net / Escape Hatch: attachment (BOQ/PDF/Image) or urgent/human request -> fast-track immediately!
+  // Safety Net / Escape Hatch: attachment (BOQ/PDF/Image) or explicit urgent/human request -> fast-track immediately!
+  // Otherwise, ALWAYS require all missingFields (Service, Location, Name/Company/Email) to be collected first.
   const shouldFastTrack =
     Boolean(mediaUrl) ||
-    isUrgentOrHumanRequest(msgBody) ||
-    (settings.whatsappRepeatFastTrack &&
-      session.isRepeatCustomer &&
-      !isGreetingOnly(msgBody) &&
-      (Boolean(session.collected.serviceName) || (session.collected.notes || "").length >= 15));
+    isUrgentOrHumanRequest(msgBody);
 
   if (session.missingFields.length === 0 || shouldFastTrack) {
     const newLeadId = await promoteIntakeSessionToLead(session, {
