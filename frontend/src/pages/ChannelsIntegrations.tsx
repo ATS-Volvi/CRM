@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   MessageCircle,
   Mail,
@@ -15,6 +15,9 @@ import {
   SlidersHorizontal,
   GitBranch,
   Plug,
+  Plus,
+  Trash2,
+  Users,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { MasterDataNav } from "../components/MasterDataNav";
@@ -23,14 +26,31 @@ import { DealAssignmentSettingsCard } from "../components/DealAssignmentSettings
 import { CommissionSplitAndTiersCard } from "../components/CommissionSplitAndTiersCard";
 import { apiClient } from "../lib/apiClient";
 
+interface TeamWhatsAppNumber {
+  id: string;
+  teamName: string;
+  phoneNumber: string;
+  defaultOwnerId?: string | null;
+  defaultOwnerName?: string | null;
+  isActive: boolean;
+  isDefault?: boolean;
+}
+
 export default function ChannelsIntegrations() {
   const { token, user } = useAuth();
+  const queryClient = useQueryClient();
   const [activeSubTab, setActiveSubTab] = useState<"channels" | "routing">("channels");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [authCode, setAuthCode] = useState("");
   const [showCodeInput, setShowCodeInput] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  // Add Team WhatsApp Number form state
+  const [showAddTeamForm, setShowAddTeamForm] = useState(false);
+  const [newTeamName, setNewTeamName] = useState("");
+  const [newTeamPhone, setNewTeamPhone] = useState("");
+  const [newTeamOwnerId, setNewTeamOwnerId] = useState("");
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -43,7 +63,80 @@ export default function ChannelsIntegrations() {
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
-  // 1. Live WhatsApp Channel Health & Company Number (no secrets exposed)
+  // 1. Multi-Team WhatsApp Numbers
+  const { data: teamNumbers = [] } = useQuery<TeamWhatsAppNumber[]>({
+    queryKey: ["whatsappTeamNumbers"],
+    queryFn: async () => {
+      const res = await apiClient.get("/whatsapp/team-numbers");
+      return Array.isArray(res.data?.teams) ? res.data.teams : [];
+    },
+    enabled: Boolean(token),
+  });
+
+  // 2. Sales Reps / Managers list for optional Default Lead Owner picker
+  const { data: teamUsers = [] } = useQuery<any[]>({
+    queryKey: ["channelTeamUsers"],
+    queryFn: async () => {
+      const res = await apiClient.get("/users");
+      const raw = res.data?.users || res.data || [];
+      return Array.isArray(raw) ? raw : [];
+    },
+    enabled: Boolean(token),
+  });
+
+  const saveTeamsMutation = useMutation({
+    mutationFn: async (nextTeams: TeamWhatsAppNumber[]) => {
+      const res = await apiClient.put("/whatsapp/team-numbers", { teams: nextTeams });
+      return (res.data?.teams || nextTeams) as TeamWhatsAppNumber[];
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["whatsappTeamNumbers"] });
+      showToast("Team WhatsApp numbers updated.");
+    },
+    onError: (err: any) => {
+      showToast(err?.response?.data?.error || err?.message || "Failed to update team numbers.");
+    },
+  });
+
+  const handleAddTeam = () => {
+    if (!newTeamName.trim() || !newTeamPhone.trim()) return;
+    const owner = teamUsers.find((u: any) => u.id === newTeamOwnerId);
+    const nextEntry: TeamWhatsAppNumber = {
+      id: `team-${Date.now()}`,
+      teamName: newTeamName.trim(),
+      phoneNumber: newTeamPhone.trim(),
+      defaultOwnerId: owner?.id || null,
+      defaultOwnerName: owner ? (owner.name || owner.email) : "Auto-Assign (Assignment Engine)",
+      isActive: true,
+      isDefault: teamNumbers.length === 0,
+    };
+    saveTeamsMutation.mutate([...teamNumbers, nextEntry], {
+      onSuccess: () => {
+        setNewTeamName("");
+        setNewTeamPhone("");
+        setNewTeamOwnerId("");
+        setShowAddTeamForm(false);
+      },
+    });
+  };
+
+  const handleToggleTeamActive = (id: string) => {
+    const updated = teamNumbers.map((t) =>
+      t.id === id ? { ...t, isActive: !t.isActive } : t
+    );
+    saveTeamsMutation.mutate(updated);
+  };
+
+  const handleDeleteTeam = (id: string) => {
+    if (teamNumbers.length <= 1) {
+      showToast("At least one primary team WhatsApp number is required.");
+      return;
+    }
+    const updated = teamNumbers.filter((t) => t.id !== id);
+    saveTeamsMutation.mutate(updated);
+  };
+
+  // 3. Live WhatsApp Webhook URL (from health endpoint)
   const { data: waHealth } = useQuery({
     queryKey: ["whatsappChannelHealth"],
     queryFn: async () => {
@@ -56,7 +149,7 @@ export default function ChannelsIntegrations() {
     enabled: Boolean(token),
   });
 
-  // 2. Live AI Intake Settings (for Email Filter Mode badge)
+  // 4. Live AI Intake Settings (for Email Filter Mode badge)
   const { data: intakeSettings } = useQuery({
     queryKey: ["aiIntakeSettings"],
     queryFn: async () => {
@@ -66,7 +159,7 @@ export default function ChannelsIntegrations() {
     enabled: Boolean(token),
   });
 
-  // 3. Gmail Connector Status
+  // 5. Gmail Connector Status
   const { data: gmailConfig, refetch: refetchGmail } = useQuery({
     queryKey: ["gmailStatus"],
     queryFn: async () => {
@@ -184,7 +277,7 @@ export default function ChannelsIntegrations() {
           <div>
             <h1 className="text-lg font-black text-slate-900">Channels &amp; Integrations</h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Connect your official company WhatsApp number, Email inbox, and Website RFQ forms into one unified sales pipeline.
+              Assign WhatsApp Business numbers per team or division, connect commercial email inboxes, and manage website RFQ ingestion.
             </p>
           </div>
         </div>
@@ -222,7 +315,7 @@ export default function ChannelsIntegrations() {
       {/* TAB 1: CONNECTED CHANNELS */}
       {activeSubTab === "channels" ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {/* 1. WhatsApp Business Channel */}
+          {/* 1. Team WhatsApp Numbers (Multi-Team Production Card) */}
           <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5">
@@ -230,92 +323,147 @@ export default function ChannelsIntegrations() {
                   <MessageCircle className="w-4 h-4" />
                 </div>
                 <div>
-                  <h2 className="text-sm font-black text-slate-900">WhatsApp Business Channel</h2>
-                  <p className="text-[11px] text-slate-500">1 official company number shared across your sales team.</p>
-                </div>
-              </div>
-              {waChannel && (
-                <span
-                  className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full border shrink-0 ${
-                    waChannel.provider === "unconfigured"
-                      ? "bg-slate-100 text-slate-600 border-slate-200"
-                      : waChannel.isSandbox
-                      ? "bg-amber-50 text-amber-800 border-amber-200"
-                      : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                  }`}
-                >
-                  {waChannel.provider === "unconfigured"
-                    ? "Not Configured"
-                    : waChannel.isSandbox
-                    ? "Sandbox Testing"
-                    : "Live Company Number"}
-                </span>
-              )}
-            </div>
-
-            <div className="p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-3">
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div>
-                  <p className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider">Active Company Number</p>
-                  <p className="font-mono font-bold text-slate-900 mt-0.5">{waChannel?.activeNumber || "Loading..."}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider">Provider</p>
-                  <p className="font-bold text-slate-900 mt-0.5">
-                    {waChannel?.provider === "twilio"
-                      ? "Twilio WhatsApp API"
-                      : waChannel?.provider === "meta"
-                      ? "Meta WhatsApp Cloud API"
-                      : "Not Configured"}
+                  <h2 className="text-sm font-black text-slate-900">Team WhatsApp Numbers</h2>
+                  <p className="text-[11px] text-slate-500">
+                    Assign each sales team or division its official WhatsApp number for automatic inbound routing &amp; replies.
                   </p>
                 </div>
               </div>
-
-              <div className="space-y-1">
-                <p className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider">
-                  Inbound Webhook URL (POST)
-                </p>
-                <div className="flex items-center gap-2 bg-white border border-emerald-300 rounded-lg px-3 py-1.5">
-                  <code className="text-[11px] text-slate-700 flex-1 truncate font-mono">{waWebhookUrl}</code>
-                  <button
-                    type="button"
-                    onClick={() => copyText("wa", waWebhookUrl)}
-                    className="shrink-0 text-emerald-600 hover:text-emerald-800 cursor-pointer"
-                    title="Copy WhatsApp webhook URL"
-                  >
-                    {copiedKey === "wa" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-              </div>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddTeamForm((v) => !v)}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Team</span>
+                </button>
+              )}
             </div>
 
-            <div className="space-y-1.5 text-[11px]">
-              {[
-                {
-                  done: waChannel?.provider !== "unconfigured" && Boolean(waChannel),
-                  label: "API credentials stored securely in server environment variables",
-                },
-                {
-                  done: Boolean(waChannel?.signatureVerificationActive),
-                  label: "Twilio webhook signature verification active in production",
-                },
-                {
-                  done: Boolean(waChannel && !waChannel.isSandbox && waChannel.provider !== "unconfigured"),
-                  label: waChannel?.isSandbox
-                    ? "Switch Render TWILIO_WHATSAPP_NUMBER from Sandbox to dedicated FACE number to go live"
-                    : "Dedicated company WhatsApp number live",
-                },
-              ].map((step, i) => (
+            {/* Add New Team Number Inline Form */}
+            {showAddTeamForm && (
+              <div className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-2.5 text-xs">
+                <p className="font-black text-emerald-950 text-[11px] uppercase tracking-wider">New Team WhatsApp Number</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={newTeamName}
+                    onChange={(e) => setNewTeamName(e.target.value)}
+                    placeholder="Team / Division (e.g. FACEC Cabins)"
+                    className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs focus:outline-none focus:border-emerald-500"
+                  />
+                  <input
+                    type="text"
+                    value={newTeamPhone}
+                    onChange={(e) => setNewTeamPhone(e.target.value)}
+                    placeholder="WhatsApp Number (e.g. +966501234567)"
+                    className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <select
+                    value={newTeamOwnerId}
+                    onChange={(e) => setNewTeamOwnerId(e.target.value)}
+                    className="flex-1 px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="">Default Routing: Auto-Assign (Assignment Engine)</option>
+                    {teamUsers.map((u: any) => (
+                      <option key={u.id} value={u.id}>
+                        Route directly to: {u.name || u.email} ({u.role})
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleAddTeam}
+                      disabled={saveTeamsMutation.isPending || !newTeamName.trim() || !newTeamPhone.trim()}
+                      className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs cursor-pointer"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddTeamForm(false)}
+                      className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold text-xs cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Configured Team Numbers List */}
+            <div className="space-y-2">
+              {teamNumbers.map((team) => (
                 <div
-                  key={i}
-                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg ${
-                    step.done ? "bg-emerald-50/70 text-emerald-900" : "bg-amber-50/80 text-amber-900"
+                  key={team.id}
+                  className={`p-3 rounded-xl border flex items-center justify-between gap-3 transition-colors ${
+                    team.isActive
+                      ? "bg-slate-50/70 border-slate-200"
+                      : "bg-slate-50/40 border-slate-200/60 opacity-60"
                   }`}
                 >
-                  <CheckCircle className={`w-3.5 h-3.5 shrink-0 ${step.done ? "text-emerald-600" : "text-amber-500"}`} />
-                  <span>{step.label}</span>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                        <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        {team.teamName}
+                      </span>
+                      <span className="font-mono text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                        {team.phoneNumber}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      Lead Routing: <strong className="text-slate-700">{team.defaultOwnerName || "Auto-Assign (Assignment Engine)"}</strong>
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleTeamActive(team.id)}
+                      className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full border cursor-pointer ${
+                        team.isActive
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : "bg-slate-100 text-slate-500 border-slate-200"
+                      }`}
+                    >
+                      {team.isActive ? "Active" : "Paused"}
+                    </button>
+                    {isAdmin && teamNumbers.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTeam(team.id)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        title="Remove team number"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
+            </div>
+
+            {/* Subtle Webhook URL row */}
+            <div className="space-y-1 pt-1">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                Inbound Webhook Endpoint (POST)
+              </p>
+              <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
+                <code className="text-[11px] text-slate-600 flex-1 truncate font-mono">{waWebhookUrl}</code>
+                <button
+                  type="button"
+                  onClick={() => copyText("wa", waWebhookUrl)}
+                  className="shrink-0 text-slate-500 hover:text-emerald-700 cursor-pointer"
+                  title="Copy WhatsApp webhook URL"
+                >
+                  {copiedKey === "wa" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              </div>
             </div>
 
             <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
@@ -489,7 +637,7 @@ export default function ChannelsIntegrations() {
             </div>
 
             <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200/80 rounded-xl p-3">
-              When you launch Meta or Instagram campaigns, connect your Meta Page token in Render to route DMs through the exact same pre-qualification bot and cross-channel deduplication engine.
+              Connect your Meta Business Page to route Instagram DMs and Facebook Lead Ads through the same pre-qualification bot and cross-channel deduplication engine.
             </p>
           </div>
         </div>

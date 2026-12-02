@@ -30,10 +30,20 @@ export const normalizeWhatsAppRecipient = (rawPhone: string): string => {
   return `+${cleaned}`;
 };
 
-export const sendWhatsAppMessage = async (toPhone: string, text: string, mediaUrl?: string) => {
+export const sendWhatsAppMessage = async (
+  toPhone: string,
+  text: string,
+  mediaUrl?: string,
+  fromNumberOverride?: string
+) => {
   const accountSid = (process.env.TWILIO_ACCOUNT_SID || "").trim();
   const authToken = (process.env.TWILIO_AUTH_TOKEN || "").trim();
-  const twilioNumber = (process.env.TWILIO_WHATSAPP_NUMBER || process.env.TWILIO_PHONE_NUMBER || "whatsapp:+14155238886").trim();
+  const twilioNumber = (
+    fromNumberOverride ||
+    process.env.TWILIO_WHATSAPP_NUMBER ||
+    process.env.TWILIO_PHONE_NUMBER ||
+    "whatsapp:+14155238886"
+  ).trim();
 
   // Format the phone number with correct country code
   const recipientE164 = normalizeWhatsAppRecipient(toPhone);

@@ -9,7 +9,13 @@ import {
   promoteIntakeSessionToLead,
   runWhatsAppIntakeSweep
 } from "../services/whatsappIntakeGateService";
-import { getIntakeSettings, saveIntakeSettings } from "../services/intakeSettingsService";
+import {
+  getIntakeSettings,
+  saveIntakeSettings,
+  getTeamWhatsAppNumbers,
+  saveTeamWhatsAppNumbers,
+  findTeamByInboundNumber
+} from "../services/intakeSettingsService";
 import { checkRecordAccess } from "../services/handoffAccessService";
 import { assignLead } from "../services/assignmentEngine";
 import { extractLeadDetailsFromText } from "../services/aiLeadExtraction";
@@ -845,6 +851,11 @@ export const handleIncomingWebhook = async (req: Request, res: Response) => {
     // auto-qualifies repeat customers without open deals. Active open Leads/Deals
     // bypass this gate and flow straight into live chat below.
     try {
+      const inboundTo =
+        (body?.To ? String(body.To).replace(/^whatsapp:/i, "") : "") ||
+        (body?.entry?.[0]?.changes?.[0]?.value?.metadata?.display_phone_number || "");
+      const matchedTeam = inboundTo ? await findTeamByInboundNumber(inboundTo).catch(() => null) : null;
+
       const gateRes = await evaluateWhatsAppIntakeGate({
         from,
         senderName,
@@ -852,7 +863,14 @@ export const handleIncomingWebhook = async (req: Request, res: Response) => {
         mediaUrl: typeof mediaUrl !== "undefined" ? mediaUrl : null,
         matchingLead,
         matchingContact,
-        matchingDeal
+        matchingDeal,
+        teamChannel: matchedTeam
+          ? {
+              teamName: matchedTeam.teamName,
+              phoneNumber: matchedTeam.phoneNumber,
+              defaultOwnerId: matchedTeam.defaultOwnerId || null
+            }
+          : null
       });
 
       if (gateRes.handled) {
@@ -1342,6 +1360,32 @@ export const updateAiIntakeSettings = async (req: Request, res: Response) => {
     res.json({ settings });
   } catch (error: any) {
     console.error("[IntakeSettings] updateAiIntakeSettings error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const getWhatsAppTeamNumbers = async (_req: Request, res: Response) => {
+  try {
+    const teams = await getTeamWhatsAppNumbers();
+    res.json({ teams });
+  } catch (error: any) {
+    console.error("[WhatsAppTeams] getWhatsAppTeamNumbers error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const updateWhatsAppTeamNumbers = async (req: Request, res: Response) => {
+  try {
+    const role = ((req as any).user?.role || "").toLowerCase();
+    const allowed = ["admin", "director", "sales_director", "sales_manager", "manager", "team_lead"];
+    if (role && !allowed.includes(role)) {
+      return res.status(403).json({ error: "Only administrators or managers can update team WhatsApp numbers." });
+    }
+    const list = Array.isArray(req.body?.teams) ? req.body.teams : [];
+    const teams = await saveTeamWhatsAppNumbers(list);
+    res.json({ teams });
+  } catch (error: any) {
+    console.error("[WhatsAppTeams] updateWhatsAppTeamNumbers error:", error);
     res.status(500).json({ error: error.message });
   }
 };

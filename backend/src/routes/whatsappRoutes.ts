@@ -18,6 +18,8 @@ import {
   sweepWhatsAppIntakeSessions,
   getAiIntakeSettings,
   updateAiIntakeSettings,
+  getWhatsAppTeamNumbers,
+  updateWhatsAppTeamNumbers,
 } from "../controllers/whatsappController";
 import { authMiddleware } from "../middleware/auth";
 
@@ -41,6 +43,8 @@ router.post("/intake-sessions/:id/promote", authMiddleware, promoteWhatsAppIntak
 router.post("/intake-sessions/:id/dismiss", authMiddleware, dismissWhatsAppIntakeSession);
 router.get("/intake-settings", authMiddleware, getAiIntakeSettings);
 router.put("/intake-settings", authMiddleware, updateAiIntakeSettings);
+router.get("/team-numbers", authMiddleware, getWhatsAppTeamNumbers);
+router.put("/team-numbers", authMiddleware, updateWhatsAppTeamNumbers);
 
 // Diagnostics & Error Logging Endpoints
 router.get("/health", authMiddleware, getHealth);

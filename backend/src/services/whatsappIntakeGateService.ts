@@ -32,6 +32,11 @@ export interface WhatsAppIntakeSession {
   leadId?: string | null;
   mergedIntoExistingLead?: boolean;
   forceNewLead?: boolean;
+  teamChannel?: {
+    teamName: string;
+    phoneNumber: string;
+    defaultOwnerId?: string | null;
+  } | null;
   lastInboundAt?: string;
   nudgeSentAt?: string | null;
   escalatedAt?: string | null;
@@ -580,6 +585,8 @@ export async function promoteIntakeSessionToLead(
     };
     if (session.previousRepId) {
       updatePayload.assignedToId = session.previousRepId;
+    } else if (session.teamChannel?.defaultOwnerId) {
+      updatePayload.assignedToId = session.teamChannel.defaultOwnerId;
     }
     if (session.existingAccountId) {
       updatePayload.customerId = session.existingAccountId;
@@ -640,7 +647,7 @@ export async function promoteIntakeSessionToLead(
       session.language === "ar"
         ? `شكراً ${firstName}! تم استلام جميع تفاصيل طلبك وتسجيله${refNumber ? ` برقم مرجعي: ${refNumber}` : ""} وتحويله مباشرة لفريق المبيعات. سنتواصل معك قريباً بعرض السعر.`
         : `Thank you ${firstName}! We have all your details and registered your enquiry${refNumber ? ` under Ref: ${refNumber}` : ""}. Please share this reference if you or a colleague follow up with our team — we will contact you shortly with your quotation.`;
-    await sendWhatsAppMessage(session.phone, confirmMsg).catch((err: any) =>
+    await sendWhatsAppMessage(session.phone, confirmMsg, undefined, session.teamChannel?.phoneNumber).catch((err: any) =>
       console.warn("[WhatsAppIntake] Could not send confirmation reply:", err.message)
     );
   }
@@ -662,8 +669,13 @@ export async function evaluateWhatsAppIntakeGate(params: {
   matchingLead: any | null;
   matchingContact: any | null;
   matchingDeal: any | null;
+  teamChannel?: {
+    teamName: string;
+    phoneNumber: string;
+    defaultOwnerId?: string | null;
+  } | null;
 }): Promise<{ handled: boolean; leadId?: string | null; action?: string }> {
-  const { from, senderName, msgBody, mediaUrl, matchingLead, matchingContact, matchingDeal } = params;
+  const { from, senderName, msgBody, mediaUrl, matchingLead, matchingContact, matchingDeal, teamChannel } = params;
   const pKey = getPhoneKey(from);
   if (pKey.length < 7) return { handled: false };
 
@@ -762,6 +774,7 @@ export async function evaluateWhatsAppIntakeGate(params: {
       existingAccountId: matchingContact?.accountId || matchingLead?.customerId || null,
       previousRepId,
       forceNewLead: autoSplitNewLead,
+      teamChannel: teamChannel || null,
       language: detectedLang,
       status: "collecting",
       collected: isRepeatCustomer
@@ -839,7 +852,7 @@ export async function evaluateWhatsAppIntakeGate(params: {
   session.updatedAt = new Date().toISOString();
   await saveWhatsAppIntakeSessions(sessions);
 
-  await sendWhatsAppMessage(from, followUpText).catch((err: any) =>
+  await sendWhatsAppMessage(from, followUpText, undefined, session.teamChannel?.phoneNumber).catch((err: any) =>
     console.warn("[WhatsAppIntake] Failed to send missing-details prompt:", err.message)
   );
 
