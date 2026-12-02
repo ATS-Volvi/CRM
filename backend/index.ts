@@ -43,6 +43,9 @@ const startServer = async () => {
     if (sequelize.models.TeamBreakPolicy) {
       await sequelize.models.TeamBreakPolicy.sync().catch(err => console.warn("TeamBreakPolicy sync warning:", err));
     }
+    if (sequelize.models.ProjectSiteLocation) {
+      await sequelize.models.ProjectSiteLocation.sync().catch(err => console.warn("ProjectSiteLocation sync warning:", err));
+    }
     await sequelize.query('ALTER TABLE "UserAttendances" ADD COLUMN IF NOT EXISTS "currentBreakStart" TIMESTAMP;').catch(() => {});
     await sequelize.query('ALTER TABLE "UserAttendances" ADD COLUMN IF NOT EXISTS "totalBreakMinutes" INTEGER DEFAULT 0;').catch(() => {});
     await sequelize.query('ALTER TABLE "UserAttendances" ADD COLUMN IF NOT EXISTS "netDurationMinutes" INTEGER;').catch(() => {});
@@ -72,45 +75,80 @@ const startServer = async () => {
     const { logInboundAuthStartupWarning } = require("./src/controllers/emailController");
     logInboundAuthStartupWarning();
 
-    // Setup simple cron job for checking overdue tasks every hour
-    // (Using 1 hour = 3600000 ms)
-    setInterval(() => {
-      checkOverdueTasks().catch(console.error);
-      processScheduledEmails().catch(console.error);
-      processQuoteFollowUps().catch(console.error);
-    }, 3600000);
+    // Multi-instance scale guard: set ENABLE_BACKGROUND_SCHEDULERS=false on additional web replicas
+    // so periodic jobs only execute on a single designated instance.
+    const enableSchedulers = (process.env.ENABLE_BACKGROUND_SCHEDULERS || "true").toLowerCase() !== "false";
 
-    // Start Quote Expiry Scheduler
-    const { startExpiryScheduler } = require("./src/services/expiryScheduler");
-    startExpiryScheduler();
-    
-    // Start Scheduled Weekly Snapshot Reports
-    const { startReportScheduler } = require("./src/services/scheduledReportService");
-    startReportScheduler();
+    if (enableSchedulers) {
+      // Setup simple cron job for checking overdue tasks every hour
+      // (Using 1 hour = 3600000 ms)
+      const hourlyTimer = setInterval(() => {
+        checkOverdueTasks().catch(console.error);
+        processScheduledEmails().catch(console.error);
+        processQuoteFollowUps().catch(console.error);
+      }, 3600000);
+      if (hourlyTimer.unref) hourlyTimer.unref();
 
-    // Start Lead Connector Scheduler
-    const { startConnectorScheduler } = require("./src/services/connectorScheduler");
-    startConnectorScheduler();
+      // Start Quote Expiry Scheduler
+      const { startExpiryScheduler } = require("./src/services/expiryScheduler");
+      startExpiryScheduler();
+      
+      // Start Scheduled Weekly Snapshot Reports
+      const { startReportScheduler } = require("./src/services/scheduledReportService");
+      startReportScheduler();
 
-    // Start Temperature Scheduler
-    const { startTemperatureScheduler } = require("./src/services/temperatureScheduler");
-    startTemperatureScheduler();
+      // Start Lead Connector Scheduler
+      const { startConnectorScheduler } = require("./src/services/connectorScheduler");
+      startConnectorScheduler();
 
-    // Start Campaign Message Scheduler
-    const { startCampaignMessageScheduler } = require("./src/services/campaignMessageScheduler");
-    startCampaignMessageScheduler();
+      // Start Temperature Scheduler
+      const { startTemperatureScheduler } = require("./src/services/temperatureScheduler");
+      startTemperatureScheduler();
 
-    // Start Site Inspection Stage B Automation Scanner
-    const { startAutomationScheduler } = require("./src/services/siteInspectionAutomationScanner");
-    startAutomationScheduler();
+      // Start Campaign Message Scheduler
+      const { startCampaignMessageScheduler } = require("./src/services/campaignMessageScheduler");
+      startCampaignMessageScheduler();
 
-    // Start Work Order Notification Poller Scheduler (60s)
-    const { startWorkOrderNotificationScheduler, validateWorkOrderNotificationConfigOnStartup } = require("./src/services/workOrderNotificationService");
-    validateWorkOrderNotificationConfigOnStartup();
-    startWorkOrderNotificationScheduler();
+      // Start Site Inspection Stage B Automation Scanner
+      const { startAutomationScheduler } = require("./src/services/siteInspectionAutomationScanner");
+      startAutomationScheduler();
+
+      // Start Work Order Notification Poller Scheduler (60s)
+      const { startWorkOrderNotificationScheduler, validateWorkOrderNotificationConfigOnStartup } = require("./src/services/workOrderNotificationService");
+      validateWorkOrderNotificationConfigOnStartup();
+      startWorkOrderNotificationScheduler();
+
+      // Start WhatsApp Abandoned Intake Auto-Nudge & Escalation Scheduler (5m)
+      const { startWhatsAppIntakeScheduler } = require("./src/services/whatsappIntakeGateService");
+      startWhatsAppIntakeScheduler();
+    } else {
+      console.log("[STARTUP] Background schedulers disabled on this replica (ENABLE_BACKGROUND_SCHEDULERS=false).");
+    }
   } catch (error) {
     console.error("Failed during background startup tasks:", error);
   }
 };
+
+// Graceful shutdown for zero-downtime cloud deploys (Render / Docker / K8s)
+const gracefulShutdown = (signal: string) => {
+  console.log(`[SHUTDOWN] Received ${signal}. Closing HTTP server and database connections...`);
+  server.close(async () => {
+    try {
+      await sequelize.close();
+      console.log("[SHUTDOWN] Clean shutdown complete.");
+      process.exit(0);
+    } catch (err) {
+      console.error("[SHUTDOWN] Error closing DB:", err);
+      process.exit(1);
+    }
+  });
+  setTimeout(() => {
+    console.warn("[SHUTDOWN] Forced exit after 10s timeout.");
+    process.exit(1);
+  }, 10000).unref();
+};
+
+process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
+process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 
 startServer();

@@ -198,6 +198,67 @@ export const promoteHeldEmail = async (req: Request, res: Response) => {
 
     let newLeadId: string | null = null;
     try {
+      // If sender has an existing open lead, attach directly as activity instead of creating a duplicate lead!
+      const { Lead } = sequelize.models;
+      const isSqlite = typeof (sequelize as any).getDialect === 'function' && (sequelize as any).getDialect() === 'sqlite';
+      const likeOp = isSqlite ? Op.like : Op.iLike;
+      const cleanSenderEmail = (email || '').trim().toLowerCase();
+
+      let targetOpenLead: any = null;
+      if (cleanSenderEmail) {
+        targetOpenLead = await Lead.findOne({
+          where: {
+            email: { [likeOp]: cleanSenderEmail },
+            status: {
+              [Op.notIn]: ['Won', 'Lost', 'Closed', 'Closed Won', 'Closed Lost', 'Not Converted', 'Archived']
+            }
+          },
+          order: [['updatedAt', 'DESC'], ['createdAt', 'DESC']]
+        });
+      }
+
+      const openLeadId = targetOpenLead ? targetOpenLead.id : null;
+      if (openLeadId) {
+        const { attachEmailToLeadActivity } = require('../lead-security-layer/intentFilter/attachActivity');
+        await attachEmailToLeadActivity({
+          leadId: openLeadId,
+          subject,
+          body: message,
+          createdById: userId,
+          channelSource: 'email'
+        });
+
+        await FlaggedLead.update(
+          {
+            disposition: 'promoted',
+            promotedLeadId: openLeadId,
+            reviewedById: userId,
+            reviewedAt: new Date(),
+            reviewed: true,
+          },
+          { where: { id: heldId } }
+        );
+
+        if (addSenderToAllowlist && email) {
+          try {
+            await (SenderRule as any).create({
+              id: require('crypto').randomUUID(),
+              type: 'allow',
+              matchType: 'email',
+              value: email,
+              reason: 'Promoted by user to allowlist',
+              createdById: userId
+            });
+          } catch (ruleErr) {}
+        }
+
+        return res.json({
+          success: true,
+          leadId: openLeadId,
+          message: 'Held email attached to existing open lead',
+        });
+      }
+
       // Ingest as genuine Lead with bypass flag so it is not re-filtered
       newLeadId = await ingestLead({
         firstName: firstName || 'Inbound',

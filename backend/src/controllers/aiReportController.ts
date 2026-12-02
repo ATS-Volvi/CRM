@@ -412,7 +412,7 @@ Respond ONLY with a valid JSON object matching the schema inside a \`\`\`json ma
           headers: {
             "Authorization": `Bearer ${openRouterKey}`,
             "Content-Type": "application/json",
-            "HTTP-Referer": "http://localhost:5173",
+            "HTTP-Referer": process.env.FRONTEND_URL || process.env.BASE_URL || "http://localhost:5173",
             "X-Title": "Nexus CRM"
           },
           body: JSON.stringify({

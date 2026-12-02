@@ -24,6 +24,11 @@ export interface SpamVerdict {
 }
 
 export async function spamRules(lead: Record<string, any>, meta?: Record<string, any>): Promise<SpamVerdict> {
+  // WhatsApp AI Intake already verified this customer interactively (asked & collected required details) — never reject them.
+  if (lead?.rawPayload?.whatsappIntakeVerified === true) {
+    return { isSpam: false };
+  }
+
   // Accepts either raw inbound payloads (name/message) or the Lead schema's
   // own fields (firstName/lastName, body) so this works for both public form
   // submissions and internal Lead objects without breaking either.
@@ -74,11 +79,21 @@ export async function spamRules(lead: Record<string, any>, meta?: Record<string,
       }
     }
 
-    if (!skipDuplicateWindowCheck) {
+    if (!skipDuplicateWindowCheck && !lead?.rawPayload?.allowMultiServiceRepeat) {
+      const sourceStr = `${meta?.source || ''} ${lead.source || ''} ${lead.sourceChannel || ''}`.toLowerCase();
+      const isWebForm = sourceStr.includes('web') || sourceStr.includes('form') || sourceStr.includes('faceweb') || sourceStr.includes('rfq');
+      
+      // For public website forms, allow multiple plant quotes and testing while suppressing accidental double-clicks (5-second debounce).
+      // For general non-form channels, throttle duplicates within 30 seconds.
+      const duplicateWindowMs = isWebForm ? 5 * 1000 : 30 * 1000;
+
+      const normalizedEmail = String(lead.email).toLowerCase().trim();
       const recentDuplicate = await Lead.findOne({
         where: {
-          email: lead.email,
-          createdAt: { [Op.gte]: new Date(Date.now() - 5 * 60 * 1000) },
+          [Op.and]: [
+            sequelize.where(sequelize.fn('LOWER', sequelize.col('email')), normalizedEmail),
+            { createdAt: { [Op.gte]: new Date(Date.now() - duplicateWindowMs) } },
+          ],
         },
       });
       if (recentDuplicate) {

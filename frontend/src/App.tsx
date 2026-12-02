@@ -1,73 +1,84 @@
+import { lazy, Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, Outlet } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { SalesLayout } from "./components/SalesLayout";
-
-// Page Imports
-import ManagementDashboard from "./pages/ManagementDashboard";
-import MyDashboard from "./pages/MyDashboard";
-import SalesQueue from "./pages/SalesQueue";
-import LeadInbox from "./pages/LeadInbox";
-import LeadDetail from "./pages/LeadDetail";
-import PipelineKanban from "./pages/PipelineKanban";
-import QuotationBuilder from "./pages/QuotationBuilder";
-import QuoteHistory from "./pages/QuoteHistory";
-import PriceBook from "./pages/PriceBook";
-import PurchaseOrders from "./pages/PurchaseOrders";
-import ApprovalQueue from "./pages/ApprovalQueue";
-import AssignmentRules from "./pages/AssignmentRules";
-import PublicQuoteRequest from "./pages/PublicQuoteRequest";
-import Invoices from "./pages/Invoices";
-import InvoiceDetail from "./pages/InvoiceDetail";
-import Login from "./pages/Login";
-import SalespersonTracker from "./pages/SalespersonTracker";
-import SalespersonDetail from "./pages/SalespersonDetail";
-import Requirements from "./pages/master-data/Requirements";
-import LineItems from "./pages/master-data/LineItems";
-import ConstructionItems from "./pages/master-data/ConstructionItems";
-import Pricing from "./pages/master-data/Pricing";
-import LeadSources from "./pages/master-data/LeadSources";
-import Kpis from "./pages/master-data/Kpis";
-import KpiAssignments from "./pages/master-data/KpiAssignments";
-import MessageTemplates from "./pages/master-data/MessageTemplates";
-import LineItemCatalog from "./pages/master-data/LineItemCatalog";
-import DiscountRules from "./pages/master-data/DiscountRules";
-import Accounts from "./pages/Accounts";
-import Contacts from "./pages/Contacts";
-
-import AIReports from "./pages/AIReports";
-import Settings from "./pages/Settings";
-import LeadCreate from "./pages/LeadCreate";
-import ActivitiesHub from "./pages/ActivitiesHub";
-import CommunicationCenter from "./pages/CommunicationCenter";
-import WorkflowAutomation from "./pages/WorkflowAutomation";
-import ExecutiveDashboard from "./pages/ExecutiveDashboard";
-import RepPortal from "./pages/RepPortal";
-import ManagerPortal from "./pages/ManagerPortal";
-import QuotationTemplateManager from "./pages/QuotationTemplateManager";
-import AssetTracking from "./pages/AssetTracking";
-import OrderDetail from "./pages/OrderDetail";
-import SupplyQueue from "./pages/SupplyQueue";
-import FulfillmentDetail from "./pages/FulfillmentDetail";
-import Leads from "./pages/Leads";
-import Opportunities from "./pages/Opportunities";
-import OpportunityDetail from "./pages/OpportunityDetail";
-import AccountDetail from "./pages/AccountDetail";
-import Campaigns from "./pages/Campaigns";
-import CampaignDetail from "./pages/CampaignDetail";
-import { ErrorBoundary } from "./components/ErrorBoundary";
-import SupportTickets from "./pages/SupportTickets";
-import FieldService from "./pages/FieldService";
-import FieldInspectorMobile from "./pages/mobile/FieldInspectorMobile";
+import { BrandProvider } from "./context/BrandContext";
+import { VolviAssistProvider } from "./context/VolviAssistContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
-import { Navigate, Outlet } from "react-router-dom";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import Login from "./pages/Login";
 
-import QuoteDetail from "./pages/QuoteDetail";
-import PublicQuoteReview from "./pages/PublicQuoteReview";
-import PublicFeedback from "./pages/PublicFeedback";
-import SiteInspections from "./pages/SiteInspections";
-import SiteInspectionForm from "./pages/SiteInspectionForm";
-import HeldEmails from "./pages/HeldEmails";
+// Route-level code splitting (loaded on demand for fast initial paint & mobile performance)
+const MyDashboard = lazy(() => import("./pages/MyDashboard"));
+const LeadInbox = lazy(() => import("./pages/LeadInbox"));
+const LeadDetail = lazy(() => import("./pages/LeadDetail"));
+const PipelineKanban = lazy(() => import("./pages/PipelineKanban"));
+const QuotationBuilder = lazy(() => import("./pages/QuotationBuilder"));
+const QuoteHistory = lazy(() => import("./pages/QuoteHistory"));
+const PriceBook = lazy(() => import("./pages/PriceBook"));
+const PurchaseOrders = lazy(() => import("./pages/PurchaseOrders"));
+const ApprovalQueue = lazy(() => import("./pages/ApprovalQueue"));
+const AssignmentRules = lazy(() => import("./pages/AssignmentRules"));
+const PublicQuoteRequest = lazy(() => import("./pages/PublicQuoteRequest"));
+const Invoices = lazy(() => import("./pages/Invoices"));
+const InvoiceDetail = lazy(() => import("./pages/InvoiceDetail"));
+const SalespersonTracker = lazy(() => import("./pages/SalespersonTracker"));
+const SalespersonDetail = lazy(() => import("./pages/SalespersonDetail"));
+const Requirements = lazy(() => import("./pages/master-data/Requirements"));
+const LineItems = lazy(() => import("./pages/master-data/LineItems"));
+const ConstructionItems = lazy(() => import("./pages/master-data/ConstructionItems"));
+const Pricing = lazy(() => import("./pages/master-data/Pricing"));
+const LeadSources = lazy(() => import("./pages/master-data/LeadSources"));
+const Kpis = lazy(() => import("./pages/master-data/Kpis"));
+const KpiAssignments = lazy(() => import("./pages/master-data/KpiAssignments"));
+const MessageTemplates = lazy(() => import("./pages/master-data/MessageTemplates"));
+const LineItemCatalog = lazy(() => import("./pages/master-data/LineItemCatalog"));
+const ProjectSiteLocations = lazy(() => import("./pages/master-data/ProjectSiteLocations"));
+const DiscountRules = lazy(() => import("./pages/master-data/DiscountRules"));
+const DiscoveryQuestions = lazy(() => import("./pages/master-data/DiscoveryQuestions"));
+const IntakeRules = lazy(() => import("./pages/IntakeRules"));
+const ChannelsIntegrations = lazy(() => import("./pages/ChannelsIntegrations"));
+const Accounts = lazy(() => import("./pages/Accounts"));
+const Contacts = lazy(() => import("./pages/Contacts"));
+const AIReports = lazy(() => import("./pages/AIReports"));
+const Settings = lazy(() => import("./pages/Settings"));
+const LeadCreate = lazy(() => import("./pages/LeadCreate"));
+const ActivitiesHub = lazy(() => import("./pages/ActivitiesHub"));
+const CommunicationCenter = lazy(() => import("./pages/CommunicationCenter"));
+const WorkflowAutomation = lazy(() => import("./pages/WorkflowAutomation"));
+const ExecutiveDashboard = lazy(() => import("./pages/ExecutiveDashboard"));
+const RepPortal = lazy(() => import("./pages/RepPortal"));
+const ManagerPortal = lazy(() => import("./pages/ManagerPortal"));
+const QuotationTemplateManager = lazy(() => import("./pages/QuotationTemplateManager"));
+const AssetTracking = lazy(() => import("./pages/AssetTracking"));
+const OrderDetail = lazy(() => import("./pages/OrderDetail"));
+const SupplyQueue = lazy(() => import("./pages/SupplyQueue"));
+const FulfillmentDetail = lazy(() => import("./pages/FulfillmentDetail"));
+const Leads = lazy(() => import("./pages/Leads"));
+const Opportunities = lazy(() => import("./pages/Opportunities"));
+const OpportunityDetail = lazy(() => import("./pages/OpportunityDetail"));
+const AccountDetail = lazy(() => import("./pages/AccountDetail"));
+const Campaigns = lazy(() => import("./pages/Campaigns"));
+const CampaignDetail = lazy(() => import("./pages/CampaignDetail"));
+const SupportTickets = lazy(() => import("./pages/SupportTickets"));
+const FieldService = lazy(() => import("./pages/FieldService"));
+const QuoteDetail = lazy(() => import("./pages/QuoteDetail"));
+const PublicQuoteReview = lazy(() => import("./pages/PublicQuoteReview"));
+const PublicFeedback = lazy(() => import("./pages/PublicFeedback"));
+const SiteInspections = lazy(() => import("./pages/SiteInspections"));
+const SiteInspectionForm = lazy(() => import("./pages/SiteInspectionForm"));
+const HeldEmails = lazy(() => import("./pages/HeldEmails"));
+const FieldInspectorMobile = lazy(() => import("./pages/mobile/FieldInspectorMobile"));
+
+const PageLoader = () => (
+  <div className="min-h-[60vh] flex items-center justify-center">
+    <div className="flex flex-col items-center gap-3">
+      <div className="w-8 h-8 rounded-full border-3 border-slate-200 border-t-[#2B5BA8] animate-spin" />
+      <span className="text-xs font-semibold text-slate-400">Loading workspace...</span>
+    </div>
+  </div>
+);
 
 const ProtectedRoute = () => {
   const { isAuthenticated } = useAuth();
@@ -83,10 +94,7 @@ const RoleBasedLayout = () => {
 const RoleBasedHome = () => {
   const { user } = useAuth();
   if (user?.role === "site_manager") {
-    if (typeof window !== "undefined" && window.innerWidth < 768) {
-      return <Navigate to="/inspector/mobile" replace />;
-    }
-    return <Navigate to="/site-inspections" replace />;
+    return <Navigate to="/inspector/mobile" replace />;
   }
   if (user?.role === "ops_manager") {
     return <Navigate to="/site-inspections" replace />;
@@ -98,10 +106,7 @@ const RoleBasedHome = () => {
 const NonInspectionGuard = () => {
   const { user } = useAuth();
   if (user?.role === "site_manager") {
-    if (typeof window !== "undefined" && window.innerWidth < 768) {
-      return <Navigate to="/inspector/mobile" replace />;
-    }
-    return <Navigate to="/site-inspections" replace />;
+    return <Navigate to="/inspector/mobile" replace />;
   }
   if (user?.role === "ops_manager") {
     return <Navigate to="/site-inspections" replace />;
@@ -114,8 +119,11 @@ const queryClient = new QueryClient();
 function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <Routes>
+      <BrandProvider>
+        <AuthProvider>
+          <VolviAssistProvider>
+            <Suspense fallback={<PageLoader />}>
+            <Routes>
           <Route path="/quote" element={<PublicQuoteRequest />} />
           <Route path="/q/:token" element={<PublicQuoteReview />} />
           <Route path="/feedback/:token" element={<PublicFeedback />} />
@@ -156,6 +164,7 @@ function App() {
                 <Route path="/leads/new" element={<LeadCreate />} />
                 <Route path="/leads/:id" element={<LeadDetail />} />
                 <Route path="/held-emails" element={<HeldEmails />} />
+                <Route path="/intake-queue" element={<HeldEmails />} />
                 
                 {/* Commercial Opportunities Workspace */}
                 <Route path="/opportunities" element={<Opportunities />} />
@@ -210,6 +219,7 @@ function App() {
                 {/* Master Data Routing */}
                 <Route path="/master-data" element={<Navigate to="/master-data/catalog" replace />} />
                 <Route path="/master-data/catalog" element={<LineItemCatalog />} />
+                <Route path="/master-data/locations" element={<ProjectSiteLocations />} />
                 <Route path="/master-data/requirements" element={<Requirements />} />
                 <Route path="/master-data/line-items" element={<LineItems />} />
                 <Route path="/master-data/construction-items" element={<ConstructionItems />} />
@@ -220,11 +230,17 @@ function App() {
                 <Route path="/master-data/kpi-assignments" element={<KpiAssignments />} />
                 <Route path="/master-data/message-templates" element={<MessageTemplates />} />
                 <Route path="/master-data/discount-rules" element={<DiscountRules />} />
+                <Route path="/master-data/discovery-questions" element={<DiscoveryQuestions />} />
+                <Route path="/master-data/intake-rules" element={<IntakeRules />} />
+                <Route path="/master-data/channels" element={<ChannelsIntegrations />} />
               </Route>
             </Route>
           </Route>
         </Routes>
-      </AuthProvider>
+            </Suspense>
+          </VolviAssistProvider>
+        </AuthProvider>
+      </BrandProvider>
     </BrowserRouter>
   );
 }

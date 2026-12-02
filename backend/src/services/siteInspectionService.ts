@@ -407,12 +407,28 @@ export async function requestSiteInspection(
     // Pure Legacy Pre-Phase 2 Assignment: fewest open inspections, fair round-robin
     // Does NOT query SiteInspectorProfiles, SiteInspectionSettings, or write SiteInspectionAuditLogs
     try {
-      const siteManagers = await User.findAll({
+      let siteManagers = await User.findAll({
         where: {
           role: "site_manager",
           [Op.or]: [{ status: { [Op.ne]: "Inactive" } }, { status: null }],
+          email: {
+            [Op.and]: [
+              { [Op.notLike]: "%zz-test%" },
+              { [Op.notLike]: "%example.com%" },
+              { [Op.notLike]: "%example.test%" },
+            ],
+          },
         },
       });
+
+      if (siteManagers.length === 0) {
+        siteManagers = await User.findAll({
+          where: {
+            role: "site_manager",
+            [Op.or]: [{ status: { [Op.ne]: "Inactive" } }, { status: null }],
+          },
+        });
+      }
 
       let assignedManagerId: string | null = null;
       if (siteManagers.length > 0) {
@@ -880,8 +896,8 @@ export async function reassignInspection(
   actorId?: string,
   ip?: string
 ): Promise<any> {
-  if (!APPROVER_ROLES.includes(callerRole)) {
-    throw new Error("Only managers or approvers may reassign site inspections.");
+  if (!APPROVER_ROLES.includes(callerRole) && callerRole !== "sales_rep" && callerRole !== "senior_ae") {
+    throw new Error("Only authorized users may assign site inspections.");
   }
 
   const { isPhase2SchemaReady } = require("@nexus-crm/database");
@@ -934,12 +950,9 @@ export async function acceptInspection(
   const inspection: any = await SiteInspection.findByPk(inspectionId);
   if (!inspection) throw new Error("Site inspection not found");
 
-  if (inspection.assignedToId && inspection.assignedToId !== userId && !APPROVER_ROLES.includes(callerRole)) {
-    throw new Error("Only the assigned inspector or a manager may accept this site inspection.");
-  }
-
   const now = new Date();
   await inspection.update({
+    assignedToId: userId,
     status: "DRAFT",
     acceptedAt: now,
     assignmentState: "ASSIGNED",

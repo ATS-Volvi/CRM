@@ -1,14 +1,14 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { 
   ArrowLeft, Mail, Phone, Building2, Pencil, Check, X, History, UserCheck, 
   ChevronRight, Calendar, DollarSign, Activity, ShoppingBag, FileText, ChevronDown, Loader2,
   Users, TrendingUp, MessageSquare, CheckSquare, AlertCircle, Sparkles, Send, Upload, Plus,
   FilePlus, Award, ShieldAlert, CheckCircle2, Clock, MapPin, Video, ExternalLink, Pin,
   FileEdit, Landmark, Inbox, User, Receipt, AlertTriangle, Target, Lock, XCircle,
-  Copy, Search, RefreshCw, Briefcase
+  Copy, Search, RefreshCw, Briefcase, PhoneCall, CheckCheck
 } from "lucide-react";
 import { formatCurrency } from "../utils/currency";
 import { formatDistanceToNow } from "date-fns";
@@ -17,15 +17,22 @@ import { QualificationDrawer } from "../components/QualificationDrawer";
 import { LeadConversionModal } from "../components/LeadConversionModal";
 import { HandoffChatWidget } from "../components/HandoffChatWidget";
 import { AiRequirementSummaryCard } from "../components/AiRequirementSummaryCard";
+import { LeadIntelligenceHub, IntelligenceTab } from "../components/LeadIntelligenceHub";
+import { DEFAULT_DISCOVERY_DIVISIONS, useDiscoveryPlaybooks } from "../utils/discoveryPlaybooks";
 import { LeadAttributionCard } from "../components/LeadAttributionCard";
+import { DossierSmartStack } from "../components/DossierSmartStack";
 import { LeadCampaignBadge } from "../components/LeadCampaignBadge";
 import { SiteInspectionCard, useLeadSiteInspection } from "../components/SiteInspectionCard";
 import { getStatusStyle } from "../lib/siteInspection";
+import { ContactCustomerModal } from "../components/ContactCustomerModal";
+import { SiteInspectionAuditGateModal } from "../components/SiteInspectionAuditGateModal";
+import { LeadRequirementModal } from "../components/LeadRequirementModal";
 
 export default function LeadDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { token } = useAuth();
+  const [searchParams] = useSearchParams();
+  const { token, user } = useAuth();
   const queryClient = useQueryClient();
 
   // Mode states for inline edit
@@ -51,10 +58,92 @@ export default function LeadDetail() {
   const [isQualifyDrawerOpen, setIsQualifyDrawerOpen] = useState(false);
   const [gateBlockedBanner, setGateBlockedBanner] = useState<string | null>(null);
   const [statusErrorMessage, setStatusErrorMessage] = useState<string | null>(null);
-  const { gate, inspection } = useLeadSiteInspection(id);
+  const [isContactModalOpen, setIsContactModalOpen] = useState(() => searchParams.get("contact") === "true" || searchParams.get("openCallGuide") === "true");
+  const [isGateModalOpen, setIsGateModalOpen] = useState(false);
+  const [isRequirementModalOpen, setIsRequirementModalOpen] = useState(false);
+  const [isSubmittingContact, setIsSubmittingContact] = useState(false);
+  const [toastMessage, setToastMessage] = useState<{ type: "ok" | "info" | "err"; msg: string } | null>(null);
+  const { gate, inspection, requestInspection } = useLeadSiteInspection(id);
+
+  const handleContactConfirm = async (options: {
+    notes: string;
+    requiresSiteInspection: boolean;
+    siteAddress?: string;
+    locationInput?: string;
+    siteAreaName?: string;
+    siteLatitudeHint?: number | null;
+    siteLongitudeHint?: number | null;
+    gateAccessNotes?: string;
+  }) => {
+    setIsSubmittingContact(true);
+    try {
+      // 1. Update lead status to CONTACTED and set requiresSiteInspection
+      const res = await fetch(`/api/v1/leads/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+        body: JSON.stringify({
+          status: "CONTACTED",
+          requiresSiteInspection: options.requiresSiteInspection,
+          city: options.siteAreaName || options.siteAddress || lead?.city
+        })
+      });
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => null);
+        throw new Error(errorData?.error || "Failed to update lead status");
+      }
+
+      // 2. If requiresSiteInspection is true and no inspection exists yet, request site inspection
+      if (options.requiresSiteInspection && (!inspection || !inspection.id)) {
+        try {
+          if (requestInspection) {
+            await requestInspection({
+              notes: options.notes,
+              siteAddress: options.siteAddress || options.locationInput || lead?.city || "Client Site",
+              locationInput: options.locationInput,
+              siteAreaName: options.siteAreaName,
+              siteLatitudeHint: options.siteLatitudeHint,
+              siteLongitudeHint: options.siteLongitudeHint,
+              requestNote: options.gateAccessNotes
+                ? `${options.notes} | Gate Access: ${options.gateAccessNotes}`
+                : options.notes
+            });
+          }
+        } catch (inspErr) {
+          console.warn("[LeadDetail] Auto request inspection error:", inspErr);
+        }
+      }
+
+      // 3. Log Call Activity in timeline
+      try {
+        await fetch(`/api/v1/leads/${id}/activities`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+          body: JSON.stringify({
+            type: "call",
+            direction: "outbound",
+            outcome: `Client contacted via phone (${lead?.phone || "CX"}). Site inspection: ${options.requiresSiteInspection ? "YES (Required)" : "NO (Standard)"}.`,
+            notes: options.notes
+          })
+        });
+      } catch (actErr) {
+        console.warn("[LeadDetail] Log call activity error:", actErr);
+      }
+
+      // 4. Invalidate queries
+      queryClient.invalidateQueries({ queryKey: ["lead", id] });
+      queryClient.invalidateQueries({ queryKey: ["leadActivities", id] });
+      queryClient.invalidateQueries({ queryKey: ["lead-site-inspection", id] });
+      setIsContactModalOpen(false);
+    } catch (err: any) {
+      alert("Error updating lead outreach: " + (err.message || "Unknown error"));
+    } finally {
+      setIsSubmittingContact(false);
+    }
+  };
 
   // Activity Timeline Filter & Note States
-  const [activityFilter, setActivityFilter] = useState<string>("all");
+  const [activityFilter, setActivityFilter] = useState<string>("whatsapp");
+  const [notesOnly, setNotesOnly] = useState(false);
   const [noteText, setNoteText] = useState("");
 
   // Quick Action Form States
@@ -62,6 +151,26 @@ export default function LeadDetail() {
   const [callDuration, setCallDuration] = useState("120");
   const [callOutcome, setCallOutcome] = useState("Connected");
   const [callNotes, setCallNotes] = useState("");
+
+  // Consultative Discovery Call Guide State (Tailored for FACE Services)
+  const [showDiscoveryGuide, setShowDiscoveryGuide] = useState(false);
+  const [intelligenceTab, setIntelligenceTab] = useState<IntelligenceTab>("scope");
+  const [discoveryService, setDiscoveryService] = useState<string>("cat_01_portable_cabins");
+  const [discoveryFacility, setDiscoveryFacility] = useState<string>("aramco_restricted");
+  const [discoveryUrgency, setDiscoveryUrgency] = useState<string>("emergency_shutdown");
+  const [discoverySowCheck, setDiscoverySowCheck] = useState(false);
+  const [discoveryUtilitiesCheck, setDiscoveryUtilitiesCheck] = useState(false);
+  const [discoveryLocation, setDiscoveryLocation] = useState<string>("");
+  const [discoverySelectedSpecs, setDiscoverySelectedSpecs] = useState<string[]>([]);
+  const [discoveryCustomNotes, setDiscoveryCustomNotes] = useState<string>("");
+  const { data: discoveryPlaybookDivisions = DEFAULT_DISCOVERY_DIVISIONS } = useDiscoveryPlaybooks();
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get("openCallGuide") === "true") {
+      setShowDiscoveryGuide(true);
+    }
+  }, [location.search]);
 
   const [emailTo, setEmailTo] = useState("");
   const [emailSubject, setEmailSubject] = useState("");
@@ -113,7 +222,142 @@ export default function LeadDetail() {
     enabled: !!id && !!token
   });
 
+  useEffect(() => {
+    if (lead?.city || lead?.territory) {
+      setDiscoveryLocation((prev) => prev || lead.city || lead.territory || "");
+    }
+    // Hydrate previously saved 5-Min Discovery Call specs if present
+    if (lead?.qualificationData) {
+      try {
+        const parsed =
+          typeof lead.qualificationData === "string"
+            ? JSON.parse(lead.qualificationData)
+            : lead.qualificationData;
+        const dc = parsed?.discoveryCall;
+        if (dc) {
+          if (dc.serviceId) setDiscoveryService(dc.serviceId);
+          if (Array.isArray(dc.selectedSpecs) && dc.selectedSpecs.length > 0) {
+            setDiscoverySelectedSpecs((prev) => (prev.length === 0 ? dc.selectedSpecs : prev));
+          }
+          if (dc.customNotes) {
+            setDiscoveryCustomNotes((prev) => prev || dc.customNotes);
+          }
+        }
+      } catch {
+        // Ignore malformed JSON
+      }
+    }
+  }, [lead?.id, lead?.city, lead?.territory, lead?.qualificationData]);
+
+  // Build live structured + formatted 5-Min Discovery Call summary for auto-sync into Qualify & Conversion modals
+  const liveDiscoveryData = useMemo(() => {
+    const matchedDiv =
+      discoveryPlaybookDivisions.find((d) => d.id === discoveryService) ||
+      discoveryPlaybookDivisions[0];
+    const divisionName = matchedDiv?.name || discoveryService;
+
+    const facilityLabels: Record<string, string> = {
+      aramco_restricted: "Saudi Aramco Facility (Restricted Zone - 48h Advance Pass)",
+      sabic_rcjy: "SABIC / Royal Commission (Jubail / Yanbu - EHS Badge Mandated)",
+      modon_industrial: "MODON Industrial City / Secondary Zone",
+      neom_remote: "NEOM / Red Sea / Remote Project Site (Self-Sustained Dispatch)",
+      commercial_open: "Commercial / Municipal Infrastructure"
+    };
+    const urgencyLabels: Record<string, string> = {
+      emergency_shutdown: "Emergency Outage (< 24h Rapid Mobilization)",
+      scheduled_tam: "Scheduled Turnaround / TAM (2–4 Weeks Notice)",
+      recurring_contract: "Ongoing Operations (Monthly / Annual Framework)",
+      spot_project: "Spot Job / Pre-Commissioning Phase"
+    };
+
+    const facilityName = facilityLabels[discoveryFacility] || discoveryFacility;
+    const urgencyName = urgencyLabels[discoveryUrgency] || discoveryUrgency;
+    const loc = discoveryLocation || lead?.city || lead?.territory || "";
+
+    const lines = [
+      `Service Division: ${divisionName}`,
+      loc ? `Project Site Location: ${loc}` : "",
+      `Plant Access & Permits: ${facilityName}`,
+      `Mobilization Window: ${urgencyName}`,
+      `Verified Protocols: SOW/MSDS: ${discoverySowCheck ? "YES" : "NO"} | Site Utilities: ${discoveryUtilitiesCheck ? "YES" : "NO"}`,
+      discoverySelectedSpecs.length > 0
+        ? `Captured Technical Specs:\n${discoverySelectedSpecs.map((s) => `• ${s}`).join("\n")}`
+        : "",
+      discoveryCustomNotes.trim() ? `Additional Notes: ${discoveryCustomNotes.trim()}` : ""
+    ].filter(Boolean);
+
+    return {
+      summary: lines.join("\n"),
+      structured: {
+        serviceId: discoveryService,
+        serviceName: divisionName,
+        location: loc,
+        facility: facilityName,
+        urgency: urgencyName,
+        sowVerified: discoverySowCheck,
+        utilitiesVerified: discoveryUtilitiesCheck,
+        selectedSpecs: discoverySelectedSpecs,
+        customNotes: discoveryCustomNotes.trim(),
+        capturedAt: new Date().toISOString()
+      }
+    };
+  }, [
+    discoveryPlaybookDivisions,
+    discoveryService,
+    discoveryFacility,
+    discoveryUrgency,
+    discoverySowCheck,
+    discoveryUtilitiesCheck,
+    discoveryLocation,
+    discoverySelectedSpecs,
+    discoveryCustomNotes,
+    lead?.city,
+    lead?.territory
+  ]);
+
   const requiresSiteInspection = lead?.requiresSiteInspection === true;
+  // Site inspection stage is only active after the contact step if selected or if inspection already exists
+  const showSiteInspectionStage =
+    lead?.status !== "NEW" &&
+    (requiresSiteInspection || Boolean(inspection?.id));
+
+  useEffect(() => {
+    if (!lead) return;
+    const text = `${lead.body || ""} ${lead.message || ""} ${lead.sourceDetail || ""}`.toLowerCase();
+    if (text.includes("hazmat") || text.includes("hazardous") || text.includes("mwan") || text.includes("sludge") || text.includes("chemical")) {
+      setDiscoveryService("cat_08_waste_hazardous");
+    } else if (text.includes("sewage") || text.includes("septic") || text.includes("vacuum")) {
+      setDiscoveryService("cat_09_sewage_vacuum");
+    } else if (text.includes("skip") || text.includes("waste") || text.includes("hook") || text.includes("wms")) {
+      setDiscoveryService("cat_07_waste_general");
+    } else if (text.includes("sweet water") || text.includes("potable") || text.includes("water tanker") || text.includes("water supply")) {
+      setDiscoveryService("cat_10_water_supply");
+    } else if (text.includes("toilet") && (text.includes("sale") || text.includes("buy") || text.includes("purchase"))) {
+      setDiscoveryService("cat_02_portable_toilets_sale");
+    } else if (text.includes("toilet") || text.includes("porta")) {
+      setDiscoveryService("cat_03_portable_toilets_rental");
+    } else if (text.includes("cabin") || text.includes("modular") || text.includes("tcf")) {
+      setDiscoveryService("cat_01_portable_cabins");
+    } else if (text.includes("camp") || text.includes("catering") || text.includes("accommodation") || text.includes("pax")) {
+      setDiscoveryService("cat_06_camp_accommodation");
+    } else if (text.includes("fabricat") || text.includes("welding") || text.includes("steel")) {
+      setDiscoveryService("cat_05_fabrication_industrial");
+    } else if (text.includes("mobiliz") || text.includes("trailer") || text.includes("haulage") || text.includes("transport")) {
+      setDiscoveryService("cat_11_transport_mobilization");
+    } else if (text.includes("crane") || text.includes("equipment") || text.includes("forklift") || text.includes("pump") || text.includes("rental")) {
+      setDiscoveryService("cat_04_equipment_rental");
+    }
+
+    if (text.includes("sabic") || text.includes("royal commission") || text.includes("rcjy")) {
+      setDiscoveryFacility("sabic_rcjy");
+    } else if (text.includes("neom") || text.includes("red sea") || text.includes("desert")) {
+      setDiscoveryFacility("neom_remote");
+    } else if (text.includes("modon")) {
+      setDiscoveryFacility("modon_industrial");
+    } else if (text.includes("aramco")) {
+      setDiscoveryFacility("aramco_restricted");
+    }
+  }, [lead]);
 
   const { data: pipelineStages } = useQuery<any[]>({
     queryKey: ["pipelineStages"],
@@ -135,7 +379,7 @@ export default function LeadDetail() {
     enabled: !!token
   });
 
-  const { data: activities = [] } = useQuery<any[]>({
+  const { data: activities = [], isFetching: isFetchingActivities, refetch: refetchActivities } = useQuery<any[]>({
     queryKey: ["leadActivities", id],
     queryFn: async () => {
       const res = await fetch(`/api/v1/leads/${id}/activities`, {
@@ -145,7 +389,7 @@ export default function LeadDetail() {
       return res.json();
     },
     enabled: !!id && !!token,
-    refetchInterval: 60000, // Poll every 60s
+    refetchInterval: 4000, // Poll every 4s so incoming WhatsApp & SMS replies appear live in cockpit
     refetchOnWindowFocus: true,
   });
 
@@ -230,7 +474,8 @@ export default function LeadDetail() {
           leadScore: parseFloat(editExpectedValue) / 100 || 0,
           body: editNotes,
           email: editEmail,
-          phone: editPhone
+          phone: editPhone,
+          whatsappPhone: editPhone
         })
       });
       if (!res.ok) throw new Error(await res.text());
@@ -239,6 +484,7 @@ export default function LeadDetail() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["lead", id] });
       queryClient.invalidateQueries({ queryKey: ["leadActivities", id] });
+      queryClient.invalidateQueries({ queryKey: ["leadMissingInfo", id] });
       setIsEditingDetails(false);
     }
   });
@@ -333,8 +579,13 @@ export default function LeadDetail() {
       queryClient.invalidateQueries({ queryKey: ["lead", id] });
       queryClient.invalidateQueries({ queryKey: ["leadActivities", id] });
       queryClient.invalidateQueries({ queryKey: ["leadMissingInfo", id] });
-      setRequestDetailsSuccess(data.message || "Automated information request dispatched to customer.");
+      const channelLabel = data?.channel === "whatsapp" ? "WhatsApp" : "email";
+      setRequestDetailsSuccess(data.message || `Automated request dispatched to customer via ${channelLabel}.`);
+      setToastMessage({ type: "ok", msg: `Missing details request dispatched to customer via ${channelLabel} successfully!` });
       setTimeout(() => setRequestDetailsSuccess(null), 6000);
+    },
+    onError: (err: any) => {
+      setToastMessage({ type: "err", msg: err.message || "Failed to dispatch details request" });
     }
   });
 
@@ -485,12 +736,19 @@ export default function LeadDetail() {
       if (!res.ok) throw new Error(await res.text());
       return res.json();
     },
+    onMutate: () => {
+      // Optimistic instant close: user never has to wait on the modal
+      setActiveModal(null);
+      setToastMessage({ type: "info", msg: `Sending email to ${emailTo}...` });
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["leadActivities", id] });
-      setActiveModal(null);
       setEmailSubject("");
       setEmailBody("");
-      alert("Email sent successfully!");
+      setToastMessage({ type: "ok", msg: `Email dispatched to ${emailTo}!` });
+      setTimeout(() => {
+        setToastMessage((prev) => (prev?.msg.includes(emailTo) ? null : prev));
+      }, 4000);
     },
     onError: (error: any) => {
       let msg = error.message;
@@ -498,7 +756,7 @@ export default function LeadDetail() {
         const parsed = JSON.parse(error.message);
         if (parsed.error) msg = parsed.error + (parsed.details ? `: ${parsed.details}` : "");
       } catch (e) {}
-      alert(`Failed to send email:\n${msg}`);
+      setToastMessage({ type: "err", msg: `Failed to dispatch email: ${msg}` });
     }
   });
 
@@ -525,6 +783,10 @@ export default function LeadDetail() {
       setActiveModal(null);
       setWhatsAppText("");
       setWhatsAppTemplateError(null);
+      setToastMessage({ type: "ok", msg: "WhatsApp message dispatched successfully!" });
+      setTimeout(() => {
+        setToastMessage((prev) => (prev?.msg.includes("WhatsApp") ? null : prev));
+      }, 4000);
     },
     onError: (err: any) => {
       let errorMsg = err.message || "Failed to send WhatsApp message";
@@ -533,11 +795,33 @@ export default function LeadDetail() {
         if (parsed.error) {
           errorMsg = parsed.error;
           if (parsed.requiresTemplate) {
-            errorMsg = `No approved WhatsApp template configured for language '${summaryLanguage.toUpperCase()}' — contact your system administrator to configure Twilio Content SID.`;
+            errorMsg = "Outside 24h session: WhatsApp Business requires an approved template for business-initiated outreach. Use 'Open Web' to chat directly with this customer.";
           }
         }
       } catch (e) {}
       setWhatsAppTemplateError(errorMsg);
+      setToastMessage({ type: "err", msg: errorMsg });
+    }
+  });
+
+  const logManualTextMessage = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/v1/leads/${id}/activities`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+        body: JSON.stringify({
+          type: "whatsapp_sms",
+          notes: whatsAppText,
+          outcome: "sent (manual)",
+          direction: "outbound"
+        })
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["leadActivities", id] });
+      setWhatsAppText("");
     }
   });
 
@@ -694,6 +978,54 @@ export default function LeadDetail() {
   const stages = pipelineStages?.map(s => s.stage) || [];
   const currentStageIndex = stages.indexOf(lead.status);
 
+  // ─── Filter out system robot clutter from human customer interactions ─────────
+  const isSystemAuditLog = (act: any) => {
+    if (act.type === "stage_change") return true;
+    const content = `${act.notes || ""} ${act.outcome || ""}`.trim();
+    if (content.toLowerCase().includes("possible duplicate of lead") || content.toLowerCase().includes("duplicate lead")) return true;
+    if (content.includes("Customer business requirements documented")) return true;
+    if (content.includes("Outbound email sent to customer")) return true;
+    if (content.toLowerCase().includes("intake complete") || content.toLowerCase().includes("customer completed intake details")) return true;
+    if (content.includes("[AUTOMATED]") || content.toLowerCase().includes("[automated]")) return true;
+    if (act.type === "note" && (content.startsWith("Inbound Inquiry Captured via") || content.startsWith("Lead captured from"))) return true;
+    return false;
+  };
+
+  const cleanHtmlEntities = (str: string) => {
+    if (!str) return "";
+    return str
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#039;/g, "'")
+      .replace(/&nbsp;/g, " ");
+  };
+
+  const formatPhoneForWhatsAppWeb = (rawPhone?: string | null): string => {
+    if (!rawPhone) return "";
+    let digits = rawPhone.replace(/\D/g, "");
+    if (digits.startsWith("00")) digits = digits.slice(2);
+    if (digits.length === 10 && /^[6-9]/.test(digits)) digits = `91${digits}`;
+    if (digits.length === 9 && digits.startsWith("5")) digits = `966${digits}`;
+    if (digits.length === 10 && digits.startsWith("05")) digits = `966${digits.slice(1)}`;
+    return digits;
+  };
+
+  const humanActivities = activities.filter((act: any) => !isSystemAuditLog(act));
+  const systemAuditActivities = activities.filter((act: any) => isSystemAuditLog(act));
+  const whatsAppActivities = activities.filter((act: any) => act.type === "whatsapp_sms");
+
+  // Initial inbound inquiry activity from RFQ capture (if present)
+  const inboundInquiryAct = activities.find((act: any) => {
+    const text = `${act.outcome || ""} ${act.notes || ""}`;
+    return text.includes("Inbound Inquiry Captured via");
+  });
+
+  const customerInquirySnippet = inboundInquiryAct
+    ? cleanHtmlEntities(inboundInquiryAct.outcome || inboundInquiryAct.notes || "")
+    : "";
+
   // ─── Contact Activities & Risk Computation ───────────────────────────
   const contactActivities = activities.filter((a: any) => {
     const t = (a.type || "").toLowerCase();
@@ -726,79 +1058,43 @@ export default function LeadDetail() {
   const hasActivities = activities.length > 0;
 
   return (
-    <div className="w-full px-6 md:px-8 py-6 space-y-6">
+    <div className="w-full px-6 md:px-8 py-6 space-y-6 min-h-screen zen-subtle-glow">
       
-      {/* 1. Sleek Compact Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-400">
-            <Link to="/leads" className="hover:text-blue-600 flex items-center gap-1 font-bold">
-              <ArrowLeft className="w-3.5 h-3.5" /> Leads
+      {/* 1. Sleek Compact Header (Zenvest Glassmorphic Command Card) */}
+      <div className="zen-card rounded-2xl px-4 sm:px-5 py-3 border border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-sm relative overflow-hidden flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+        <div className="space-y-0.5 relative z-10">
+          <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-400">
+            <Link to="/leads" className="hover:text-emerald-600 flex items-center gap-1 font-bold transition-colors">
+              <ArrowLeft className="w-3 h-3" /> Leads
             </Link>
-            <ChevronRight className="w-3.5 h-3.5" />
+            <ChevronRight className="w-3 h-3" />
             <span className="font-mono text-slate-500">{lead.leadNumber || "LEAD-360"}</span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+            <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
               {lead.status || "NEW"}
             </span>
             <LeadCampaignBadge attribution={lead.campaignAttribution} />
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
               {lead.firstName || lead.lastName ? `${lead.firstName || ""} ${lead.lastName || ""}`.trim() : "Unnamed Lead"}
             </h1>
             {lead.company && (
-              <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
+              <span className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400">
                 • {lead.company}
               </span>
             )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {lead.status !== "CONVERTED" && lead.status !== "NOT_CONVERTED" && lead.status !== "Won" && lead.status !== "Lost" ? (
-            <button 
-              onClick={handleOpenConversionModal}
-              className="enterprise-btn-primary text-xs shadow-xs flex items-center gap-1.5"
-            >
-              <Target className="w-4 h-4" />
-              <span>Convert to Deal</span>
-            </button>
-          ) : (
-            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4" /> {lead.status === "CONVERTED" || lead.status === "Won" ? "Converted" : "Not Converted"}
+        {(lead.status === "CONVERTED" || lead.status === "NOT_CONVERTED" || lead.status === "Won" || lead.status === "Lost") && (
+          <div className="flex items-center relative z-10">
+            <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950 border border-emerald-200 dark:border-emerald-800 px-3.5 py-1.5 rounded-full flex items-center gap-1.5 shadow-2xs">
+              <CheckCircle2 className="w-3.5 h-3.5" /> {lead.status === "CONVERTED" || lead.status === "Won" ? "Converted" : "Not Converted"}
             </span>
-          )}
-        </div>
-      </div>
-
-      {/* Missing Contact Details Alert Strip (if incomplete) */}
-      {missingInfo && !missingInfo.isComplete && (
-        <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs animate-fade-in">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-400 rounded-xl shrink-0">
-              <Sparkles className="w-4 h-4" />
-            </div>
-            <div>
-              <h4 className="text-xs font-black uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                Incomplete Profile: Missing {missingInfo.missing?.join(", ") || "Email & Phone Number"}
-              </h4>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                Dispatch an automated request to prompt the customer to share their email address and phone number for quotation.
-              </p>
-            </div>
           </div>
-
-          <button
-            onClick={() => requestDetailsMutation.mutate(undefined)}
-            disabled={requestDetailsMutation.isPending}
-            className="px-4 py-2 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer shrink-0"
-          >
-            <Send className="w-3.5 h-3.5" />
-            <span>{requestDetailsMutation.isPending ? "Sending Request..." : "Request Missing Details"}</span>
-          </button>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Status Rejection Error Banner */}
       {statusErrorMessage && (
@@ -834,31 +1130,42 @@ export default function LeadDetail() {
         </div>
       )}
 
-      {/* 3. Modern Chevron Arrow & Checkpoint Milestone Stepper */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-2 shadow-xs">
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2">
+      {/* 3. Modern Segmented Milestone Stepper (Zenvest Frosted Capsule Bar) */}
+      <div className="zen-card rounded-2xl p-2.5 sm:p-3 border border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 shadow-sm backdrop-blur-xl">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5">
           
-          {/* Linked Chevron Arrow Path */}
+          {/* Linked Stage Nodes */}
           {(() => {
-            const workflowStages = requiresSiteInspection
+            const workflowStages = showSiteInspectionStage
               ? [
                   { key: "NEW",             num: "1", label: "New Enquiry",     desc: "Ingested & Assigned" },
-                  { key: "CONTACTED",       num: "2", label: "Contacted",       desc: "Outreach in Progress" },
-                  { key: "SITE_INSPECTION", num: "3", label: "Site Inspection", desc: inspection?.status === "APPROVED" ? "Approved" : inspection?.status ? getStatusStyle(inspection.status).label : "Gate Required" },
+                  { key: "CONTACTED",       num: "2", label: "Contacted",       desc: "Client Outreach & CX Call" },
+                  { 
+                    key: "SITE_INSPECTION", 
+                    num: "3", 
+                    label: "Site Inspection", 
+                    desc: inspection?.status === "APPROVED" 
+                      ? "Approved by TL" 
+                      : inspection?.status === "SUBMITTED"
+                      ? "Awaiting TL Approval"
+                      : inspection?.status
+                      ? getStatusStyle(inspection.status).label
+                      : "Audit Required"
+                  },
                   { key: "QUALIFIED",       num: "4", label: "Qualified",       desc: "Needs & Budget Set" },
                   { key: "CONVERTED",       num: "5", label: "Converted",       desc: "Deal Auto-Created" },
                 ]
               : [
                   { key: "NEW",       num: "1", label: "New Enquiry", desc: "Ingested & Assigned" },
-                  { key: "CONTACTED", num: "2", label: "Contacted",   desc: "Outreach in Progress" },
+                  { key: "CONTACTED", num: "2", label: "Contacted",   desc: "Client Outreach & CX Call" },
                   { key: "QUALIFIED", num: "3", label: "Qualified",   desc: "Needs & Budget Set" },
                   { key: "CONVERTED", num: "4", label: "Converted",   desc: "Deal Auto-Created" },
                 ];
             const totalStages = workflowStages.length;
             const gridCols = totalStages === 5 ? "grid-cols-2 sm:grid-cols-5" : "grid-cols-2 sm:grid-cols-4";
             return (
-          <div className={`flex-1 grid ${gridCols} gap-1 sm:gap-0 bg-slate-100/80 dark:bg-slate-800/80 rounded-xl overflow-hidden p-1 border border-slate-200/60 dark:border-slate-700/60`}>
-            {workflowStages.map((stage, idx) => {
+          <div className={`flex-1 grid ${gridCols} gap-2 bg-slate-100/70 dark:bg-slate-950/40 rounded-xl p-1.5 border border-slate-200/60 dark:border-slate-800/60`}>
+            {workflowStages.map((stage) => {
               const currentStatus = (lead.status || "NEW").toUpperCase();
               const isNotConverted = currentStatus === "NOT_CONVERTED" || currentStatus === "LOST";
               const isApproved = inspection?.status === "APPROVED";
@@ -870,8 +1177,13 @@ export default function LeadDetail() {
                 isCurrent = currentStatus === "NEW";
                 isPast = currentStatus !== "NEW" && !isNotConverted;
               } else if (stage.key === "CONTACTED") {
-                isCurrent = currentStatus === "CONTACTED" && !isApproved;
-                isPast = ["QUALIFIED", "CONVERTED"].includes(currentStatus) || (currentStatus === "CONTACTED" && isApproved);
+                if (showSiteInspectionStage) {
+                  isCurrent = currentStatus === "CONTACTED" && !inspection?.id && !isApproved;
+                  isPast = currentStatus !== "NEW" && !isNotConverted && (Boolean(inspection?.id) || isApproved || ["QUALIFIED", "CONVERTED"].includes(currentStatus));
+                } else {
+                  isCurrent = currentStatus === "CONTACTED";
+                  isPast = ["QUALIFIED", "CONVERTED"].includes(currentStatus);
+                }
               } else if (stage.key === "SITE_INSPECTION") {
                 isCurrent = currentStatus === "CONTACTED" && !isApproved;
                 isPast = isApproved || ["QUALIFIED", "CONVERTED"].includes(currentStatus);
@@ -884,14 +1196,34 @@ export default function LeadDetail() {
               }
 
               const handleStageClick = () => {
+                if (stage.key === "CONTACTED") {
+                  setIsContactModalOpen(true);
+                  return;
+                }
                 if (stage.key === "SITE_INSPECTION") {
                   if (inspection?.id) {
                     navigate(`/site-inspections/${inspection.id}`);
+                  } else {
+                    setIsGateModalOpen(true);
                   }
                   return;
                 }
-                if ((stage.key === "QUALIFIED" || stage.key === "CONVERTED") && gate && !gate.allowed) {
-                  setGateBlockedBanner(gate.message);
+                if (stage.key === "QUALIFIED") {
+                  if (showSiteInspectionStage && (!inspection || inspection.status !== "APPROVED")) {
+                    setIsGateModalOpen(true);
+                    return;
+                  }
+                  if (gate && !gate.allowed && showSiteInspectionStage) {
+                    setGateBlockedBanner(gate.message);
+                    setIsGateModalOpen(true);
+                    return;
+                  }
+                  // Mandatory: Pre-sales rep fills in requirements in pop-up to qualify
+                  setIsRequirementModalOpen(true);
+                  return;
+                }
+                if (stage.key === "CONVERTED") {
+                  setIsConversionModalOpen(true);
                   return;
                 }
                 setStatusErrorMessage(null);
@@ -899,53 +1231,60 @@ export default function LeadDetail() {
               };
 
               return (
-                <div key={stage.key} className="relative flex items-center flex-1">
-                  <button
-                    onClick={handleStageClick}
-                    className={`w-full group relative flex items-center gap-2.5 py-2.5 px-3 rounded-lg sm:rounded-none transition-all duration-150 cursor-pointer select-none ${
+                <button
+                  key={stage.key}
+                  onClick={handleStageClick}
+                  className={`group relative flex items-center gap-2.5 py-2 px-3 rounded-xl transition-all duration-200 cursor-pointer select-none text-left border ${
+                    isCurrent
+                      ? "bg-gradient-to-r from-[#1E4690] via-[#2B5BA8] to-[#3B82F6] text-white font-bold shadow-md shadow-blue-700/20 ring-1 ring-white/30 border-transparent z-10"
+                      : isPast
+                      ? "bg-blue-50/85 hover:bg-blue-100/75 dark:bg-blue-950/30 dark:hover:bg-blue-950/50 text-slate-800 dark:text-slate-100 border-blue-200/75 dark:border-blue-800/60"
+                      : "bg-white/80 dark:bg-slate-900/60 hover:bg-white dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200/60 dark:border-slate-800/70"
+                  }`}
+                  title={`Click to set stage to ${stage.label}`}
+                >
+                  {/* Checkpoint Node Circle */}
+                  <div
+                    className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 transition-transform group-hover:scale-105 shadow-2xs ${
                       isCurrent
-                        ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold shadow-md shadow-blue-600/30 z-20 rounded-lg sm:rounded-lg"
+                        ? "bg-white text-[#2B5BA8] ring-2 ring-white/40 shadow-xs"
                         : isPast
-                        ? "bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-900 dark:text-emerald-300 z-10"
-                        : "bg-transparent hover:bg-white/60 dark:hover:bg-slate-700/60 text-slate-500 dark:text-slate-400"
+                        ? "bg-[#2B5BA8] text-white"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700"
                     }`}
-                    title={`Click to set stage to ${stage.label}`}
                   >
-                    {/* Checkpoint Node Circle */}
-                    <div
-                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 transition-transform group-hover:scale-110 shadow-2xs ${
-                        isCurrent
-                          ? "bg-white text-blue-600 ring-4 ring-white/30"
-                          : isPast
-                          ? "bg-emerald-600 text-white"
-                          : "bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 border border-slate-300 dark:border-slate-600"
-                      }`}
-                    >
-                      {isPast ? (
-                        <Check className="w-3.5 h-3.5 stroke-[3]" />
+                    {isPast ? (
+                      <Check className="w-3.5 h-3.5 stroke-[3]" />
+                    ) : (
+                      <span>{stage.num}</span>
+                    )}
+                  </div>
+
+                  {/* Step Label & Sub-status */}
+                  <div className="min-w-0 flex-1">
+                    <p className={`text-xs font-black truncate leading-tight ${isCurrent ? "text-white" : isPast ? "text-slate-900 dark:text-white" : "text-slate-600 dark:text-slate-300"}`}>
+                      {stage.label}
+                    </p>
+                    <span className={`text-[10px] flex items-center gap-1 truncate mt-0.5 ${
+                      isCurrent 
+                        ? "text-blue-100 font-bold" 
+                        : isPast 
+                        ? "text-[#2B5BA8] dark:text-blue-400 font-semibold" 
+                        : "text-slate-400 dark:text-slate-500 font-medium"
+                    }`}>
+                      {isCurrent ? (
+                        <>
+                          <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse shrink-0" />
+                          <span>Current Step</span>
+                        </>
+                      ) : isPast ? (
+                        "Completed"
                       ) : (
-                        <span>{stage.num}</span>
+                        stage.desc
                       )}
-                    </div>
-
-                    {/* Step Label & Sub-status */}
-                    <div className="min-w-0 flex-1 text-left">
-                      <p className={`text-xs font-black truncate leading-tight ${isCurrent ? "text-white" : isPast ? "text-slate-900 dark:text-white" : "text-slate-600 dark:text-slate-400"}`}>
-                        {stage.label}
-                      </p>
-                      <span className={`text-[10px] block truncate mt-0.5 ${isCurrent ? "text-blue-100" : isPast ? "text-emerald-700 dark:text-emerald-400 font-medium" : "text-slate-400 dark:text-slate-500"}`}>
-                        {isCurrent ? "Current Step" : isPast ? "Completed" : stage.desc}
-                      </span>
-                    </div>
-                  </button>
-
-                  {/* Arrowhead Divider between steps on desktop */}
-                  {idx < totalStages - 1 && (
-                    <div className="hidden sm:flex items-center absolute -right-2 z-30 pointer-events-none">
-                      <ChevronRight className={`w-4 h-4 stroke-[3] ${isPast ? "text-emerald-500" : isCurrent ? "text-indigo-400" : "text-slate-300 dark:text-slate-600"}`} />
-                    </div>
-                  )}
-                </div>
+                    </span>
+                  </div>
+                </button>
               );
             })}
           </div>
@@ -960,14 +1299,14 @@ export default function LeadDetail() {
             return (
               <button
                 onClick={() => updateStatusMutation.mutate("NOT_CONVERTED")}
-                className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all duration-150 flex items-center justify-center gap-1.5 shrink-0 cursor-pointer ${
+                className={`px-4 py-2.5 rounded-full text-xs font-bold transition-all duration-150 flex items-center justify-center gap-2 shrink-0 cursor-pointer border shadow-2xs ${
                   isNotConverted
-                    ? "bg-rose-600 text-white shadow-md shadow-rose-600/25 ring-2 ring-rose-500/50"
-                    : "bg-slate-100 hover:bg-rose-50 hover:text-rose-600 dark:bg-slate-800 text-slate-500 dark:text-slate-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 border border-slate-200 dark:border-slate-700"
+                    ? "bg-rose-600 text-white shadow-md shadow-rose-600/25 ring-2 ring-rose-500/50 border-rose-600"
+                    : "bg-white hover:bg-rose-50 hover:text-rose-600 dark:bg-slate-800 text-slate-500 dark:text-slate-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 border-slate-200/80 dark:border-slate-700"
                 }`}
                 title="Mark lead as Not Converted / Lost"
               >
-                <XCircle className={`w-4 h-4 ${isNotConverted ? "text-white" : "text-rose-500"}`} />
+                <XCircle className={`w-3.5 h-3.5 ${isNotConverted ? "text-white" : "text-rose-500"}`} />
                 <span>{isNotConverted ? "Not Converted (Lost)" : "Close as Lost"}</span>
               </button>
             );
@@ -976,10 +1315,38 @@ export default function LeadDetail() {
         </div>
       </div>
 
-      {/* 4. AI Requirement Synthesis Card */}
-      <AiRequirementSummaryCard
-        type="lead"
-        id={id!}
+      {/* 4. Unified Lead Intelligence & Playbook Hub (Option 1) */}
+      <LeadIntelligenceHub
+        leadId={id!}
+        lead={lead}
+        user={user}
+        winProbability={hasActivities ? Math.min(95, Math.max(30, Math.round((lead.leadScore || 50) * 1.3))) : null}
+        riskIndicator={
+          !hasActivities || !lastContactDate
+            ? { label: "No direct contact logged yet" }
+            : daysSinceLastContact !== null && daysSinceLastContact > 7
+            ? { label: `No direct contact in ${daysSinceLastContact} days. Follow up required.` }
+            : null
+        }
+        activeTab={intelligenceTab}
+        onTabChange={setIntelligenceTab}
+        discoveryService={discoveryService}
+        setDiscoveryService={setDiscoveryService}
+        discoveryFacility={discoveryFacility}
+        setDiscoveryFacility={setDiscoveryFacility}
+        discoveryUrgency={discoveryUrgency}
+        setDiscoveryUrgency={setDiscoveryUrgency}
+        discoverySowCheck={discoverySowCheck}
+        setDiscoverySowCheck={setDiscoverySowCheck}
+        discoveryUtilitiesCheck={discoveryUtilitiesCheck}
+        setDiscoveryUtilitiesCheck={setDiscoveryUtilitiesCheck}
+        discoveryLocation={discoveryLocation}
+        setDiscoveryLocation={setDiscoveryLocation}
+        discoverySelectedSpecs={discoverySelectedSpecs}
+        setDiscoverySelectedSpecs={setDiscoverySelectedSpecs}
+        discoveryCustomNotes={discoveryCustomNotes}
+        setDiscoveryCustomNotes={setDiscoveryCustomNotes}
+        onLogCallClick={() => setActiveModal("call")}
         onActionClick={() => {
           if (lead.status === "QUALIFIED" || lead.status === "Qualified") {
             handleOpenConversionModal();
@@ -994,674 +1361,717 @@ export default function LeadDetail() {
 
         {/* SIDEBAR (Right/Left): AI Copilot + Customer Metadata + Tasks */}
         <div className="col-span-12 lg:col-span-4 flex flex-col gap-5">
-          {/* Site Inspection Card */}
-          {requiresSiteInspection && (
-            <SiteInspectionCard leadId={id!} leadStatus={lead?.status} />
+          {/* Site Inspection Card - only displayed once site inspection is determined/requested */}
+          {(showSiteInspectionStage || Boolean(inspection?.id)) && (
+            <SiteInspectionCard
+              leadId={id!}
+              leadStatus={lead?.status}
+              suggestedLocation={(() => {
+                if (!lead) return "";
+                try {
+                  const raw = typeof lead.rawPayload === "string" ? JSON.parse(lead.rawPayload) : lead.rawPayload;
+                  if (raw?.operationalBase || raw?.stationLocation || raw?.territory) {
+                    return raw.operationalBase || raw.stationLocation || raw.territory;
+                  }
+                } catch {}
+                const body = lead.body || lead.message || "";
+                const baseMatch =
+                  body.match(/Target (?:Operational Base|Station\/Base|Station Location|Station|Base):\s*([^\n\r]+)/i) ||
+                  body.match(/Target Operational Base:\s*([^\n\r]+)/i) ||
+                  body.match(/Station Location:\s*([^\n\r]+)/i) ||
+                  body.match(/Location:\s*([^\n\r]+)/i);
+                if (baseMatch && baseMatch[1]) {
+                  return baseMatch[1].trim();
+                }
+                if (lead.territory) return lead.territory;
+                return "";
+              })()}
+            />
           )}
 
-          {/* AI Sales Copilot Card */}
-          <div className="bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/60 rounded-2xl p-5 shadow-xs space-y-3 relative overflow-hidden">
-            <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2.5">
-              <h3 className="text-xs font-black uppercase tracking-wider text-blue-600 dark:text-blue-400 flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" /> AI Sales Copilot & Insights
-              </h3>
-              <span className="text-[10px] font-bold bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded-full">
-                Real-time
-              </span>
-            </div>
-            <div className="space-y-2.5 text-xs">
-              <div className="flex justify-between items-center">
-                <div className="flex flex-col">
-                  <span className="text-slate-500 font-medium">Win Probability:</span>
-                  <span className="text-[10px] text-slate-400 font-normal">Score-based estimate</span>
-                </div>
-                {hasActivities ? (
-                  <span className="font-extrabold text-emerald-600 bg-emerald-50 dark:bg-emerald-950 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-                    {Math.min(95, Math.max(30, Math.round((lead.leadScore || 50) * 1.3)))}%
-                  </span>
-                ) : (
-                  <span className="font-medium text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-full border border-slate-200 dark:border-slate-700 text-[11px]">
-                    Pending interaction
-                  </span>
-                )}
-              </div>
-              <div>
-                <span className="text-slate-500 font-semibold block mb-1">Recommended Action:</span>
-                <p className="font-medium text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700">
-                  Schedule product demo & confirm quote parameters with {lead.firstName || "customer"}.
-                </p>
-              </div>
-              {(!hasActivities || !lastContactDate || (daysSinceLastContact !== null && daysSinceLastContact > 7)) && (
-                <div>
-                  <span className="text-slate-500 font-semibold block mb-1">Risk Indicator:</span>
-                  {!hasActivities || !lastContactDate ? (
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400 font-medium bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700">
-                      No contact logged yet
-                    </p>
-                  ) : (
-                    <p className="text-[11px] text-amber-700 dark:text-amber-300 font-medium bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-xl border border-amber-200 dark:border-amber-900/60">
-                      No direct contact in {daysSinceLastContact} days. Follow up required.
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Customer Metadata Card */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-4">
-            <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-3">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Customer Details</h3>
-              <button 
-                onClick={() => setIsEditingDetails(!isEditingDetails)}
-                className="p-1 text-slate-400 hover:text-blue-600 rounded-lg transition-colors"
-                title="Edit Details"
-              >
-                {isEditingDetails ? <X className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
-              </button>
-            </div>
-
-            {isEditingDetails ? (
-              <div className="space-y-3 text-xs">
-                <div>
-                  <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">Project Name</label>
-                  <input 
-                    type="text" 
-                    value={editProjectName}
-                    onChange={e => setEditProjectName(e.target.value)}
-                    className="enterprise-input w-full"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">Expected Value ($)</label>
-                  <input 
-                    type="number" 
-                    value={editExpectedValue}
-                    onChange={e => setEditExpectedValue(e.target.value)}
-                    className="enterprise-input w-full"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">Email Address</label>
-                  <input 
-                    type="email" 
-                    placeholder="e.g. client@company.com"
-                    value={editEmail}
-                    onChange={e => setEditEmail(e.target.value)}
-                    className="enterprise-input w-full"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">Phone Number</label>
-                  <input 
-                    type="text" 
-                    placeholder="e.g. +919876543210"
-                    value={editPhone}
-                    onChange={e => setEditPhone(e.target.value)}
-                    className="enterprise-input w-full"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">Notes</label>
-                  <textarea 
-                    rows={3}
-                    value={editNotes}
-                    onChange={e => setEditNotes(e.target.value)}
-                    className="enterprise-input w-full"
-                  />
-                </div>
-                {/* Site Inspection Required Toggle */}
-                <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
-                  <div>
-                    <p className="text-xs font-bold text-slate-800 dark:text-slate-200">Site Inspection Required</p>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                      Enable for Waste Management / Disposal services. Disable for Equipment Rental, Procurement, etc.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      toggleSiteInspectionMutation.mutate(!lead.requiresSiteInspection)
-                    }
-                    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-                      lead.requiresSiteInspection
-                        ? "bg-blue-600"
-                        : "bg-slate-300 dark:bg-slate-600"
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                        lead.requiresSiteInspection ? "translate-x-4" : "translate-x-1"
-                      }`}
-                    />
-                  </button>
-                </div>
-                <div className="flex gap-2 justify-end pt-1">
-                  <button 
-                    onClick={() => setIsEditingDetails(false)}
-                    className="enterprise-btn-secondary text-xs"
-                  >
-                    Cancel
-                  </button>
-                  <button 
-                    onClick={() => updateDetailsMutation.mutate()}
-                    className="enterprise-btn-primary text-xs"
-                  >
-                    Save
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3 text-xs">
-                <div>
-                  <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Company</span>
-                  <span className="font-bold text-slate-900 dark:text-white text-sm">{lead.company || "N/A"}</span>
-                </div>
-                <div>
-                  <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Contact Person</span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">{lead.firstName} {lead.lastName}</span>
-                </div>
-                <div>
-                  <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Email</span>
-                  <span className="font-medium text-blue-600 break-all flex items-center gap-1">
-                    {lead.email || "N/A"}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Phone</span>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium text-slate-800 dark:text-slate-200">
-                      {lead.phone || lead.whatsappPhone || "N/A"}
-                    </span>
-                    {lead.optedOutWhatsapp && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 dark:bg-red-950 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800 flex items-center gap-1">
-                        <AlertTriangle className="w-3 h-3 text-red-600" /> WhatsApp Opted Out
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
-                  <div className="flex items-center justify-between gap-1 flex-wrap">
-                    <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">WhatsApp Consent</span>
-                    {(() => {
-                      const status = (lead.whatsappConsentStatus || "UNSPECIFIED").toUpperCase();
-                      if (status === "OPTED_IN" && !lead.optedOutWhatsapp) {
-                        return (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
-                            Opted in {lead.whatsappConsentSource ? `(${lead.whatsappConsentSource})` : ""}
-                          </span>
-                        );
-                      }
-                      if (status === "OPTED_OUT" || lead.optedOutWhatsapp) {
-                        return (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300 border border-red-300">
-                            Opted out
-                          </span>
-                        );
-                      }
-                      return (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-300">
-                          Not specified
-                        </span>
-                      );
-                    })()}
-                  </div>
-
-                  {!isRecordingConsent ? (
-                    <div className="flex items-center justify-between pt-0.5">
-                      <span className="text-[11px] text-slate-500">
-                        {lead.whatsappConsentStatus === "OPTED_IN" && lead.whatsappOptInAt
-                          ? `Recorded ${formatDistanceToNow(new Date(lead.whatsappOptInAt), { addSuffix: true })}`
-                          : "No verified consent on record"}
-                      </span>
+          {/* ── BUNDLED DOSSIER SMART STACK (Swipeable Card Bundle) ── */}
+          {/* Bundles Customer Details, Campaign Attribution, and Company Intelligence into an expandable, swipeable stack */}
+          <DossierSmartStack
+            title="Dossier & Company Intel"
+            defaultTab="customer"
+            items={[
+              {
+                id: "customer",
+                label: "Customer Details",
+                shortLabel: "Customer",
+                icon: <User className="w-3.5 h-3.5" />,
+                badge: lead.source || "Inbound",
+                content: (
+                  <div className="space-y-4">
+                    <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2">
+                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                        Contact & Account Information
+                      </h4>
                       <button
-                        onClick={() => setIsRecordingConsent(true)}
-                        className="text-[11px] font-bold text-emerald-600 hover:text-emerald-700 underline cursor-pointer"
+                        onClick={() => setIsEditingDetails(!isEditingDetails)}
+                        className="p-1 text-slate-400 hover:text-blue-600 rounded-lg transition-colors cursor-pointer"
+                        title="Edit Details"
                       >
-                        Record consent
+                        {isEditingDetails ? <X className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
                       </button>
                     </div>
-                  ) : (
-                    <div className="p-2.5 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl space-y-2 text-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-emerald-900 dark:text-emerald-200 text-[11px]">Record WhatsApp Consent</span>
-                        <button
-                          onClick={() => setIsRecordingConsent(false)}
-                          className="text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                          Consent Source <span className="text-red-500">*</span>
-                        </label>
-                        <select
-                          value={consentSource}
-                          onChange={(e: any) => setConsentSource(e.target.value)}
-                          className="w-full text-xs bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 rounded-lg p-1.5 focus:outline-none"
-                        >
-                          <option value="verbal">Verbal (Call / In-Person)</option>
-                          <option value="written">Written (Email / Chat / Letter)</option>
-                          <option value="form">Form (Online / Offline Form)</option>
-                          <option value="other">Other</option>
-                        </select>
-                      </div>
-                      <div className="flex gap-2 justify-end pt-1">
-                        <button
-                          type="button"
-                          onClick={() => setIsRecordingConsent(false)}
-                          className="px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:text-slate-800 cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          disabled={recordConsentMutation.isPending}
-                          onClick={() => recordConsentMutation.mutate(consentSource)}
-                          className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg text-[11px] font-bold flex items-center gap-1 shadow-2xs cursor-pointer"
-                        >
-                          {recordConsentMutation.isPending ? (
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                          ) : (
-                            <Check className="w-3 h-3" />
-                          )}
-                          Save Consent
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-                <div className="grid grid-cols-2 gap-2 border-t border-slate-100 dark:border-slate-800 pt-3">
-                  <div>
-                    <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Source</span>
-                    <span className="font-semibold text-slate-700 dark:text-slate-300">{lead.source || "Inbound"}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Estimated Value</span>
-                    {(() => {
-                      const realVal =
-                        lead.estimatedValue ??
-                        lead.expectedValue ??
-                        lead.opportunity?.amount ??
-                        lead.deal?.amount;
-                      if (
-                        realVal !== undefined &&
-                        realVal !== null &&
-                        realVal !== "" &&
-                        !isNaN(Number(realVal)) &&
-                        Number(realVal) > 0
-                      ) {
-                        return (
-                          <span className="font-bold text-emerald-600">
-                            {formatCurrency(Number(realVal))}
-                          </span>
-                        );
-                      }
-                      if (lead.budgetRange) {
-                        return (
-                          <span className="font-semibold text-slate-700 dark:text-slate-300">
-                            {lead.budgetRange}
-                          </span>
-                        );
-                      }
-                      return (
-                        <span className="text-slate-400 dark:text-slate-500 font-medium">
-                          Not estimated
-                        </span>
-                      );
-                    })()}
-                  </div>
-                </div>
-              </div>
-            )}
 
-            {/* Owner Assignee */}
-            <div className="border-t border-slate-100 dark:border-slate-800 pt-3 space-y-2">
-              <div className="flex justify-between items-center">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Assigned Representative</span>
-                <button 
-                  onClick={() => setIsReassigning(!isReassigning)} 
-                  className="text-xs text-blue-600 font-bold hover:underline"
-                >
-                  {isReassigning ? "Cancel" : "Reassign"}
-                </button>
-              </div>
-
-              {isReassigning ? (
-                <div className="space-y-2 text-xs">
-                  <select 
-                    value={newAssigneeId}
-                    onChange={(e) => setNewAssigneeId(e.target.value)}
-                    className="enterprise-input w-full"
-                  >
-                    <option value="">Select Salesperson</option>
-                    {salespersons?.map((sp: any) => (
-                      <option key={sp.id} value={sp.id}>{sp.name}</option>
-                    ))}
-                  </select>
-                  <button 
-                    onClick={() => reassignMutation.mutate()}
-                    className="w-full py-1.5 enterprise-btn-primary text-xs font-bold"
-                  >
-                    Confirm Reassign
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2.5 bg-slate-50 dark:bg-slate-800 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700">
-                  {(() => {
-                    const repName = lead.assignedTo?.name || salespersons?.find((s: any) => s.id === (lead.assignedToId || lead.assignedTo))?.name || (typeof lead.assignedTo === "string" ? lead.assignedTo : null);
-                    return (
-                      <>
-                        <div className="w-7 h-7 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-xs">
-                          {repName ? repName.substring(0, 2).toUpperCase() : "UN"}
+                    {isEditingDetails ? (
+                      <div className="space-y-3 text-xs">
+                        <div>
+                          <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">Project Name</label>
+                          <input
+                            type="text"
+                            value={editProjectName}
+                            onChange={e => setEditProjectName(e.target.value)}
+                            className="enterprise-input w-full"
+                          />
                         </div>
-                        <span className="font-semibold text-slate-800 dark:text-slate-200">{repName || "Unassigned"}</span>
-                      </>
-                    );
-                  })()}
-                </div>
-              )}
-            </div>
-          </div>
+                        <div>
+                          <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">Expected Value ($)</label>
+                          <input
+                            type="number"
+                            value={editExpectedValue}
+                            onChange={e => setEditExpectedValue(e.target.value)}
+                            className="enterprise-input w-full"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">Email Address</label>
+                          <input
+                            type="email"
+                            placeholder="e.g. client@company.com"
+                            value={editEmail}
+                            onChange={e => setEditEmail(e.target.value)}
+                            className="enterprise-input w-full"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">Phone Number</label>
+                          <input
+                            type="text"
+                            placeholder="e.g. +919876543210"
+                            value={editPhone}
+                            onChange={e => setEditPhone(e.target.value)}
+                            className="enterprise-input w-full"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">Notes</label>
+                          <textarea
+                            rows={3}
+                            value={editNotes}
+                            onChange={e => setEditNotes(e.target.value)}
+                            className="enterprise-input w-full"
+                          />
+                        </div>
+                        {/* Site Inspection Required Toggle */}
+                        <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
+                          <div>
+                            <p className="text-xs font-bold text-slate-800 dark:text-slate-200">Site Inspection Required</p>
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                              Enable for Waste Management / Disposal services. Disable for Equipment Rental, Procurement, etc.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              toggleSiteInspectionMutation.mutate(!lead.requiresSiteInspection)
+                            }
+                            className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                              lead.requiresSiteInspection
+                                ? "bg-blue-600"
+                                : "bg-slate-300 dark:bg-slate-600"
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                                lead.requiresSiteInspection ? "translate-x-4" : "translate-x-1"
+                              }`}
+                            />
+                          </button>
+                        </div>
+                        <div className="flex gap-2 justify-end pt-1">
+                          <button
+                            onClick={() => setIsEditingDetails(false)}
+                            className="enterprise-btn-secondary text-xs"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            onClick={() => updateDetailsMutation.mutate()}
+                            className="enterprise-btn-primary text-xs"
+                          >
+                            Save
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-3 text-xs">
+                        <div>
+                          <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Company</span>
+                          <span className="font-bold text-slate-900 dark:text-white text-sm">{lead.company || "N/A"}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Contact Person</span>
+                          <span className="font-semibold text-slate-800 dark:text-slate-200">{lead.firstName} {lead.lastName}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Email</span>
+                          <span className="font-medium text-blue-600 break-all flex items-center gap-1">
+                            {lead.email || "N/A"}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Phone</span>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-medium text-slate-800 dark:text-slate-200">
+                              {lead.phone || lead.whatsappPhone || "N/A"}
+                            </span>
+                            {lead.optedOutWhatsapp && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 dark:bg-red-950 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800 flex items-center gap-1">
+                                <AlertTriangle className="w-3 h-3 text-red-600" /> WhatsApp Opted Out
+                              </span>
+                            )}
+                          </div>
+                        </div>
 
-          {/* Marketing & Attribution Card */}
-          <LeadAttributionCard leadId={id!} />
+                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                          <div className="flex items-center justify-between gap-1 flex-wrap">
+                            <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">WhatsApp Consent</span>
+                            {(() => {
+                              const status = (lead.whatsappConsentStatus || "UNSPECIFIED").toUpperCase();
+                              if (status === "OPTED_IN" && !lead.optedOutWhatsapp) {
+                                return (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
+                                    Opted in {lead.whatsappConsentSource ? `(${lead.whatsappConsentSource})` : ""}
+                                  </span>
+                                );
+                              }
+                              if (status === "OPTED_OUT" || lead.optedOutWhatsapp) {
+                                return (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300 border border-red-300">
+                                    Opted out
+                                  </span>
+                                );
+                              }
+                              return (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-300">
+                                  Not specified
+                                </span>
+                              );
+                            })()}
+                          </div>
 
-          {/* ── Company Intelligence Card (Hunter.io enrichment) ─────────────── */}
-          {(() => {
-            const status = lead.enrichmentStatus as string;
-            if (!status || status === "skipped" || status === "not_found" || status === "failed") {
-              return null;
-            }
+                          {!isRecordingConsent ? (
+                            <div className="flex items-center justify-between pt-0.5">
+                              <span className="text-[11px] text-slate-500">
+                                {lead.whatsappConsentStatus === "OPTED_IN" && lead.whatsappOptInAt
+                                  ? `Recorded ${formatDistanceToNow(new Date(lead.whatsappOptInAt), { addSuffix: true })}`
+                                  : "No verified consent on record"}
+                              </span>
+                              <button
+                                onClick={() => setIsRecordingConsent(true)}
+                                className="text-[11px] font-bold text-emerald-600 hover:text-emerald-700 underline cursor-pointer"
+                              >
+                                Record consent
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="p-2.5 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl space-y-2 text-xs">
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-emerald-900 dark:text-emerald-200 text-[11px]">Record WhatsApp Consent</span>
+                                <button
+                                  onClick={() => setIsRecordingConsent(false)}
+                                  className="text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                                  Consent Source <span className="text-red-500">*</span>
+                                </label>
+                                <select
+                                  value={consentSource}
+                                  onChange={(e: any) => setConsentSource(e.target.value)}
+                                  className="w-full text-xs bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 rounded-lg p-1.5 focus:outline-none"
+                                >
+                                  <option value="verbal">Verbal (Call / In-Person)</option>
+                                  <option value="written">Written (Email / Chat / Letter)</option>
+                                  <option value="form">Form (Online / Offline Form)</option>
+                                  <option value="other">Other</option>
+                                </select>
+                              </div>
+                              <div className="flex gap-2 justify-end pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setIsRecordingConsent(false)}
+                                  className="px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:text-slate-800 cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={recordConsentMutation.isPending}
+                                  onClick={() => recordConsentMutation.mutate(consentSource)}
+                                  className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg text-[11px] font-bold flex items-center gap-1 shadow-2xs cursor-pointer"
+                                >
+                                  {recordConsentMutation.isPending ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <Check className="w-3 h-3" />
+                                  )}
+                                  Save Consent
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
 
-            if (status === "pending") {
-              return (
-                <div className="bg-white dark:bg-slate-900 border border-violet-200/80 dark:border-violet-900/40 rounded-2xl p-5 shadow-xs space-y-3 relative overflow-hidden">
-                  <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2.5">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-violet-600 dark:text-violet-400 flex items-center gap-1.5">
-                      <Building2 className="w-4 h-4" /> Company Intelligence
-                    </h3>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950 dark:text-violet-300 dark:border-violet-800">
-                      Enriching…
-                    </span>
+                        <div className="grid grid-cols-2 gap-2 border-t border-slate-100 dark:border-slate-800 pt-3">
+                          <div>
+                            <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Source</span>
+                            <span className="font-semibold text-slate-700 dark:text-slate-300">{lead.source || "Inbound"}</span>
+                          </div>
+                          <div>
+                            <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Estimated Value</span>
+                            {(() => {
+                              const realVal =
+                                lead.estimatedValue ??
+                                lead.expectedValue ??
+                                lead.opportunity?.amount ??
+                                lead.deal?.amount;
+                              if (
+                                realVal !== undefined &&
+                                realVal !== null &&
+                                realVal !== "" &&
+                                !isNaN(Number(realVal)) &&
+                                Number(realVal) > 0
+                              ) {
+                                return (
+                                  <span className="font-bold text-emerald-600">
+                                    {formatCurrency(Number(realVal))}
+                                  </span>
+                                );
+                              }
+                              if (lead.budgetRange) {
+                                return (
+                                  <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                    {lead.budgetRange}
+                                  </span>
+                                );
+                              }
+                              return (
+                                <span className="text-slate-400 dark:text-slate-500 font-medium">
+                                  Not estimated
+                                </span>
+                              );
+                            })()}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Owner Assignee */}
+                    <div className="border-t border-slate-100 dark:border-slate-800 pt-3 space-y-2">
+                      <div className="flex justify-between items-center">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Assigned Representative</span>
+                        <button
+                          onClick={() => setIsReassigning(!isReassigning)}
+                          className="text-xs text-blue-600 font-bold hover:underline cursor-pointer"
+                        >
+                          {isReassigning ? "Cancel" : "Reassign"}
+                        </button>
+                      </div>
+
+                      {isReassigning ? (
+                        <div className="space-y-2 text-xs">
+                          <select
+                            value={newAssigneeId}
+                            onChange={(e) => setNewAssigneeId(e.target.value)}
+                            className="enterprise-input w-full"
+                          >
+                            <option value="">Select Salesperson</option>
+                            {salespersons?.map((sp: any) => (
+                              <option key={sp.id} value={sp.id}>{sp.name}</option>
+                            ))}
+                          </select>
+                          <button
+                            onClick={() => reassignMutation.mutate()}
+                            className="w-full py-1.5 enterprise-btn-primary text-xs font-bold"
+                          >
+                            Confirm Reassign
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2.5 bg-slate-50 dark:bg-slate-800 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700">
+                          {(() => {
+                            const repName = lead.assignedTo?.name || salespersons?.find((s: any) => s.id === (lead.assignedToId || lead.assignedTo))?.name || (typeof lead.assignedTo === "string" ? lead.assignedTo : null);
+                            return (
+                              <>
+                                <div className="w-7 h-7 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-xs">
+                                  {repName ? repName.substring(0, 2).toUpperCase() : "UN"}
+                                </div>
+                                <span className="font-semibold text-slate-800 dark:text-slate-200">{repName || "Unassigned"}</span>
+                              </>
+                            );
+                          })()}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div className="space-y-2.5 animate-pulse">
-                    {[85, 60, 75, 50, 90].map((w, i) => (
-                      <div key={i} className="h-3 bg-slate-200 dark:bg-slate-700 rounded-full" style={{ width: `${w}%` }} />
-                    ))}
-                    <p className="text-[10px] text-slate-400 text-center pt-1">Fetching company data from Hunter.io…</p>
-                  </div>
-                </div>
-              );
-            }
-
-            const enriched = lead.enrichmentData ? (() => { try { return JSON.parse(lead.enrichmentData); } catch { return null; } })() : null;
-
-            const hasMeaningfulData = Boolean(
-              enriched &&
-              (enriched.industry || enriched.sector || enriched.sizeRange || enriched.employeeCount || enriched.foundedYear || enriched.country || enriched.city || enriched.companyType || enriched.description || enriched.linkedinHandle)
-            );
-
-            if (!hasMeaningfulData || status !== "enriched") {
-              return null;
-            }
-
-            return (
-              <div className="bg-white dark:bg-slate-900 border border-violet-200/80 dark:border-violet-900/40 rounded-2xl p-5 shadow-xs space-y-3 relative overflow-hidden">
-                {/* Header */}
-                <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2.5">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-violet-600 dark:text-violet-400 flex items-center gap-1.5">
-                    <Building2 className="w-4 h-4" /> Company Intelligence
-                  </h3>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800">
-                    Enriched
-                  </span>
-                </div>
-
-                {/* ENRICHED — populated grid */}
-                <div className="space-y-3 text-xs">
-                  {enriched.industry && (
-                    <div className="flex justify-between items-start gap-2">
-                      <span className="text-slate-400 font-medium shrink-0">Industry</span>
-                      <span className="font-semibold text-slate-800 dark:text-slate-200 text-right">{enriched.industry}</span>
-                    </div>
-                  )}
-                  {enriched.sector && enriched.sector !== enriched.industry && (
-                    <div className="flex justify-between items-start gap-2">
-                      <span className="text-slate-400 font-medium shrink-0">Sector</span>
-                      <span className="font-semibold text-slate-800 dark:text-slate-200 text-right">{enriched.sector}</span>
-                    </div>
-                  )}
-                  {(enriched.sizeRange || enriched.employeeCount) && (
-                    <div className="flex justify-between items-start gap-2">
-                      <span className="text-slate-400 font-medium shrink-0">Headcount</span>
-                      <span className="font-semibold text-slate-800 dark:text-slate-200 text-right">
-                        {enriched.employeeCount ? enriched.employeeCount.toLocaleString() : enriched.sizeRange}
-                        {enriched.sizeRange && enriched.employeeCount && <span className="text-slate-400 ml-1">({enriched.sizeRange})</span>}
+                )
+              },
+              {
+                id: "tasks",
+                label: "Action Tasks",
+                shortLabel: "Tasks",
+                icon: <CheckSquare className="w-3.5 h-3.5" />,
+                badge: tasks.filter((t: any) => t.status !== "Completed").length,
+                badgeColor: "bg-emerald-100 text-[#059669] dark:bg-emerald-950 dark:text-emerald-300",
+                content: (
+                  <div className="space-y-3.5">
+                    <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2.5">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                        <CheckSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Open Tasks ({tasks.filter((t: any) => t.status !== "Completed").length})
                       </span>
-                    </div>
-                  )}
-                  {enriched.foundedYear && (
-                    <div className="flex justify-between items-start gap-2">
-                      <span className="text-slate-400 font-medium shrink-0">Founded</span>
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">{enriched.foundedYear}</span>
-                    </div>
-                  )}
-                  {enriched.country && (
-                    <div className="flex justify-between items-start gap-2">
-                      <span className="text-slate-400 font-medium shrink-0">HQ</span>
-                      <span className="font-semibold text-slate-800 dark:text-slate-200 text-right">
-                        {[enriched.city, enriched.country].filter(Boolean).join(", ")}
-                      </span>
-                    </div>
-                  )}
-                  {enriched.companyType && (
-                    <div className="flex justify-between items-start gap-2">
-                      <span className="text-slate-400 font-medium shrink-0">Type</span>
-                      <span className="font-semibold text-slate-800 dark:text-slate-200 capitalize text-right">{enriched.companyType}</span>
-                    </div>
-                  )}
-                  {enriched.linkedinHandle && (
-                    <div className="flex justify-between items-center gap-2">
-                      <span className="text-slate-400 font-medium shrink-0">LinkedIn</span>
-                      <a
-                        href={`https://linkedin.com/${enriched.linkedinHandle}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-medium text-blue-600 hover:text-blue-700 flex items-center gap-1 text-right"
+                      <button
+                        onClick={() => setActiveModal("task")}
+                        className="px-2.5 py-1 rounded-lg text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200/70 dark:border-emerald-800 flex items-center gap-1 transition-all shadow-2xs cursor-pointer active:scale-95"
                       >
-                        View profile <ExternalLink className="w-3 h-3" />
-                      </a>
+                        <Plus className="w-3.5 h-3.5" /> Add Task
+                      </button>
                     </div>
-                  )}
-                  {enriched.description && (
-                    <div className="pt-1 border-t border-slate-100 dark:border-slate-800">
-                      <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-3">{enriched.description}</p>
-                    </div>
-                  )}
-                  {enriched.tags && enriched.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-1">
-                      {enriched.tags.slice(0, 5).map((tag: string) => (
-                        <span key={tag} className="text-[10px] bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800 px-2 py-0.5 rounded-full font-medium">
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {/* Re-enrich button */}
-                  <div className="pt-1 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                    <span className="text-[10px] text-slate-400">
-                      {lead.enrichedAt ? `Updated ${new Date(lead.enrichedAt).toLocaleDateString()}` : "via Hunter.io"}
-                    </span>
-                    <button
-                      id="btn-reenrich-lead"
-                      onClick={() => reEnrichMutation.mutate()}
-                      disabled={reEnrichMutation.isPending}
-                      className="text-[11px] font-bold text-violet-600 dark:text-violet-400 hover:underline flex items-center gap-1 cursor-pointer"
-                    >
-                      <RefreshCw className={`w-3 h-3 ${reEnrichMutation.isPending ? "animate-spin" : ""}`} />
-                      <span>{reEnrichMutation.isPending ? "Enriching…" : "Re-enrich"}</span>
-                    </button>
+                    {tasks.length === 0 ? (
+                      <div className="p-8 text-center flex flex-col items-center justify-center space-y-2 rounded-xl bg-slate-50/60 dark:bg-slate-800/40 border border-dashed border-slate-200/80 dark:border-slate-700/80 my-2">
+                        <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-100 dark:border-emerald-800/60 shadow-2xs">
+                          <CheckSquare className="w-4 h-4" />
+                        </div>
+                        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">No pending tasks for this lead.</p>
+                        <button
+                          onClick={() => setActiveModal("task")}
+                          className="text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 inline-flex items-center gap-1 pt-0.5 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Add First Task
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 max-h-48 overflow-y-auto pr-0.5">
+                        {tasks.map((task: any) => (
+                          <div key={task.id} className="p-3 bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 rounded-xl flex justify-between items-start text-xs hover:border-emerald-300 dark:hover:border-emerald-700 transition-colors shadow-2xs">
+                            <div>
+                              <p className="font-bold text-slate-900 dark:text-white">{task.title}</p>
+                              <p className="text-[10px] text-slate-400 mt-0.5">Priority: {task.priority} | Status: {task.status}</p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                </div>
-              </div>
-            );
-          })()}
+                )
+              },
+              {
+                id: "attribution",
+                label: "Campaign Attribution",
+                shortLabel: "Attribution",
+                icon: <Target className="w-3.5 h-3.5" />,
+                badge: "Touchpoints",
+                badgeColor: "bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300",
+                content: (
+                  <LeadAttributionCard leadId={id!} embedded={true} />
+                )
+              },
+              {
+                id: "intelligence",
+                label: "Company Intelligence",
+                shortLabel: "Company Intel",
+                icon: <Building2 className="w-3.5 h-3.5" />,
+                badge: (lead.enrichmentStatus === "enriched" ? "Enriched" : lead.enrichmentStatus === "pending" ? "Fetching" : null),
+                badgeColor: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
+                content: (() => {
+                  const status = lead.enrichmentStatus as string;
 
-          {/* Quick Tasks Widget */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-3">
-            <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                <CheckSquare className="w-4 h-4 text-blue-600" /> Open Tasks ({tasks.filter((t: any) => t.status !== "Completed").length})
-              </h3>
-              <button onClick={() => setActiveModal("task")} className="text-blue-600 font-bold text-xs hover:underline flex items-center gap-1">
-                <Plus className="w-3.5 h-3.5" /> Add
-              </button>
-            </div>
-            {tasks.length === 0 ? (
-              <p className="text-xs text-slate-400 italic">No pending tasks for this lead.</p>
-            ) : (
-              <div className="space-y-2 max-h-48 overflow-y-auto">
-                {tasks.map((task: any) => (
-                  <div key={task.id} className="p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-xl flex justify-between items-start text-xs">
-                    <div>
-                      <p className="font-bold text-slate-900 dark:text-white">{task.title}</p>
-                      <p className="text-[10px] text-slate-400 mt-0.5">Priority: {task.priority} | Status: {task.status}</p>
+                  if (status === "pending") {
+                    return (
+                      <div className="space-y-3 py-2">
+                        <div className="flex justify-between items-center pb-2 border-b border-slate-100 dark:border-slate-800">
+                          <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">Enriching via Hunter.io…</span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-violet-50 text-violet-700 border-violet-200">Live</span>
+                        </div>
+                        <div className="space-y-2.5 animate-pulse pt-1">
+                          {[85, 60, 75, 50, 90].map((w, i) => (
+                            <div key={i} className="h-3 bg-slate-200 dark:bg-slate-700 rounded-full" style={{ width: `${w}%` }} />
+                          ))}
+                          <p className="text-[10px] text-slate-400 text-center pt-2">Fetching company data from Hunter.io…</p>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  const enriched = lead.enrichmentData ? (() => { try { return JSON.parse(lead.enrichmentData); } catch { return null; } })() : null;
+                  const hasMeaningfulData = Boolean(
+                    enriched &&
+                    (enriched.industry || enriched.sector || enriched.sizeRange || enriched.employeeCount || enriched.foundedYear || enriched.country || enriched.city || enriched.companyType || enriched.description || enriched.linkedinHandle)
+                  );
+
+                  if (!hasMeaningfulData || status !== "enriched") {
+                    return (
+                      <div className="py-6 text-center space-y-3">
+                        <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto">
+                          <Building2 className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-700 dark:text-slate-300">No enriched data available</p>
+                          <p className="text-[11px] text-slate-400 mt-0.5">Enrich domain with Hunter.io intelligence</p>
+                        </div>
+                        <button
+                          id="btn-reenrich-lead-empty"
+                          onClick={() => reEnrichMutation.mutate()}
+                          disabled={reEnrichMutation.isPending}
+                          className="px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-950/60 hover:bg-violet-100 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${reEnrichMutation.isPending ? "animate-spin" : ""}`} />
+                          <span>{reEnrichMutation.isPending ? "Enriching…" : "Enrich Company"}</span>
+                        </button>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="space-y-3 text-xs pt-1">
+                      {enriched.industry && (
+                        <div className="flex justify-between items-start gap-2">
+                          <span className="text-slate-400 font-medium shrink-0">Industry</span>
+                          <span className="font-semibold text-slate-800 dark:text-slate-200 text-right">{enriched.industry}</span>
+                        </div>
+                      )}
+                      {enriched.sector && enriched.sector !== enriched.industry && (
+                        <div className="flex justify-between items-start gap-2">
+                          <span className="text-slate-400 font-medium shrink-0">Sector</span>
+                          <span className="font-semibold text-slate-800 dark:text-slate-200 text-right">{enriched.sector}</span>
+                        </div>
+                      )}
+                      {(enriched.sizeRange || enriched.employeeCount) && (
+                        <div className="flex justify-between items-start gap-2">
+                          <span className="text-slate-400 font-medium shrink-0">Headcount</span>
+                          <span className="font-semibold text-slate-800 dark:text-slate-200 text-right">
+                            {enriched.employeeCount ? enriched.employeeCount.toLocaleString() : enriched.sizeRange}
+                            {enriched.sizeRange && enriched.employeeCount && <span className="text-slate-400 ml-1">({enriched.sizeRange})</span>}
+                          </span>
+                        </div>
+                      )}
+                      {enriched.foundedYear && (
+                        <div className="flex justify-between items-start gap-2">
+                          <span className="text-slate-400 font-medium shrink-0">Founded</span>
+                          <span className="font-semibold text-slate-800 dark:text-slate-200">{enriched.foundedYear}</span>
+                        </div>
+                      )}
+                      {enriched.country && (
+                        <div className="flex justify-between items-start gap-2">
+                          <span className="text-slate-400 font-medium shrink-0">HQ</span>
+                          <span className="font-semibold text-slate-800 dark:text-slate-200 text-right">
+                            {[enriched.city, enriched.country].filter(Boolean).join(", ")}
+                          </span>
+                        </div>
+                      )}
+                      {enriched.companyType && (
+                        <div className="flex justify-between items-start gap-2">
+                          <span className="text-slate-400 font-medium shrink-0">Type</span>
+                          <span className="font-semibold text-slate-800 dark:text-slate-200 capitalize text-right">{enriched.companyType}</span>
+                        </div>
+                      )}
+                      {enriched.linkedinHandle && (
+                        <div className="flex justify-between items-center gap-2">
+                          <span className="text-slate-400 font-medium shrink-0">LinkedIn</span>
+                          <a
+                            href={`https://linkedin.com/${enriched.linkedinHandle}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-medium text-blue-600 hover:text-blue-700 flex items-center gap-1 text-right"
+                          >
+                            View profile <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </div>
+                      )}
+                      {enriched.description && (
+                        <div className="pt-1 border-t border-slate-100 dark:border-slate-800">
+                          <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-3">{enriched.description}</p>
+                        </div>
+                      )}
+                      {enriched.tags && enriched.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-1">
+                          {enriched.tags.slice(0, 5).map((tag: string) => (
+                            <span key={tag} className="text-[10px] bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800 px-2 py-0.5 rounded-full font-medium">
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {/* Re-enrich button */}
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                        <span className="text-[10px] text-slate-400">
+                          {lead.enrichedAt ? `Updated ${new Date(lead.enrichedAt).toLocaleDateString()}` : "via Hunter.io"}
+                        </span>
+                        <button
+                          id="btn-reenrich-lead"
+                          onClick={() => reEnrichMutation.mutate()}
+                          disabled={reEnrichMutation.isPending}
+                          className="text-[11px] font-bold text-violet-600 dark:text-violet-400 hover:underline flex items-center gap-1 cursor-pointer"
+                        >
+                          <RefreshCw className={`w-3 h-3 ${reEnrichMutation.isPending ? "animate-spin" : ""}`} />
+                          <span>{reEnrichMutation.isPending ? "Enriching…" : "Re-enrich"}</span>
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  );
+                })()
+              }
+            ]}
+          />
 
         </div>
 
         {/* CENTER / MAIN PANEL: Organized into Clean Horizontal Tabs */}
         <div id="activity-timeline" className="col-span-12 lg:col-span-8 flex flex-col gap-4">
 
-          {/* Prominent Inbound Inquiry / Form Summary Banner */}
-          {(lead.body || lead.subject) && (
-            <div className="bg-white dark:bg-slate-900 border border-blue-200/80 dark:border-blue-900/60 rounded-2xl p-5 shadow-xs space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-xs font-bold text-blue-900 dark:text-blue-200">
-                  <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                  <span>Submitted Inbound Inquiry & Requirements</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 uppercase">
-                    {lead.source || "Inbound"}
-                  </span>
-                  {lead.sourceDetail && (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                      {lead.sourceDetail}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <p className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed font-medium bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-xl border border-slate-100 dark:border-slate-700/80 whitespace-pre-line">
-                {lead.body || lead.subject}
-              </p>
-            </div>
-          )}
-
-          {/* Clean Horizontal Tabs Header (matching user design) */}
-          <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold overflow-x-auto no-scrollbar bg-white dark:bg-slate-900 px-4 pt-1 rounded-t-2xl border-t border-x border-slate-200/90 dark:border-slate-800">
+          {/* Clean Horizontal Tabs Header: 2 Core Workspace Tabs */}
+          <div className="flex items-center gap-2 text-xs font-semibold overflow-x-auto no-scrollbar bg-slate-100/90 dark:bg-slate-800/90 p-1.5 rounded-full border border-slate-200/60 dark:border-slate-700/60 shadow-2xs backdrop-blur-md">
             <button
               onClick={() => setActiveTab("timeline")}
-              className={`px-3.5 py-3 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-4 py-2 rounded-full transition-all duration-200 cursor-pointer whitespace-nowrap flex items-center gap-2 font-bold ${
                 activeTab === "timeline"
-                  ? "border-blue-600 text-blue-600 font-bold"
-                  : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                  ? "bg-gradient-to-r from-[#17614A] to-emerald-600 text-white shadow-sm shadow-emerald-700/20"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-700/60"
               }`}
             >
-              Activity & Notes ({activities.length})
-            </button>
-            <button
-              onClick={() => setActiveTab("tasks")}
-              className={`px-3.5 py-3 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-                activeTab === "tasks"
-                  ? "border-blue-600 text-blue-600 font-bold"
-                  : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-              }`}
-            >
-              Tasks & Meetings ({tasks.length + meetings.length})
-            </button>
-            <button
-              onClick={() => setActiveTab("history")}
-              className={`px-3.5 py-3 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-                activeTab === "history"
-                  ? "border-blue-600 text-blue-600 font-bold"
-                  : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-              }`}
-            >
-              Audit History
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Customer Messages &amp; Notes</span>
+              <span className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
+                activeTab === "timeline" ? "bg-white/20 text-white" : "bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300"
+              }`}>
+                {humanActivities.length}
+              </span>
             </button>
             <button
               onClick={() => setActiveTab("handoff_chat")}
-              className={`px-3.5 py-3 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-4 py-2 rounded-full transition-all duration-200 cursor-pointer whitespace-nowrap flex items-center gap-2 font-bold ${
                 activeTab === "handoff_chat"
-                  ? "border-blue-600 text-blue-600 font-bold"
-                  : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                  ? "bg-gradient-to-r from-[#17614A] to-emerald-600 text-white shadow-sm shadow-emerald-700/20"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-700/60"
               }`}
             >
-              Handoff Chat (Internal)
+              <Users className="w-3.5 h-3.5" />
+              <span>Internal Team Chat</span>
             </button>
           </div>
 
-          {/* TAB 1: ACTIVITY & NOTES */}
+          {/* TAB 1: CUSTOMER CONVERSATION & HUMAN NOTES */}
           {activeTab === "timeline" && (
             <div className="space-y-4">
-              <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-b-2xl p-5 space-y-4 flex flex-col shadow-xs border-t-0">
+              <div className="zen-card rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 shadow-md backdrop-blur-xl space-y-4 flex flex-col">
                 
-                {/* Timeline Header & Filters */}
-                <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-extrabold text-foreground tracking-tight flex items-center gap-1.5">
-                      <Activity className="w-4 h-4 text-primary" /> Activity Timeline
-                    </h3>
-                    <span className="text-[11px] font-bold text-muted-foreground bg-muted px-2 py-0.5 rounded-full border border-border">
-                      {activities.length}
-                    </span>
-                  </div>
-                  
-                  {/* Filter Links */}
-                  <div className="flex items-center gap-3 text-xs font-semibold text-muted-foreground">
+                {/* Segmented Filter Pills */}
+                <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 flex-wrap gap-2">
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                     {[
-                      { key: "all", label: "All", show: true },
-                      { key: "note", label: "Notes", show: true },
-                      { key: "call", label: "Calls", show: true },
-                      { key: "email", label: "Emails", show: isEmailRelevant },
-                      { key: "task", label: "Tasks", show: true },
-                      { key: "whatsapp", label: "WhatsApp", show: isWhatsAppRelevant },
-                    ].filter(f => f.show).map(f => (
+                      { key: "whatsapp", label: "Customer Chat (WhatsApp / SMS)", count: whatsAppActivities.length, icon: MessageSquare, color: "emerald" },
+                      { key: "all", label: "Activity & Notes", count: humanActivities.length, icon: Activity, color: "slate" },
+                      { key: "email", label: "Emails", count: humanActivities.filter(a => (a.type || "").toLowerCase().includes("email")).length, icon: Mail, color: "sky", show: isEmailRelevant },
+                    ].filter(f => f.show !== false).map(f => {
+                      const isActive = activityFilter === f.key || (f.key === "all" && activityFilter === "note");
+                      const Icon = f.icon;
+                      return (
+                        <button
+                          key={f.key}
+                          onClick={() => {
+                            setActivityFilter(f.key);
+                            if (f.key !== "all") setNotesOnly(false);
+                          }}
+                          className={`px-3.5 py-1.5 rounded-full border text-xs font-bold transition-all duration-150 flex items-center gap-1.5 shrink-0 cursor-pointer shadow-2xs ${
+                            isActive
+                              ? f.key === "whatsapp"
+                                ? "bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/20"
+                                : "bg-[var(--crm-primary,#235347)] text-white border-[var(--crm-primary,#235347)] shadow-sm"
+                              : "bg-white/90 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300"
+                          }`}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                          <span>{f.label}</span>
+                          {f.count > 0 && (
+                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold ${
+                              isActive ? "bg-white/20 text-white" : "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
+                            }`}>
+                              {f.count}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {(activityFilter === "all" || activityFilter === "note") && (
+                      <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => setNotesOnly(false)}
+                          className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                            !notesOnly
+                              ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs"
+                              : "text-slate-500 dark:text-slate-400 hover:text-slate-800"
+                          }`}
+                        >
+                          All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setNotesOnly(true)}
+                          className={`px-2.5 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
+                            notesOnly
+                              ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs"
+                              : "text-slate-500 dark:text-slate-400 hover:text-slate-800"
+                          }`}
+                        >
+                          <FileText className="w-3 h-3" />
+                          <span>Notes Only</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {activityFilter === "call" && (
                       <button
-                        key={f.key}
-                        onClick={() => setActivityFilter(f.key)}
-                        className={`transition-colors ${
-                          activityFilter === f.key
-                            ? f.key === "whatsapp"
-                              ? "text-emerald-600 font-black underline underline-offset-4"
-                              : "text-primary font-bold underline underline-offset-4"
-                            : "hover:text-foreground"
-                        }`}
+                        onClick={() => setActiveModal("call")}
+                        className="text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-lg flex items-center gap-1 transition-all cursor-pointer"
                       >
-                        {f.label}
+                        <Plus className="w-3.5 h-3.5" /> Log Call
                       </button>
-                    ))}
+                    )}
+
+                    {activityFilter === "email" && (
+                      <button
+                        onClick={() => {
+                          setEmailTo(lead.email || "");
+                          setEmailSubject(`Inquiry: ${lead.projectName || lead.company || "Project Follow-up"}`);
+                          setActiveModal("email");
+                        }}
+                        className="text-xs font-bold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Compose Email
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                {/* Note Composer Bar */}
-                {activityFilter !== "whatsapp" && (
-                  <div className="flex gap-2 items-center bg-muted/40 p-1.5 rounded-xl border border-border/60">
+                {/* Internal Note Composer (when on Activity & Notes tab) */}
+                {(activityFilter === "note" || activityFilter === "all") && (
+                  <div className="flex gap-2 items-center bg-white dark:bg-slate-800/70 p-2 rounded-xl border border-slate-200 dark:border-slate-700">
                     <input
                       type="text"
-                      placeholder="Add a quick note or comment..."
+                      placeholder="Add an internal note or sales comment..."
                       value={noteText}
                       onChange={(e) => setNoteText(e.target.value)}
-                      className="flex-1 bg-transparent px-2.5 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+                      className="flex-1 bg-transparent px-2.5 py-1 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
                       onKeyDown={(e) => {
                         if (e.key === "Enter" && !e.shiftKey) {
                           e.preventDefault();
@@ -1672,44 +2082,130 @@ export default function LeadDetail() {
                     <button
                       disabled={!noteText.trim() || addNoteMutation.isPending}
                       onClick={() => addNoteMutation.mutate()}
-                      className="text-xs font-bold text-primary hover:text-primary/80 disabled:opacity-30 transition-all flex items-center gap-1 shrink-0 px-2.5 py-1.5 bg-primary/10 rounded-lg"
+                      className="text-xs font-bold text-white bg-[var(--crm-primary,#235347)] hover:bg-[var(--crm-primary-hover,#163832)] disabled:opacity-35 transition-all flex items-center gap-1 shrink-0 px-3 py-1.5 rounded-lg cursor-pointer shadow-2xs"
                     >
-                      <Send className="w-3 h-3" /> Post
+                      <Send className="w-3 h-3" /> Post Note
                     </button>
                   </div>
                 )}
 
-                {/* WhatsApp conversation banner */}
+                {/* WhatsApp & SMS Conversation Cockpit */}
                 {activityFilter === "whatsapp" && (
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2 px-3 py-2 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-semibold">
-                      <MessageSquare className="w-4 h-4 text-emerald-600 shrink-0" />
-                      WhatsApp conversation with{" "}
-                      <span className="font-black">{lead.firstName} {lead.lastName}</span>
-                      {lead.whatsappPhone || lead.phone ? (
-                        <span className="text-emerald-600 font-mono ml-auto">{lead.whatsappPhone || lead.phone}</span>
-                      ) : null}
+                  <div className="space-y-3">
+                    {/* Customer Contact Bar */}
+                    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/90 dark:border-emerald-800 rounded-xl text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center font-black text-[11px] shrink-0">
+                          {lead.firstName?.[0] || "C"}{lead.lastName?.[0] || ""}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-extrabold text-emerald-950 dark:text-emerald-200 truncate">
+                            {lead.firstName} {lead.lastName} {lead.company ? `(${lead.company})` : ""}
+                          </p>
+                          <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-mono">
+                            {lead.phone || lead.whatsappPhone || "No direct phone"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => refetchActivities()}
+                          disabled={isFetchingActivities}
+                          title="Sync recent WhatsApp messages"
+                          className="text-[11px] font-bold text-slate-700 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-300 flex items-center gap-1 bg-white dark:bg-slate-800 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer transition-colors"
+                        >
+                          <RefreshCw className={`w-3 h-3 ${isFetchingActivities ? "animate-spin text-emerald-600" : ""}`} />
+                          <span>Sync</span>
+                        </button>
+                        {(lead.phone || lead.whatsappPhone) && (
+                          <a
+                            href={`https://wa.me/${formatPhoneForWhatsAppWeb(lead.phone || lead.whatsappPhone)}${whatsAppText ? `?text=${encodeURIComponent(whatsAppText)}` : ""}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:underline flex items-center gap-1 bg-white dark:bg-slate-800 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800"
+                          >
+                            <ExternalLink className="w-3 h-3" /> Open Web
+                          </a>
+                        )}
+                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-200 dark:bg-emerald-900 text-emerald-900 dark:text-emerald-200">
+                          {lead.optedOutWhatsapp ? "Opted Out" : "Direct Texts"}
+                        </span>
+                      </div>
                     </div>
+
                     {lead.optedOutWhatsapp && (
                       <div className="flex items-center gap-2 px-3 py-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-xl text-xs text-red-800 dark:text-red-300 font-semibold">
                         <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
                         <span>Recipient has opted out of WhatsApp messaging (replied STOP). Outbound WhatsApp messages cannot be sent.</span>
                       </div>
                     )}
+
+                    {/* Customer Original Inbound Inquiry Highlight (Decoded & Clean) */}
+                    {customerInquirySnippet && whatsAppActivities.length === 0 && (
+                      <div className="p-3 bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/90 dark:border-amber-900 rounded-xl text-xs space-y-1.5">
+                        <div className="flex items-center justify-between text-amber-900 dark:text-amber-200 font-bold text-[11px]">
+                          <span className="flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-amber-600" /> Original Inbound Request from Customer
+                          </span>
+                          <button
+                            onClick={() => setWhatsAppText(`Hi ${lead.firstName}, regarding your inquiry: `)}
+                            className="text-amber-700 hover:underline text-[10px] font-extrabold cursor-pointer"
+                          >
+                            Reply to RFQ ↵
+                          </button>
+                        </div>
+                        <p className="text-slate-800 dark:text-slate-200 font-medium whitespace-pre-line text-[11px] leading-relaxed">
+                          {customerInquirySnippet}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 )}
 
                 {/* Scrollable Feed Container */}
-                <div className={`overflow-y-auto pr-2 max-h-[420px] scrollbar-thin scrollbar-thumb-slate-200 ${activityFilter === "whatsapp" ? "space-y-4 pt-2 pb-2" : "space-y-3 pt-1"}`}>
-                  {activities.length === 0 ? (
+                <div className={`overflow-y-auto pr-2 max-h-[460px] scrollbar-thin scrollbar-thumb-slate-200 ${activityFilter === "whatsapp" ? "space-y-3.5 pt-2 pb-2" : "space-y-3 pt-1"}`}>
+                  {/* Empty States */}
+                  {activityFilter === "whatsapp" && whatsAppActivities.length === 0 ? (
+                    <div className="text-center py-10 px-4 bg-slate-50/60 dark:bg-slate-800/40 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 space-y-2">
+                      <MessageSquare className="w-8 h-8 text-emerald-500/80 mx-auto" />
+                      <p className="font-bold text-slate-800 dark:text-slate-200 text-xs">No direct text messages logged yet</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                        Send a message directly via WhatsApp, or click <strong className="text-slate-700 dark:text-slate-200">Log Sent Text / SMS</strong> after texting the customer from your phone.
+                      </p>
+                    </div>
+                  ) : activityFilter === "email" && humanActivities.filter((a: any) => (a.type || "").toLowerCase().includes("email")).length === 0 ? (
+                    <div className="text-center py-10 px-4 bg-slate-50/60 dark:bg-slate-800/40 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 space-y-2">
+                      <Mail className="w-8 h-8 text-sky-500/80 mx-auto" />
+                      <p className="font-bold text-slate-800 dark:text-slate-200 text-xs">No email correspondence logged yet</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                        Send an official quote, service brochure, or technical confirmation to <strong className="text-slate-700 dark:text-slate-200">{lead.email || "this customer"}</strong>.
+                      </p>
+                      {lead.email && (
+                        <button
+                          onClick={() => {
+                            setEmailTo(lead.email || "");
+                            setEmailSubject(`Inquiry: ${lead.projectName || lead.company || "Project Follow-up"}`);
+                            setActiveModal("email");
+                          }}
+                          className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Compose Email
+                        </button>
+                      )}
+                    </div>
+                  ) : humanActivities.length === 0 ? (
                     <div className="text-center py-10 text-muted-foreground text-xs space-y-1">
-                      <p className="font-semibold text-foreground/80">No activity yet</p>
-                      <p className="text-[11px] text-muted-foreground">Log calls, emails, or notes to populate this timeline.</p>
+                      <p className="font-semibold text-foreground/80">No interaction activity yet</p>
+                      <p className="text-[11px] text-muted-foreground">Log calls, notes, or messages to populate this feed.</p>
                     </div>
                   ) : (
-                    activities
+                    (activityFilter === "whatsapp" ? whatsAppActivities : humanActivities)
                       .filter((act: any) => {
-                        if (activityFilter === "all") return true;
+                        if (activityFilter === "all" || activityFilter === "note") {
+                          return notesOnly ? (act.type || "").toLowerCase() === "note" : true;
+                        }
                         if (activityFilter === "whatsapp") return act.type === "whatsapp_sms";
                         return (act.type || "").toLowerCase().includes(activityFilter);
                       })
@@ -1718,90 +2214,73 @@ export default function LeadDetail() {
                         if (activityFilter === "whatsapp") {
                           return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
                         }
-                        return 0;
+                        const pinDiff = (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0);
+                        if (pinDiff !== 0) return pinDiff;
+                        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
                       })
                       .map((act: any) => {
+                        // Two-Sided WhatsApp & SMS Text Chat Bubble
                         if (act.type === "whatsapp_sms") {
-                          const isIncoming = act.outcome === "message received";
-                          const authorName = act.createdBy?.name || act.createdByUser?.name || "System Rep";
+                          const isIncoming = act.direction === "inbound" || act.outcome === "message received";
+                          const authorName = act.createdBy?.name || act.createdByUser?.name || "Sales Rep";
                           const timeAgo = formatDistanceToNow(new Date(act.createdAt), { addSuffix: true });
                           return (
-                            <div key={act.id} className={`flex ${isIncoming ? "justify-start" : "justify-end"} gap-2.5 items-start`}>
+                            <div key={act.id} className={`flex ${isIncoming ? "justify-start" : "justify-end"} gap-2 items-end`}>
                               {isIncoming && (
-                                <div className="w-7 h-7 rounded-full bg-emerald-100 border border-emerald-300 flex items-center justify-center shrink-0 mt-3 shadow-2xs">
-                                  <MessageSquare className="w-3.5 h-3.5 text-emerald-700" />
+                                <div className="w-7 h-7 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 font-bold text-[10px] mb-1">
+                                  {lead.firstName?.[0] || "C"}
                                 </div>
                               )}
-                              <div className={`max-w-[75%] flex flex-col gap-1 ${isIncoming ? "items-start" : "items-end"}`}>
-                                <span className="text-[10px] font-bold text-slate-500 px-1 select-none">
-                                  {isIncoming ? `${lead.firstName} ${lead.lastName}` : authorName}
-                                </span>
-                                <div className={`px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed shadow-xs ${
-                                  isIncoming ? "bg-slate-100 border border-slate-200 text-slate-900 rounded-tl-xs" : "bg-emerald-600 text-white rounded-tr-xs"
+                              <div className={`max-w-[80%] flex flex-col gap-1 ${isIncoming ? "items-start" : "items-end"}`}>
+                                <div className={`px-4 py-2.5 rounded-2xl text-xs leading-relaxed shadow-2xs ${
+                                  isIncoming 
+                                    ? "bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-tl-xs" 
+                                    : "bg-emerald-600 text-white rounded-tr-xs"
                                 }`}>
                                   {act.mediaUrl && (
                                     <p className={`text-[10px] font-bold mb-1 flex items-center gap-1 ${isIncoming ? "text-primary" : "text-white/90"}`}>
-                                      <Upload className="w-3 h-3" /> Media attachment — <a href={act.mediaUrl} target="_blank" rel="noopener noreferrer" className="underline">View</a>
+                                      <Upload className="w-3 h-3" /> Attachment — <a href={act.mediaUrl} target="_blank" rel="noopener noreferrer" className="underline">View</a>
                                     </p>
                                   )}
-                                  <p className="whitespace-pre-line">{act.notes}</p>
+                                  <p className="whitespace-pre-line text-xs font-medium">{cleanHtmlEntities(act.notes || act.outcome || "")}</p>
                                 </div>
-                                <span className="text-[10px] text-slate-400 font-medium px-1">{timeAgo}</span>
+                                <div className="flex items-center gap-1.5 text-[10px] text-slate-400 font-medium px-1">
+                                  <span>{isIncoming ? ([lead.firstName, lead.lastName].filter(Boolean).join(" ") || lead.firstName || "Customer") : authorName}</span>
+                                  <span>·</span>
+                                  <span>{timeAgo}</span>
+                                  {!isIncoming && (
+                                    <span className="flex items-center text-emerald-600 dark:text-emerald-400" title="Delivered to customer">
+                                      <CheckCheck className="w-3 h-3" />
+                                    </span>
+                                  )}
+                                </div>
                               </div>
-                              {!isIncoming && (
-                                <div className="w-7 h-7 rounded-full bg-emerald-600 flex items-center justify-center shrink-0 mt-3 shadow-2xs">
-                                  <span className="text-[9px] font-black text-white">
-                                    {authorName.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase()}
-                                  </span>
-                                </div>
-                              )}
                             </div>
                           );
                         }
 
+                        // Standard Human Activity Cards (Notes, Calls, Emails)
                         const isPinned = act.pinned;
-                        const authorName = act.createdBy?.name || act.createdByUser?.name || "System Rep";
+                        const isIncoming =
+                          act.direction === "inbound" ||
+                          Boolean(
+                            act.outcome &&
+                              (act.outcome.toLowerCase().includes("email attached") ||
+                                act.outcome.toLowerCase().includes("gmail sync email attached") ||
+                                act.outcome.toLowerCase().includes("message received"))
+                          );
+                        const customerName =
+                          [lead.firstName, lead.lastName].filter(Boolean).join(" ") ||
+                          lead.company ||
+                          lead.email ||
+                          "Customer";
+                        const repName = act.createdBy?.name || act.createdByUser?.name || "Sales Rep";
+                        const authorName = isIncoming ? customerName : repName;
                         const titleText = act.title || (act.type ? act.type.replace(/_/g, ' ') : "Activity");
                         const timeAgo = formatDistanceToNow(new Date(act.createdAt), { addSuffix: true });
-                        const isDupOutcome = act.outcome && act.outcome.includes("Duplicate lead capture");
-                        const rawContent = act.notes || (isDupOutcome ? "Lead captured from marketing channel." : act.outcome);
+                        const rawContent = act.notes || act.outcome || "";
+                        const parsedText = cleanHtmlEntities(String(rawContent).trim());
 
-                        // Parse potential JSON arrays / objects cleanly
-                        let parsedText = "";
-                        let parsedItems: string[] = [];
-
-                        if (rawContent) {
-                          const trimmed = String(rawContent).trim();
-                          if ((trimmed.startsWith("[") && trimmed.endsWith("]")) || (trimmed.startsWith("{") && trimmed.endsWith("}"))) {
-                            try {
-                              const parsed = JSON.parse(trimmed);
-                              if (Array.isArray(parsed)) {
-                                parsedItems = parsed
-                                  .map((item: any) => {
-                                    if (typeof item === "string") return item;
-                                    if (item && typeof item === "object") {
-                                      return item.description || item.text || item.label || (item.type ? item.type.replace(/_/g, " ") : "");
-                                    }
-                                    return "";
-                                  })
-                                  .filter(Boolean);
-                              } else if (parsed && typeof parsed === "object") {
-                                if (parsed.description) parsedText = parsed.description;
-                                else if (parsed.notes) parsedText = parsed.notes;
-                                else if (parsed.message) parsedText = parsed.message;
-                                else parsedItems = Object.entries(parsed).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`);
-                              }
-                            } catch {
-                              parsedText = trimmed;
-                            }
-                          } else {
-                            parsedText = trimmed;
-                          }
-                        }
-
-                        const isAutomated = act.outcome?.includes("[AUTOMATED]") || act.outcome?.toLowerCase().includes("automated") || act.type === "stage_change";
-
-                        // Activity Icons & Badges based on type
                         let typeIcon = <Activity className="w-3.5 h-3.5 text-blue-600" />;
                         let typeBg = "bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800";
                         if (act.type === "note") {
@@ -1813,12 +2292,6 @@ export default function LeadDetail() {
                         } else if (act.type === "email") {
                           typeIcon = <Mail className="w-3.5 h-3.5 text-sky-600" />;
                           typeBg = "bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800";
-                        } else if (act.type === "stage_change") {
-                          typeIcon = <TrendingUp className="w-3.5 h-3.5 text-purple-600" />;
-                          typeBg = "bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800";
-                        } else if (act.type === "meeting" || act.type === "task") {
-                          typeIcon = <Calendar className="w-3.5 h-3.5 text-amber-600" />;
-                          typeBg = "bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800";
                         }
 
                         return (
@@ -1830,7 +2303,6 @@ export default function LeadDetail() {
                                 : "bg-white dark:bg-slate-800/80 border-slate-200/90 dark:border-slate-700/80 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600"
                             }`}
                           >
-                            {/* Card Header */}
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-2 min-w-0 flex-wrap">
                                 <div className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-700 flex items-center justify-center shrink-0">
@@ -1841,17 +2313,12 @@ export default function LeadDetail() {
                                   {titleText}
                                 </span>
                                 {act.direction && (
-                                  <span className="text-[9px] font-bold text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/60 px-1.5 py-0.5 rounded border border-sky-200 dark:border-sky-800 uppercase tracking-wider">
+                                  <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider ${
+                                    isIncoming
+                                      ? "text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800"
+                                      : "text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/60 border-sky-200 dark:border-sky-800"
+                                  }`}>
                                     {act.direction}
-                                  </span>
-                                )}
-                                {isAutomated ? (
-                                  <span className="text-[9px] font-extrabold text-purple-700 dark:text-purple-300 bg-purple-100 dark:bg-purple-950/60 px-1.5 py-0.5 rounded border border-purple-200 dark:border-purple-800 uppercase tracking-wider flex items-center gap-1">
-                                    <Sparkles className="w-2.5 h-2.5 text-purple-600" /> Automated
-                                  </span>
-                                ) : (
-                                  <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700">
-                                    Manual
                                   </span>
                                 )}
                                 {isPinned && (
@@ -1873,28 +2340,10 @@ export default function LeadDetail() {
                               </div>
                             </div>
 
-                            {/* Text Content */}
-                            {act.type === "email" && act.outcome && act.outcome !== parsedText && (
-                              <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 pl-8">
-                                {act.outcome}
-                              </p>
-                            )}
                             {parsedText && (
                               <p className="text-xs text-slate-800 dark:text-slate-200 font-medium leading-relaxed whitespace-pre-line pl-8">
                                 {parsedText}
                               </p>
-                            )}
-
-                            {/* Formatted Checklist Items */}
-                            {parsedItems.length > 0 && (
-                              <div className="pl-8 space-y-1 pt-1">
-                                {parsedItems.map((item, i) => (
-                                  <div key={i} className="flex items-start gap-1.5 text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-900/60 p-2 rounded-lg border border-slate-200/80 dark:border-slate-800">
-                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                                    <span className="font-semibold">{item}</span>
-                                  </div>
-                                ))}
-                              </div>
                             )}
                           </div>
                         );
@@ -1902,217 +2351,170 @@ export default function LeadDetail() {
                   )}
                 </div>
 
-                {/* Inline WhatsApp Chat Composer */}
+                {/* Inline WhatsApp & SMS Text Composer */}
                 {activityFilter === "whatsapp" && (
-                  lead.optedOutWhatsapp ? (
-                    <div className="p-3 bg-red-50/70 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 rounded-xl text-xs text-red-700 dark:text-red-300 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <AlertTriangle className="w-4 h-4 text-red-500 shrink-0" />
-                        <span>WhatsApp composer disabled: recipient has opted out (Status: <strong>{lead.whatsappConsentStatus || "OPTED_OUT"}</strong>).</span>
-                      </div>
-                      {lead.whatsappOptOutAt && (
-                        <span className="text-[10px] text-red-500/80 shrink-0">
-                          {formatDistanceToNow(new Date(lead.whatsappOptOutAt), { addSuffix: true })}
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="space-y-2 pt-1">
-                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-[11px]">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0">Quick Reply:</span>
-                        {[
-                          "Hi! Thanks for reaching out. How can we assist you with our Porta Cabin solutions today?",
-                          "We've sent the requested catalog & specs. When would be a good time for a 5-min review call?",
-                          "Would you be available for a quick site visit or video demo of our modular units?"
-                        ].map((tpl, idx) => (
-                          <button
-                            key={idx}
-                            onClick={() => setWhatsAppText(tpl)}
-                            className="px-2.5 py-1 rounded-full border border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 transition-colors shrink-0 max-w-[220px] truncate font-medium text-[11px]"
-                            title={tpl}
-                          >
-                            {tpl}
-                          </button>
-                        ))}
-                      </div>
-
-                      <div className="flex gap-2 items-center">
-                        <input
-                          type="text"
-                          placeholder={`Send WhatsApp message to ${lead.firstName}...`}
-                          value={whatsAppText}
-                          onChange={(e) => setWhatsAppText(e.target.value)}
-                          className="flex-1 bg-white border border-emerald-300 rounded-xl px-3.5 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" && !e.shiftKey) {
-                              e.preventDefault();
-                              if (whatsAppText.trim()) sendWhatsAppMutation.mutate();
-                            }
-                          }}
-                        />
+                  <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    {/* Quick Reply Suggestions */}
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-[11px]">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0">Quick Reply:</span>
+                      {[
+                        `Hi ${lead.firstName}, this is ${user?.name || "Salaan Rep"} regarding your service inquiry.`,
+                        "Could you share your site location or Google Maps pin for our inspection team?",
+                        "Are you available for a brief 5-minute technical review call today?",
+                        "We have reviewed your request and prepared the technical scope & quotation."
+                      ].map((tpl, idx) => (
                         <button
-                          disabled={!whatsAppText.trim() || sendWhatsAppMutation.isPending}
-                          onClick={() => sendWhatsAppMutation.mutate()}
-                          className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 disabled:opacity-30 transition-all flex items-center gap-1.5 shrink-0 shadow-2xs"
+                          key={idx}
+                          onClick={() => setWhatsAppText(tpl)}
+                          className="px-2.5 py-1 rounded-full border border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800 transition-colors shrink-0 max-w-[240px] truncate font-medium text-[11px] cursor-pointer"
+                          title={tpl}
                         >
-                          <Send className="w-3.5 h-3.5" /> Send
+                          {tpl}
+                        </button>
+                      ))}
+                    </div>
+
+                    {whatsAppTemplateError && (
+                      <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded-xl text-xs text-amber-900 dark:text-amber-200 flex items-start justify-between gap-2 shadow-xs">
+                        <div className="flex items-start gap-2">
+                          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                          <div className="text-[11px] leading-relaxed">
+                            <span className="font-bold">WhatsApp Notice: </span>
+                            {whatsAppTemplateError}
+                            {(lead.phone || lead.whatsappPhone) && (
+                              <div className="mt-1.5">
+                                <a
+                                  href={`https://wa.me/${formatPhoneForWhatsAppWeb(lead.phone || lead.whatsappPhone)}${whatsAppText ? `?text=${encodeURIComponent(whatsAppText)}` : ""}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-bold text-emerald-800 dark:text-emerald-300 underline hover:no-underline text-[11px]"
+                                >
+                                  <ExternalLink className="w-3 h-3" /> Chat directly via WhatsApp Web &rarr;
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setWhatsAppTemplateError(null)}
+                          className="text-amber-700 dark:text-amber-300 hover:text-amber-900 font-bold text-xs shrink-0 px-1 cursor-pointer"
+                          aria-label="Dismiss notice"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Composer Input & Action Buttons */}
+                    <div className="flex gap-2 items-center flex-wrap sm:flex-nowrap">
+                      <input
+                        type="text"
+                        placeholder={`Type text or WhatsApp message to ${lead.firstName}...`}
+                        value={whatsAppText}
+                        onChange={(e) => setWhatsAppText(e.target.value)}
+                        className="flex-1 min-w-[220px] bg-white dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !e.shiftKey) {
+                            e.preventDefault();
+                            if (whatsAppText.trim() && !lead.optedOutWhatsapp) {
+                              sendWhatsAppMutation.mutate();
+                            }
+                          }
+                        }}
+                      />
+                      
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {/* Send via WhatsApp API */}
+                        <button
+                          disabled={!whatsAppText.trim() || sendWhatsAppMutation.isPending || lead.optedOutWhatsapp}
+                          onClick={() => sendWhatsAppMutation.mutate()}
+                          className="px-3.5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 disabled:opacity-30 transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                          title="Send message directly via WhatsApp Cloud API"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>Send WhatsApp</span>
+                        </button>
+
+                        {/* Log Text / SMS sent directly from phone */}
+                        <button
+                          disabled={!whatsAppText.trim() || logManualTextMessage.isPending}
+                          onClick={() => logManualTextMessage.mutate()}
+                          className="px-3 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 transition-all flex items-center gap-1.5 cursor-pointer"
+                          title="Log SMS or phone text outreach to conversation history"
+                        >
+                          <Phone className="w-3 h-3 text-slate-500" />
+                          <span>+ Log Text</span>
                         </button>
                       </div>
                     </div>
-                  )
-                )}
-              </div>
-
-              {/* Next Best Step & Sales Playbook Card */}
-              <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-indigo-600" /> Next Best Step & Sales Playbook
-                  </h3>
-                  <span className="text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 px-2 py-0.5 rounded">
-                    Active Guide
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                  <div className="p-3 bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl space-y-1">
-                    <span className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Primary Recommended Action
-                    </span>
-                    <p className="text-emerald-950 dark:text-emerald-200 font-medium leading-relaxed">
-                      Send technical specification sheet for <strong>{lead?.body?.slice(0, 45) || lead?.subject || "Requested Items"}</strong> and schedule discovery call.
-                    </p>
-                  </div>
-
-                  <div className="p-3 bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 rounded-xl space-y-1">
-                    <span className="font-bold text-indigo-800 dark:text-indigo-300 flex items-center gap-1">
-                      <FileText className="w-3.5 h-3.5 text-indigo-600" /> Quote Readiness
-                    </span>
-                    <p className="text-indigo-950 dark:text-indigo-200 font-medium leading-relaxed">
-                      Inbound request captured via {lead.source || "form"}. Review specs and prepare initial pricing.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 2: TASKS & MEETINGS */}
-          {activeTab === "tasks" && (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-b-2xl p-5 space-y-6 shadow-xs border-t-0 text-xs">
-              {/* Tasks section */}
-              <div className="space-y-3">
-                <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2">
-                  <h4 className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <CheckSquare className="w-4 h-4 text-blue-600" /> Action Items & Tasks ({tasks.length})
-                  </h4>
-                  <button onClick={() => setActiveModal("task")} className="text-blue-600 font-bold hover:underline flex items-center gap-1">
-                    <Plus className="w-3.5 h-3.5" /> Add Task
-                  </button>
-                </div>
-                {tasks.length === 0 ? (
-                  <p className="text-slate-400 italic py-2">No pending tasks.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {tasks.map((task: any) => (
-                      <div key={task.id} className="p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl flex justify-between items-start">
-                        <div>
-                          <p className="font-bold text-slate-900 dark:text-white">{task.title}</p>
-                          <p className="text-[11px] text-slate-400 mt-0.5">Priority: {task.priority} · Status: {task.status}</p>
-                        </div>
-                      </div>
-                    ))}
                   </div>
                 )}
-              </div>
 
-              {/* Meetings section */}
-              <div className="space-y-3">
-                <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2">
-                  <h4 className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <Calendar className="w-4 h-4 text-indigo-600" /> Scheduled Meetings ({meetings.length})
-                  </h4>
-                  <button onClick={() => setActiveModal("meeting")} className="text-blue-600 font-bold hover:underline flex items-center gap-1">
-                    <Plus className="w-3.5 h-3.5" /> Schedule
-                  </button>
-                </div>
-                {meetings.length === 0 ? (
-                  <p className="text-slate-400 italic py-2">No meetings scheduled.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {meetings.map((m: any) => (
-                      <div key={m.id} className="p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl flex justify-between items-start">
-                        <div>
-                          <p className="font-bold text-slate-900 dark:text-white">{m.title}</p>
-                          <p className="text-[11px] text-slate-400 mt-0.5">{m.meetingDate} at {m.meetingTime}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+                {/* Collapsible System Audit Trail for Admins / Compliance */}
+                {systemAuditActivities.length > 0 && (
+                  <details className="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs group">
+                    <summary className="list-none flex items-center justify-between text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer py-1 px-1 rounded transition-colors select-none text-[11px] font-semibold">
+                      <span className="flex items-center gap-1.5">
+                        <History className="w-3.5 h-3.5 text-slate-400 group-open:text-blue-600" />
+                        <span>System Audit Trail & Stage Logs ({systemAuditActivities.length})</span>
+                      </span>
+                      <span className="text-[10px] text-slate-400 group-open:rotate-180 transition-transform">▼</span>
+                    </summary>
+                    <div className="mt-2.5 space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      {systemAuditActivities.map((act: any) => {
+                        const isDup = (act.outcome || "").toLowerCase().includes("duplicate") || (act.notes || "").toLowerCase().includes("duplicate");
+                        const timeAgo = formatDistanceToNow(new Date(act.createdAt), { addSuffix: true });
+                        const dateStr = act.createdAt ? new Date(act.createdAt).toLocaleString() : "";
+                        const content = cleanHtmlEntities(act.notes || act.outcome || "");
+                        const author = act.createdBy?.name || act.createdByUser?.name || "System Automation";
 
-              {/* Documents section */}
-              <div className="space-y-3">
-                <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2">
-                  <h4 className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <FileText className="w-4 h-4 text-emerald-600" /> Attached Documents ({documents.length})
-                  </h4>
-                  <button onClick={() => setActiveModal("document")} className="text-blue-600 font-bold hover:underline flex items-center gap-1">
-                    <Plus className="w-3.5 h-3.5" /> Upload
-                  </button>
-                </div>
-                {documents.length === 0 ? (
-                  <p className="text-slate-400 italic py-2">No documents attached.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {documents.map((d: any) => (
-                      <div key={d.id} className="p-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl flex justify-between items-center">
-                        <span className="font-medium text-slate-800 dark:text-slate-200">{d.name}</span>
-                        <span className="text-[10px] font-bold text-slate-400 uppercase">{d.type}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+                        let badgeColor = "bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border-purple-200";
+                        let badgeText = "STAGE CHANGE";
+                        let dotColor = "bg-purple-500";
 
-          {/* TAB 4: AUDIT HISTORY */}
-          {activeTab === "history" && (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-b-2xl p-5 space-y-4 shadow-xs border-t-0 text-xs">
-              <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Lead Audit & Transition History</h3>
-                <p className="text-xs text-slate-500">Chronological audit trail of ownership, stage updates, and system events</p>
-              </div>
+                        if (isDup) {
+                          badgeColor = "bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200";
+                          badgeText = "DUPLICATION CHECK";
+                          dotColor = "bg-amber-500";
+                        } else if (content.includes("Inbound Inquiry")) {
+                          badgeColor = "bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border-sky-200";
+                          badgeText = "RFQ INGESTION";
+                          dotColor = "bg-sky-500";
+                        } else if (content.includes("Outbound email sent") || content.includes("[AUTOMATED]")) {
+                          badgeColor = "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200";
+                          badgeText = "AUTOMATED RECEIPT";
+                          dotColor = "bg-slate-400";
+                        }
 
-              <div className="space-y-3">
-                <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl flex items-start gap-3">
-                  <div className="w-2 h-2 rounded-full bg-blue-600 mt-1.5 shrink-0" />
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-800 dark:text-slate-200">Current Lead Status: {lead.status || "NEW"}</span>
-                      <span className="text-[11px] text-slate-400">{lead.updatedAt ? new Date(lead.updatedAt).toLocaleString() : "Recent"}</span>
+                        return (
+                          <div key={act.id} className="p-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg flex items-start gap-2.5 text-xs">
+                            <div className={`w-2 h-2 rounded-full ${dotColor} mt-1 shrink-0`} />
+                            <div className="flex-1 space-y-0.5">
+                              <div className="flex items-center justify-between flex-wrap gap-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded border ${badgeColor}`}>
+                                    {badgeText}
+                                  </span>
+                                  <span className="font-bold text-slate-800 dark:text-slate-200 text-[11px]">{author}</span>
+                                </div>
+                                <span className="text-[10px] text-slate-400" title={dateStr}>{timeAgo}</span>
+                              </div>
+                              <p className="text-slate-600 dark:text-slate-300 font-medium text-[11px] leading-relaxed whitespace-pre-line">
+                                {content}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                    <p className="text-slate-600 dark:text-slate-400 mt-0.5">Assigned Owner: {lead.assignedTo?.name || "System Round Robin"}</p>
-                  </div>
-                </div>
-
-                <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl flex items-start gap-3">
-                  <div className="w-2 h-2 rounded-full bg-emerald-600 mt-1.5 shrink-0" />
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-800 dark:text-slate-200">Lead Ingested & Captured</span>
-                      <span className="text-[11px] text-slate-400">{lead.createdAt ? new Date(lead.createdAt).toLocaleString() : "Initial"}</span>
-                    </div>
-                    <p className="text-slate-600 dark:text-slate-400 mt-0.5">Channel: {lead.source || "Inbound Form"} {lead.sourceDetail ? `(${lead.sourceDetail})` : ""}</p>
-                  </div>
-                </div>
+                  </details>
+                )}
               </div>
             </div>
           )}
 
-          {/* TAB 5: HANDOFF CHAT & TEAM DISCUSSIONS */}
+          {/* TAB 2: HANDOFF CHAT & TEAM DISCUSSIONS */}
           {activeTab === "handoff_chat" && (
             <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-b-2xl p-5 space-y-6 shadow-xs border-t-0">
               <CommentThreadSection leadId={id} />
@@ -2302,29 +2704,97 @@ export default function LeadDetail() {
       {/* Send Email Modal */}
       {activeModal === "email" && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-6 max-w-lg w-full space-y-4 shadow-xl">
-            <div className="flex justify-between items-center border-b border-outline-variant pb-3">
-              <h3 className="text-lg font-bold text-on-surface flex items-center gap-2">
-                <Mail className="w-5 h-5 text-blue-600" /> Compose Email
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 max-w-lg w-full space-y-4 shadow-2xl">
+            <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-3">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Mail className="w-5 h-5 text-sky-600" /> Compose Email to Customer
               </h3>
-              <button onClick={() => setActiveModal(null)}><X className="w-5 h-5 text-on-surface-variant" /></button>
+              <button onClick={() => setActiveModal(null)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg">
+                <X className="w-5 h-5" />
+              </button>
             </div>
+
+            {/* Quick Templates */}
+            <div className="space-y-1.5">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Quick Subject & Body:</span>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-[11px]">
+                {[
+                  {
+                    label: "Quotation & Specs",
+                    subj: `Quotation & Technical Specifications — ${lead.projectName || lead.company || "Your Inquiry"}`,
+                    body: `Dear ${lead.firstName || "Customer"},\n\nThank you for reaching out to us. We have reviewed your project requirements and prepared the official commercial quotation along with complete technical specifications.\n\nPlease find the details outlined above. Feel free to reply directly to this email or call us if you have any questions.\n\nBest regards,\n${user?.name || "Salaan Technical Sales Team"}`
+                  },
+                  {
+                    label: "5-Min Discovery Call",
+                    subj: `Follow-up: 5-Minute Technical Review — ${lead.company || ""}`,
+                    body: `Hi ${lead.firstName || "there"},\n\nI hope this email finds you well. I'm following up on your recent service inquiry. Would you have 5 minutes today or tomorrow for a brief scoping call to confirm site access details?\n\nBest regards,\n${user?.name || "Salaan Technical Sales Team"}`
+                  },
+                  {
+                    label: "Site Inspection Confirmation",
+                    subj: `Site Inspection Scheduled — ${lead.projectName || lead.company || ""}`,
+                    body: `Dear ${lead.firstName || "Customer"},\n\nThis is to confirm that our Site Inspection team has been dispatched to coordinate field verification. Our inspector will be in contact with your site gate representative.\n\nBest regards,\n${user?.name || "Salaan Operations"}`
+                  }
+                ].map((tpl, i) => (
+                  <button
+                    key={i}
+                    onClick={() => {
+                      setEmailSubject(tpl.subj);
+                      setEmailBody(tpl.body);
+                    }}
+                    className="px-2.5 py-1 rounded-full border border-sky-200 dark:border-sky-800 text-sky-800 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 transition-colors shrink-0 text-[11px] font-semibold cursor-pointer"
+                  >
+                    {tpl.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-bold text-on-surface-variant mb-1">Recipient</label>
-                <input type="email" value={emailTo} onChange={e => setEmailTo(e.target.value)} className="w-full bg-surface border border-outline rounded p-2 text-xs" />
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Recipient Email</label>
+                <input
+                  type="email"
+                  value={emailTo}
+                  onChange={e => setEmailTo(e.target.value)}
+                  placeholder="client@company.com"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                />
               </div>
               <div>
-                <label className="block font-bold text-on-surface-variant mb-1">Subject</label>
-                <input type="text" value={emailSubject} onChange={e => setEmailSubject(e.target.value)} placeholder="Project Proposal / Follow-up..." className="w-full bg-surface border border-outline rounded p-2 text-xs" />
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Subject</label>
+                <input
+                  type="text"
+                  value={emailSubject}
+                  onChange={e => setEmailSubject(e.target.value)}
+                  placeholder="Project Proposal / Follow-up..."
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                />
               </div>
               <div>
-                <label className="block font-bold text-on-surface-variant mb-1">Message Body</label>
-                <textarea rows={5} value={emailBody} onChange={e => setEmailBody(e.target.value)} placeholder="Dear Customer..." className="w-full bg-surface border border-outline rounded p-2 text-xs" />
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Message Body</label>
+                <textarea
+                  rows={6}
+                  value={emailBody}
+                  onChange={e => setEmailBody(e.target.value)}
+                  placeholder="Dear Customer..."
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 leading-relaxed font-sans"
+                />
               </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button onClick={() => setActiveModal(null)} className="px-4 py-2 border border-outline rounded font-bold text-xs">Cancel</button>
-                <button onClick={() => sendEmailMutation.mutate()} className="px-4 py-2 bg-blue-600 text-white rounded font-bold text-xs">Send Email</button>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  onClick={() => setActiveModal(null)}
+                  className="px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  disabled={!emailTo.trim() || !emailSubject.trim() || !emailBody.trim()}
+                  onClick={() => sendEmailMutation.mutate()}
+                  className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 disabled:opacity-30 transition-all shadow-2xs cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Send Email</span>
+                </button>
               </div>
             </div>
           </div>
@@ -2464,12 +2934,86 @@ export default function LeadDetail() {
           isOpen={isConversionModalOpen}
           onClose={() => setIsConversionModalOpen(false)}
           lead={lead}
+          discoverySummary={liveDiscoveryData.summary}
           onConverted={(res) => {
             queryClient.invalidateQueries({ queryKey: ["lead", id] });
             queryClient.invalidateQueries({ queryKey: ["pipeline"] });
             queryClient.invalidateQueries({ queryKey: ["opportunities"] });
           }}
         />
+      )}
+
+      {/* Client Outreach & Technical Scoping Modal */}
+      {lead && (
+        <ContactCustomerModal
+          isOpen={isContactModalOpen}
+          onClose={() => setIsContactModalOpen(false)}
+          lead={lead}
+          initialLocation={discoveryLocation || lead?.city || lead?.territory || ""}
+          onConfirm={handleContactConfirm}
+          isSubmitting={isSubmittingContact}
+        />
+      )}
+
+      {/* Site Inspection Audit Gate Blocked Modal */}
+      {lead && (
+        <SiteInspectionAuditGateModal
+          isOpen={isGateModalOpen}
+          onClose={() => setIsGateModalOpen(false)}
+          lead={lead}
+          inspection={inspection}
+          gateMessage={gateBlockedBanner || gate?.message}
+          onAuditApproved={() => {
+            queryClient.invalidateQueries({ queryKey: ["lead", id] });
+            queryClient.invalidateQueries({ queryKey: ["lead-site-inspection", id] });
+            setGateBlockedBanner(null);
+          }}
+        />
+      )}
+
+      {/* Mandatory Customer Requirements Documentation Modal to Qualify */}
+      {lead && (
+        <LeadRequirementModal
+          isOpen={isRequirementModalOpen}
+          onClose={() => setIsRequirementModalOpen(false)}
+          lead={lead}
+          token={token}
+          discoverySummary={liveDiscoveryData.summary}
+          discoveryUrgency={discoveryUrgency}
+          discoveryStructured={liveDiscoveryData.structured}
+          onSuccess={() => {
+            queryClient.invalidateQueries({ queryKey: ["lead", id] });
+            queryClient.invalidateQueries({ queryKey: ["leadActivities", id] });
+            queryClient.invalidateQueries({ queryKey: ["leads"] });
+          }}
+        />
+      )}
+      {/* Toast Alert */}
+      {toastMessage && (
+        <div
+          className={`fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-2xl border text-xs font-semibold animate-fade-in ${
+            toastMessage.type === "ok"
+              ? "bg-emerald-50 dark:bg-emerald-950/90 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-800"
+              : toastMessage.type === "info"
+              ? "bg-sky-50 dark:bg-sky-950/90 text-sky-800 dark:text-sky-200 border-sky-300 dark:border-sky-800"
+              : "bg-red-50 dark:bg-red-950/90 text-red-800 dark:text-red-200 border-red-300 dark:border-red-800"
+          }`}
+        >
+          {toastMessage.type === "ok" ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          ) : toastMessage.type === "info" ? (
+            <Loader2 className="w-4 h-4 text-sky-600 animate-spin shrink-0" />
+          ) : (
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+          )}
+          <span>{toastMessage.msg}</span>
+          <button
+            onClick={() => setToastMessage(null)}
+            className="ml-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
       )}
     </div>
   );

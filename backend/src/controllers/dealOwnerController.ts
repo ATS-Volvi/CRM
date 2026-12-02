@@ -104,6 +104,13 @@ export const getWorkspaceSetting = async (req: Request, res: Response) => {
           description: "Comma-separated list of experience tiers and roles eligible as Opportunity Closers"
         });
       }
+      if (key === "discovery_call_playbooks") {
+        return res.json({
+          key: "discovery_call_playbooks",
+          value: null,
+          description: "5-Min Discovery Call service divisions, questions, and selectable options"
+        });
+      }
       res.status(404).json({ error: `Workspace setting '${key}' not found` });
       return;
     }
@@ -120,7 +127,7 @@ export const getWorkspaceSetting = async (req: Request, res: Response) => {
 export const updateWorkspaceSetting = async (req: Request, res: Response) => {
   try {
     const callerRole = getCallerRole(req);
-    if (!["admin", "manager", "director"].includes(callerRole)) {
+    if (!["admin", "manager", "director", "sales_manager", "sales_director"].includes(callerRole)) {
       res.status(403).json({ error: "Only admins or managers can update workspace settings." });
       return;
     }

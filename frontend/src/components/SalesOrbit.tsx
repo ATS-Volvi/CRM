@@ -103,7 +103,6 @@ export const SalesOrbit: React.FC<{
       { id: "ai_health", label: "AI Health Score", icon: Sparkles, action: onOpenAi },
     ],
     sales: [
-      { id: "kanban", label: "Pipeline Kanban", icon: Trello, path: "/pipeline" },
       { id: "new_quote", label: "Generate Quote", icon: Plus, path: "/quotes/new" },
       { id: "invoices", label: "Invoices & Billing", icon: Receipt, path: "/invoices" },
       { id: "purchase_orders", label: "Purchase Orders", icon: Layers, path: "/purchase-orders" },

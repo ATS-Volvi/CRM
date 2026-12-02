@@ -53,10 +53,23 @@ export function createServer(): Express {
       },
     })
   );
-  const corsOrigins = process.env.CORS_ORIGIN
-    ? process.env.CORS_ORIGIN.split(",").map(o => o.trim())
-    : ["http://localhost:5173", "https://crm-k8g4.onrender.com"];
-  app.use(cors({ origin: corsOrigins, credentials: true }));
+  // Universal Cross-Origin Resource Sharing (CORS) handler for FaceWeb & external forms
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      // Only set credentials for authenticated CRM API routes, NOT public lead ingestion
+      if (!req.path.includes("/public/leads")) {
+        res.setHeader("Access-Control-Allow-Credentials", "true");
+      }
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, Accept, Origin");
+    }
+    if (req.method === "OPTIONS") {
+      return res.status(204).end();
+    }
+    next();
+  });
   app.use(express.json({ verify: (req: any, _res, buf) => { req.rawBody = buf; } }));
   app.use(express.urlencoded({ extended: true }));
   app.use(cookieParser());

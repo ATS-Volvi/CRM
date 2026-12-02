@@ -107,7 +107,11 @@ export const getMasterData = async (req: Request, res: Response) => {
 export const getSiteManagers = async (req: Request, res: Response) => {
   try {
     const siteManagers = await User.findAll({
-      where: { role: "site_manager" },
+      where: {
+        role: {
+          [Op.in]: ["site_manager", "ops_manager", "manager", "admin"]
+        }
+      },
       attributes: ["id", "name", "email", "role", "status", "phone"],
       order: [["name", "ASC"]],
     });
@@ -186,16 +190,14 @@ export const listSiteInspections = async (req: Request, res: Response) => {
 
     const where: any = {};
 
-    // Site Managers see only their own inspections (or unassigned if not strictly filtering for mine)
+    // Site Managers see their assigned inspections + unassigned / requested orders so new CRM requests instantly reflect on mobile app
     if (user?.role === "site_manager") {
-      if (mine === "true") {
-        where.assignedToId = user?.id;
-      } else {
-        where[Op.or] = [
-          { assignedToId: user?.id },
-          { assignedToId: null }
-        ];
-      }
+      where[Op.or] = [
+        { assignedToId: user?.id },
+        { assignedToId: null },
+        { status: "REQUESTED" },
+        { assignmentState: "PENDING_CONFIRMATION" }
+      ];
     } else if (mine === "true") {
       where.assignedToId = user?.id;
     }
@@ -346,15 +348,14 @@ export const reassignSiteInspection = async (req: Request, res: Response) => {
     const id = req.params.id as string;
     const { assignedToId, reason } = req.body;
 
-    if (!user || !APPROVER_ROLES.includes(user.role)) {
-      return res.status(403).json({ error: "Only managers may reassign site inspections." });
+    const isApprover = APPROVER_ROLES.includes(user?.role);
+    const isAllowed = isApprover || user?.role === "sales_rep" || user?.role === "senior_ae";
+    if (!user || !isAllowed) {
+      return res.status(403).json({ error: "Access denied: unauthorized to assign site inspections." });
     }
 
-    if (!reason || !String(reason).trim()) {
-      return res.status(400).json({ error: "A reason is required when reassigning a site inspection." });
-    }
-
-    const reassigned = await reassignInspection(id, assignedToId, user.role, String(reason).trim(), user.id, req.ip);
+    const resolvedReason = (reason && String(reason).trim()) || "Manual assignment by representative";
+    const reassigned = await reassignInspection(id, assignedToId, user.role, resolvedReason, user.id, req.ip);
     res.json(reassigned);
   } catch (error: any) {
     res.status(400).json({ error: error.message });
@@ -827,7 +828,10 @@ export const getLeadSiteInspection = async (req: Request, res: Response) => {
     const gate = await getSiteInspectionGate(leadId);
 
     const inspection = await SiteInspection.findOne({
-      where: { leadId },
+      where: {
+        leadId,
+        status: { [Op.ne]: "CANCELLED" },
+      },
       include: [
         { model: SiteInspectionService, as: "services" },
         { model: SiteInspectionAttachment, as: "attachments" },
@@ -842,6 +846,31 @@ export const getLeadSiteInspection = async (req: Request, res: Response) => {
       gate,
       inspection,
     });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const cancelInspectionEndpoint = async (req: Request, res: Response) => {
+  try {
+    const id = req.params.id as string;
+    const inspection: any = await SiteInspection.findByPk(id);
+    if (!inspection) return res.status(404).json({ error: "Site inspection not found" });
+
+    inspection.status = "CANCELLED";
+    await inspection.save();
+
+    if (inspection.leadId) {
+      await Lead.update(
+        {
+          siteInspectionStatus: "NOT_REQUESTED",
+          siteInspectionId: null,
+        },
+        { where: { id: inspection.leadId } }
+      );
+    }
+
+    res.json({ success: true, message: "Site inspection cancelled successfully" });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -1058,8 +1087,13 @@ export const acceptInspectionHandler = async (req: Request, res: Response) => {
     const inspection: any = await SiteInspection.findByPk(req.params.id as string);
     if (!inspection) return res.status(404).json({ error: "Site inspection not found" });
 
-    if (!canWriteInspection(user, inspection)) {
-      return res.status(403).json({ error: READ_ONLY_INSPECTION_MESSAGE });
+    // Allow site managers and approvers to accept requested or unassigned inspections
+    if (user.role !== "site_manager" && !APPROVER_ROLES.includes(user.role)) {
+      return res.status(403).json({ error: "Only site inspectors or managers may accept site inspections." });
+    }
+
+    if (inspection.assignedToId && inspection.assignedToId !== user.id && !APPROVER_ROLES.includes(user.role)) {
+      return res.status(403).json({ error: "Access denied: only the assigned site inspector may accept this inspection." });
     }
 
     const { acceptInspection } = require("../services/siteInspectionService");

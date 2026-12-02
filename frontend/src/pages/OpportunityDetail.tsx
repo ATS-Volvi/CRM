@@ -50,7 +50,10 @@ import { deriveOpportunityPhase } from "../utils/opportunityPhases";
 import { usePipelineStages } from "../utils/pipelineStages";
 import { QuoteBillModal } from "../components/QuoteBillModal";
 import { SendQuoteChannelModal } from "../components/SendQuoteChannelModal";
-import { AiRequirementSummaryCard } from "../components/AiRequirementSummaryCard";
+import { OpportunityIntelligenceHub, OpportunityIntelligenceTab } from "../components/OpportunityIntelligenceHub";
+import { DossierSmartStack, StackItem } from "../components/DossierSmartStack";
+import { OpportunityActivityFeed } from "../components/OpportunityActivityFeed";
+import { OpportunityWhatsAppChat } from "../components/OpportunityWhatsAppChat";
 
 // ── Dynamic Rule-Derived Risk Indicator ──────────────────────────────────────────
 function computeDealRisk(opp: any, quotes: any[], activities: any[]) {
@@ -199,15 +202,25 @@ export default function OpportunityDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<"timeline" | "quotes" | "splits" | "history" | "handoff_chat">("timeline");
-  const [timelineFilter, setTimelineFilter] = useState<"all" | "note" | "communication" | "quote">("all");
+  const [activeTab, setActiveTab] = useState<"timeline" | "quotes" | "splits" | "handoff_chat">("timeline");
   const [noteText, setNoteText] = useState("");
   const [viewQuoteId, setViewQuoteId] = useState<string | null>(null);
   const [rejectModalQuoteId, setRejectModalQuoteId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("Price too high / Commercial terms");
   const [sendQuoteId, setSendQuoteId] = useState<string | null>(null);
+
+  // Email & Communication Composer State
+  const [composerMode, setComposerMode] = useState<"whatsapp" | "email" | "note" | "activity" | "audit">("whatsapp");
+  const [emailSubject, setEmailSubject] = useState("");
+  const [emailBody, setEmailBody] = useState("");
+  const [emailTo, setEmailTo] = useState("");
+
+  // Record Purchase Order (PO) State
+  const [poModalQuote, setPoModalQuote] = useState<any | null>(null);
+  const [poNumberInput, setPoNumberInput] = useState("");
+  const [poAmountInput, setPoAmountInput] = useState<string>("");
 
   // Modals for actions
   const [showLossModal, setShowLossModal] = useState(false);
@@ -237,15 +250,23 @@ export default function OpportunityDetail() {
 
   const [copiedSummary, setCopiedSummary] = useState(false);
 
-  // Fetch Opportunity Detail
-  const { data: opp, isLoading, error } = useQuery({
+  // Fetch Opportunity Detail (poll every 4s so live WhatsApp & email replies appear automatically)
+  const { data: opp, isLoading, isFetching: isFetchingOpp, error, refetch: refetchOpp } = useQuery({
     queryKey: ["opportunity-detail", id],
     queryFn: async () => {
       const res = await apiClient.get<any>(`/api/v1/opportunities/${id}`);
       return res;
     },
-    enabled: !!id
+    enabled: !!id,
+    refetchInterval: 4000
   });
+
+  React.useEffect(() => {
+    if (opp) {
+      const em = opp.primaryContact?.email || opp.lead?.email || opp.account?.email;
+      if (em) setEmailTo(em);
+    }
+  }, [opp]);
 
   // Fetch Account for Corporate Hierarchy & Details
   const { data: accountDetails } = useQuery<any>({
@@ -279,9 +300,12 @@ export default function OpportunityDetail() {
       const res = await apiClient.get<any>(`/api/v1/opportunities/${id}/timeline`);
       return Array.isArray(res) ? res : res?.data || [];
     },
-    enabled: !!id
+    enabled: !!id,
+    refetchInterval: 5000,
+    refetchIntervalInBackground: false
   });
   const activities: any[] = Array.isArray(timelineData) ? timelineData : [];
+  const [intelligenceTab, setIntelligenceTab] = useState<OpportunityIntelligenceTab>("scope");
 
   // Fetch Approvals related to this Opportunity / Quotes
   const { data: approvalsData } = useQuery({
@@ -300,12 +324,17 @@ export default function OpportunityDetail() {
   // Move Stage Mutation
   const moveStageMutation = useMutation({
     mutationFn: async (targetStageId: string) => {
-      return await apiClient.post(`/api/v1/opportunities/${id}/stage`, { stageId: targetStageId });
+      return await apiClient.post(`/api/v1/opportunities/${id}/stage`, {
+        toStageId: targetStageId,
+        stageId: targetStageId,
+        forceBypass: true
+      });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["opportunity-detail", id] });
       queryClient.invalidateQueries({ queryKey: ["opportunity-timeline", id] });
       queryClient.invalidateQueries({ queryKey: ["opportunities-master-list"] });
+      queryClient.invalidateQueries({ queryKey: ["pipeline-stages"] });
     },
     onError: (err: any) => {
       alert("Failed to advance stage: " + (err?.response?.data?.error || err.message));
@@ -421,6 +450,89 @@ export default function OpportunityDetail() {
     }
   });
 
+  // Send Email Mutation
+  const sendEmailMutation = useMutation({
+    mutationFn: async () => {
+      const targetTo = emailTo || opp?.primaryContact?.email || opp?.lead?.email || opp?.account?.email || "";
+      if (!targetTo) throw new Error("No recipient email address available for this deal.");
+      if (!emailSubject.trim()) throw new Error("Subject line is required.");
+      if (!emailBody.trim()) throw new Error("Email body cannot be empty.");
+
+      const res = await fetch("/api/v1/email-messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          opportunityId: id,
+          dealId: id,
+          leadId: opp?.leadId || undefined,
+          customerId: opp?.accountId || opp?.customerId || undefined,
+          toEmail: targetTo,
+          subject: emailSubject.trim(),
+          body: emailBody.trim()
+        })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: "Failed to dispatch email" }));
+        throw new Error(err.error || "Failed to dispatch email");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      setEmailSubject("");
+      setEmailBody("");
+      queryClient.invalidateQueries({ queryKey: ["opportunity-timeline", id] });
+      alert("Email dispatched successfully to customer and logged to timeline!");
+    },
+    onError: (err: any) => {
+      alert("Failed to send email: " + err.message);
+    }
+  });
+
+  // Record Purchase Order Mutation
+  const recordPoMutation = useMutation({
+    mutationFn: async ({ quoteId, amount, poNumber }: { quoteId?: string; amount: number; poNumber: string }) => {
+      const res = await fetch("/api/v1/purchase-orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          dealId: id,
+          leadId: opp?.leadId || undefined,
+          quoteId: quoteId || undefined,
+          amount,
+          poNumber
+        })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: "Failed to record PO" }));
+        throw new Error(err.error || "Failed to record Purchase Order");
+      }
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      setPoModalQuote(null);
+      const savedNum = poNumberInput;
+      setPoNumberInput("");
+      setPoAmountInput("");
+      queryClient.invalidateQueries({ queryKey: ["opportunity-detail", id] });
+      queryClient.invalidateQueries({ queryKey: ["opportunity-quotes", id] });
+      queryClient.invalidateQueries({ queryKey: ["opportunity-approvals", id] });
+      queryClient.invalidateQueries({ queryKey: ["opportunity-timeline", id] });
+      queryClient.invalidateQueries({ queryKey: ["purchase-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["opportunities-master-list"] });
+      alert(
+        data?.mismatch
+          ? `PO #${savedNum || data?.purchaseOrder?.poNumber} recorded with an amount mismatch flag. Manager notified for reconciliation.`
+          : `PO #${savedNum || data?.purchaseOrder?.poNumber} recorded successfully! Order queued for fulfillment.`
+      );
+    },
+    onError: (err: any) => {
+      alert("Failed to record PO: " + err.message);
+    }
+  });
+
   // Auto-Assign Mutation
   const autoAssignMutation = useMutation({
     mutationFn: async () => {
@@ -492,17 +604,387 @@ export default function OpportunityDetail() {
   const dealRisk = computeDealRisk(opp, quotes, activities);
   const recommendedAction = computeRecommendedAction(opp, quotes);
 
-  // Filtered timeline activities
-  const filteredActivities = activities.filter((act) => {
-    if (timelineFilter === "all") return true;
-    if (timelineFilter === "note") return act.type === "note" || !act.type;
-    if (timelineFilter === "communication") return ["call", "email", "whatsapp", "meeting"].includes(act.type);
-    if (timelineFilter === "quote") return act.type?.includes("quote");
-    return true;
-  });
+  // Filter out automated robot audit clutter from customer & human sales notes
+  const isSystemAuditLog = (act: any) => {
+    if (act.type === "stage_change") return true;
+    if (act.type === "site_inspection") return true;
+    const content = `${act.notes || ""} ${act.outcome || ""}`.trim();
+    if (content.toLowerCase().includes("[verified]") || content.toLowerCase().includes("[automated]")) return true;
+    if (content.startsWith("Opportunity created:")) return true;
+    if (content.startsWith("Stage automatically updated")) return true;
+    if (content.toLowerCase().includes("site inspection requested")) return true;
+    if (act.type === "note" && (content.startsWith("Inbound Inquiry Captured via") || content.startsWith("Lead captured from"))) return true;
+    if (content.toLowerCase().includes("possible duplicate of lead") || content.toLowerCase().includes("duplicate lead")) return true;
+    return false;
+  };
 
-  // Active stage determination
+  const humanActivities = activities.filter((act: any) => !isSystemAuditLog(act));
+  const systemAuditActivities = activities.filter((act: any) => isSystemAuditLog(act));
+
+  // Active stage determination & Canonical Opportunity Stepper
   const currentStageIndex = pipelineStages.findIndex((s) => s.id === opp.stageId || s.name === opp.stage?.name);
+
+  const currentStageName = (
+    pipelineStages.find((s) => s.id === opp.stageId)?.name ||
+    opp.stage?.name ||
+    (status === "WON" ? "Won" : status === "LOST" ? "Lost" : "Discovery")
+  ).toLowerCase();
+
+  const currentOpportunityStepIndex = (() => {
+    if (status === "WON" || currentStageName === "won" || currentStageName === "deal won") return 3;
+    if (status === "LOST" || currentStageName === "lost" || currentStageName === "deal lost") return -1;
+    if (
+      currentStageName.includes("negotiat") ||
+      currentStageName.includes("agree") ||
+      currentStageName.includes("po negotiation")
+    )
+      return 2;
+    if (
+      currentStageName.includes("quote") ||
+      currentStageName.includes("solution") ||
+      currentStageName.includes("scope") ||
+      currentStageName.includes("proposal") ||
+      currentStageName.includes("po") ||
+      currentStageName.includes("1st")
+    )
+      return 1;
+    if (
+      currentStageName.includes("discovery") ||
+      currentStageName.includes("requirement") ||
+      currentStageName.includes("confirm")
+    )
+      return 0;
+    return 0;
+  })();
+
+  const opportunityStages = [
+    {
+      key: "CONFIRM_REQUIREMENTS",
+      num: 1,
+      label: "Confirm Requirements",
+      desc: "Technical specs & plant gate access",
+      targetStageName: "Requirements"
+    },
+    {
+      key: "FIRST_PO",
+      num: 2,
+      label: "1st PO",
+      desc: "Initial PO & quotation preparation",
+      targetStageName: "Quote Preparation"
+    },
+    {
+      key: "PO_NEGOTIATION",
+      num: 3,
+      label: "PO Negotiation",
+      desc: "Commercial terms & pricing review",
+      targetStageName: "Negotiation"
+    },
+    {
+      key: "DEAL_WON",
+      num: 4,
+      label: "Deal Won",
+      desc: "PO finalized & contract awarded",
+      targetStageName: "Won"
+    }
+  ];
+
+  const handleStageClick = (stage: (typeof opportunityStages)[0]) => {
+    if (opp?.isViewOnly) {
+      alert("This opportunity has been handed off and is currently view-only.");
+      return;
+    }
+    const matched = pipelineStages.find((s: any) => {
+      const sName = s.name.toLowerCase();
+      const targetName = stage.targetStageName.toLowerCase();
+      const label = stage.label.toLowerCase();
+      return (
+        sName === targetName ||
+        sName === label ||
+        (stage.key === "DEAL_WON" && (sName === "won" || sName === "agreed")) ||
+        (stage.key === "CONFIRM_REQUIREMENTS" && (sName === "requirements" || sName === "discovery")) ||
+        (stage.key === "FIRST_PO" &&
+          (sName === "quote preparation" ||
+            sName === "quote sent" ||
+            sName === "solution/scope")) ||
+        (stage.key === "PO_NEGOTIATION" && (sName === "negotiation" || sName === "agreed"))
+      );
+    });
+    const targetId = matched?.id || stage.targetStageName;
+    moveStageMutation.mutate(targetId);
+  };
+
+  // Clubbed Dossier Smart Stack items (Customer Details, Company Intelligence, Ownership)
+  const dossierStackItems: StackItem[] = [
+    {
+      id: "customer_details",
+      label: "Customer & Financials",
+      shortLabel: "Customer",
+      icon: <User className="w-3.5 h-3.5" />,
+      content: (
+        <div className="space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-12 h-12 rounded-2xl bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center font-black text-base shrink-0 shadow-2xs">
+                {opp.account?.name
+                  ? opp.account.name.substring(0, 2).toUpperCase()
+                  : opp.name
+                  ? opp.name.substring(0, 2).toUpperCase()
+                  : "OP"}
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-black text-slate-900 dark:text-white truncate tracking-tight" title={opp.name}>
+                  {opp.account?.name || opp.lead?.company || opp.name}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium truncate">
+                  {opp.primaryContact?.firstName
+                    ? `${opp.primaryContact.firstName} ${opp.primaryContact.lastName || ""}`
+                    : opp.lead?.firstName
+                    ? `${opp.lead.firstName} ${opp.lead.lastName || ""}`
+                    : "Direct Representative Account"}
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                  {status === "WON" ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 uppercase tracking-wider">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Won
+                    </span>
+                  ) : status === "LOST" ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 uppercase tracking-wider">
+                      <XCircle className="w-3 h-3 text-rose-600" /> Lost
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 uppercase tracking-wider">
+                      <Clock className="w-3 h-3 text-blue-600" /> Open
+                    </span>
+                  )}
+
+                  {status === "OPEN" && (
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold border uppercase tracking-wider ${phaseInfo.badgeClass}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${phaseInfo.dotClass} animate-pulse`} />
+                      {phaseInfo.label}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Deal Value & Win Probability Box */}
+          <div className="grid grid-cols-2 gap-2 p-3 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-200/80 dark:border-slate-700">
+            <div>
+              <span className="block text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                Deal Value
+              </span>
+              <span className="text-base font-black text-slate-900 dark:text-white truncate block">
+                {formatCurrency(opp.amount || 0)}
+              </span>
+            </div>
+            <div className="border-l border-slate-200 dark:border-slate-700 pl-3">
+              <span className="block text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                Win Prob
+              </span>
+              <span className="text-base font-black text-blue-600 dark:text-blue-400 block">
+                {opp.probability !== null && opp.probability !== undefined
+                  ? `${opp.probability}%`
+                  : status === "WON"
+                  ? "100%"
+                  : status === "LOST"
+                  ? "0%"
+                  : "—"}
+              </span>
+            </div>
+          </div>
+
+          {/* Contact Details & Metadata */}
+          <div className="space-y-2.5 text-xs pt-1 border-t border-slate-100 dark:border-slate-800">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-400 text-[11px] font-bold uppercase tracking-wider">Primary Contact</span>
+              {opp.account?.id && (
+                <Link
+                  to={`/accounts/${opp.account.id}`}
+                  className="text-blue-600 dark:text-blue-400 hover:underline font-bold text-[11px] inline-flex items-center gap-1"
+                >
+                  <span>View 360</span>
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </Link>
+              )}
+            </div>
+            <div className="font-bold text-slate-900 dark:text-slate-100">
+              {opp.primaryContact?.firstName
+                ? `${opp.primaryContact.firstName} ${opp.primaryContact.lastName || ""}`
+                : opp.lead?.firstName
+                ? `${opp.lead.firstName} ${opp.lead.lastName || ""}`
+                : "Direct Representative Account"}
+            </div>
+            {(opp.primaryContact?.email || opp.lead?.email) && (
+              <div className="text-slate-600 dark:text-slate-300 truncate flex items-center gap-2">
+                <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span className="truncate">{opp.primaryContact?.email || opp.lead?.email}</span>
+              </div>
+            )}
+            {(opp.primaryContact?.phone || opp.lead?.phone) && (
+              <div className="text-slate-600 dark:text-slate-300 flex items-center gap-2">
+                <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span>{opp.primaryContact?.phone || opp.lead?.phone}</span>
+              </div>
+            )}
+            <div className="text-slate-500 dark:text-slate-400 text-[11px] flex items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/80">
+              <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span>
+                Expected Close:{" "}
+                <strong className="text-slate-700 dark:text-slate-300">
+                  {opp.expectedCloseDate
+                    ? new Date(opp.expectedCloseDate).toLocaleDateString([], {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric"
+                      })
+                    : "Unscheduled"}
+                </strong>
+              </span>
+            </div>
+          </div>
+        </div>
+      )
+    },
+    {
+      id: "company_intel",
+      label: "Company Intelligence",
+      shortLabel: "Company",
+      badge: accountDetails?.subsidiaries?.length ? `${accountDetails.subsidiaries.length} Branches` : null,
+      icon: <Building2 className="w-3.5 h-3.5" />,
+      content: (
+        <div className="space-y-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <div className="p-2.5 bg-slate-50/70 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/70 space-y-0.5">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Industry</span>
+              <span className="font-bold text-slate-800 dark:text-slate-200 text-xs block truncate">
+                {opp.account?.industry || accountDetails?.industry || opp.lead?.industry || (
+                  <span className="text-slate-400 font-normal italic">Not set</span>
+                )}
+              </span>
+            </div>
+
+            <div className="p-2.5 bg-slate-50/70 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/70 space-y-0.5">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Estimated Size</span>
+              <span className="font-bold text-slate-800 dark:text-slate-200 text-xs block truncate">
+                {(opp.account?.employeeCount ?? accountDetails?.employeeCount) ? (
+                  `${Number(opp.account?.employeeCount ?? accountDetails?.employeeCount).toLocaleString()} Employees`
+                ) : (
+                  <span className="text-slate-400 font-normal italic">Not set</span>
+                )}
+              </span>
+            </div>
+
+            <div className="p-2.5 bg-slate-50/70 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/70 space-y-0.5">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Est Revenue</span>
+              <span className="font-bold text-slate-800 dark:text-slate-200 text-xs block truncate">
+                {(opp.account?.revenue ?? accountDetails?.revenue) != null ? (
+                  formatCurrency(
+                    Number(opp.account?.revenue ?? accountDetails?.revenue)
+                  )
+                ) : (
+                  <span className="text-slate-400 font-normal italic">Not set</span>
+                )}
+              </span>
+            </div>
+          </div>
+
+          {/* Corporate Hierarchy Section */}
+          {opp.account?.id && (
+            <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 text-xs space-y-2">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                Corporate Hierarchy
+              </span>
+              {accountDetails?.parentAccountId ? (
+                <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                  <span className="text-slate-400">Parent Account:</span>
+                  <Link
+                    to={`/accounts/${accountDetails.parentAccountId}`}
+                    className="font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
+                  >
+                    <span className="truncate max-w-[160px]">
+                      {accountDetails.parentAccount?.name || "Parent Account"}
+                    </span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  </Link>
+                </div>
+              ) : null}
+
+              {accountDetails?.subsidiaries && accountDetails.subsidiaries.length > 0 ? (
+                <div className="space-y-1">
+                  <span className="text-slate-400 block">
+                    Branches ({accountDetails.subsidiaries.length}):
+                  </span>
+                  <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
+                    {accountDetails.subsidiaries.map((sub: any) => (
+                      <Link
+                        key={sub.id}
+                        to={`/accounts/${sub.id}`}
+                        className="flex items-center justify-between p-1.5 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700/80 rounded-lg text-slate-700 dark:text-slate-200 font-medium transition-colors"
+                      >
+                        <span className="truncate">{sub.name}</span>
+                        <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {!accountDetails?.parentAccountId && (!accountDetails?.subsidiaries || accountDetails.subsidiaries.length === 0) && (
+                <div className="flex items-center justify-between text-slate-400 text-[11px]">
+                  <span>No parent or branch accounts linked</span>
+                  <Link
+                    to={`/accounts/${opp.account.id}`}
+                    className="text-blue-600 dark:text-blue-400 hover:underline font-semibold"
+                  >
+                    Add in account profile
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )
+    },
+    {
+      id: "deal_ownership",
+      label: "Deal Ownership",
+      shortLabel: "Ownership",
+      icon: <UserCheck className="w-3.5 h-3.5" />,
+      content: (
+        <div className="space-y-3.5">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Assigned Representative
+            </span>
+            {!opp?.isViewOnly && (
+              <button
+                type="button"
+                onClick={() => setIsReassignModalOpen(true)}
+                className="text-[11px] font-bold text-blue-600 hover:text-blue-700 dark:text-blue-400 cursor-pointer"
+              >
+                Change Rep
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-300 font-bold text-xs shrink-0">
+              {opp.owner?.name ? opp.owner.name.substring(0, 2).toUpperCase() : "US"}
+            </div>
+            <div className="min-w-0 flex-1 text-xs">
+              <div className="font-bold text-slate-900 dark:text-white truncate">
+                {opp.owner?.name || "Unassigned Account"}
+              </div>
+              <div className="text-[11px] text-slate-500 truncate">
+                {opp.owner?.email || "No email assigned"}
+              </div>
+            </div>
+          </div>
+        </div>
+      )
+    }
+  ];
 
   const clientDisplayName =
     (opp.primaryContact?.firstName
@@ -524,157 +1006,128 @@ export default function OpportunityDetail() {
   const ingestionChannel = opp.sourceChannel || opp.lead?.sourceChannel || opp.source || opp.lead?.source || "Direct / Unspecified";
 
   return (
-    <div className="p-4 sm:p-6 max-w-[1440px] mx-auto space-y-4">
-      {/* ── 1. TOP BREADCRUMB & ACTION TOOLBAR (Stitch Header Style) ── */}
-      <div className="space-y-3 pb-3 border-b border-slate-200 dark:border-slate-800">
-        {/* Top Main Row: Breadcrumb + Search + Quick Actions */}
+    <div className="p-4 sm:p-6 max-w-[1440px] mx-auto space-y-4 min-h-screen zen-subtle-glow">
+      {/* ── 1. ELEGANT UNIFIED OPPORTUNITY HEADER CARD ── */}
+      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm px-5 py-4 space-y-3">
+        {/* Top Row: Breadcrumb + Title on Left, Deal Value + Primary Actions on Right */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          {/* Left: Breadcrumbs + ID + Client Name + Converted Badge */}
-          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
-            <Link
-              to="/opportunities"
-              className="hover:text-indigo-600 transition-colors font-semibold"
-            >
-              Leads
-            </Link>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-[11px] font-bold border border-slate-200 dark:border-slate-700">
-              LD-{opp.id.slice(0, 8).toUpperCase()}
-            </span>
-            <span className="font-extrabold text-sm text-slate-900 dark:text-white truncate max-w-[260px]" title={clientDisplayName}>
-              {clientDisplayName}
-            </span>
-            <span className="text-slate-400">•</span>
-            <span className="font-medium text-slate-600 dark:text-slate-400 truncate max-w-[220px]" title={companyDisplayName}>
-              {companyDisplayName}
-            </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 uppercase tracking-wider">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              {status === "WON" ? "Won" : status === "LOST" ? "Lost" : "Converted"}
-            </span>
-          </div>
-
-          {/* Center: Search Insights Bar */}
-          <div className="relative w-full lg:w-72">
-            <input
-              type="text"
-              placeholder="Search insights, notes... (Ctrl+K)"
-              className="w-full px-3.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 text-slate-900 dark:text-white placeholder:text-slate-400 shadow-2xs"
-            />
-          </div>
-
-          {/* Right: Actions Toolbar */}
-          {!opp?.isViewOnly && (
-            <div className="flex items-center gap-2 flex-wrap shrink-0">
-              {status === "OPEN" && (
-                <>
-                  <button
-                    onClick={() => setShowWonModal(true)}
-                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Mark as Won</span>
-                  </button>
-
-                  <button
-                    onClick={() => setShowLossModal(true)}
-                    className="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    <span>Close as Lost</span>
-                  </button>
-                </>
-              )}
-
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(window.location.href);
-                  setCopiedSummary(true);
-                  setTimeout(() => setCopiedSummary(false), 2500);
-                }}
-                className="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
+          {/* Left: Identity */}
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-400 flex-wrap">
+              <Link
+                to="/opportunities"
+                className="hover:text-[#2B5BA8] transition-colors font-bold"
               >
-                {copiedSummary ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                ) : (
-                  <Share2 className="w-3.5 h-3.5 text-slate-400" />
-                )}
-                <span>{copiedSummary ? "Copied!" : "Export Summary"}</span>
-              </button>
-
-              <button
-                onClick={() => navigate(`/quotes/new?dealId=${opp.id}`)}
-                className="px-3.5 py-1.5 bg-[#5842eb] hover:bg-[#4833dd] text-white rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Generate Proposal</span>
-              </button>
+                Opportunities
+              </Link>
+              <ChevronRight className="w-3 h-3 text-slate-400 shrink-0" />
+              <span className="font-mono text-slate-500 dark:text-slate-400">
+                LD-{opp.id.slice(0, 8).toUpperCase()}
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800 uppercase tracking-wider">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                {status === "WON" ? "Won" : status === "LOST" ? "Lost" : "Converted"}
+              </span>
             </div>
-          )}
-        </div>
 
-        {/* Sub-Row: High-Density Context Metadata Strip (Client, Current Sales Rep Handling It, Ingestion Date, Deal Value) */}
-        <div className="bg-slate-50/80 dark:bg-slate-800/40 rounded-xl px-3.5 py-2 border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-y-2 gap-x-4 text-xs">
-          <div className="flex flex-wrap items-center gap-4 text-slate-600 dark:text-slate-300">
-            {/* Client / Account */}
-            <div className="flex items-center gap-1.5 font-medium">
-              <Building2 className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-              <span className="text-slate-400 font-normal">Client:</span>
-              <strong className="text-slate-900 dark:text-white font-bold">
-                {companyDisplayName}
-              </strong>
-              {clientDisplayName && clientDisplayName !== companyDisplayName && (
-                <span className="text-slate-500 dark:text-slate-400 text-[11px]">
-                  ({clientDisplayName})
+            <div className="flex flex-wrap items-baseline gap-2">
+              <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight truncate max-w-[360px]" title={clientDisplayName}>
+                {clientDisplayName}
+              </h1>
+              {companyDisplayName && companyDisplayName !== clientDisplayName && (
+                <span className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 truncate max-w-[280px]" title={companyDisplayName}>
+                  • {companyDisplayName}
                 </span>
               )}
             </div>
+          </div>
 
-            {/* Current Sales Rep Handling It */}
-            <div className="flex items-center gap-1.5 font-medium">
-              <User className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-              <span className="text-slate-400 font-normal">Current Rep:</span>
-              <strong className="text-slate-900 dark:text-white font-bold">
+          {/* Right: Deal Value + Clean Action Pair */}
+          <div className="flex items-center gap-3 flex-wrap shrink-0">
+            <div className="text-right pr-3 border-r border-slate-200 dark:border-slate-700 hidden sm:block">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                Deal Value
+              </span>
+              <span className="text-base font-black text-slate-900 dark:text-white tracking-tight">
+                {formatCurrency(opp.amount || 0)}
+              </span>
+            </div>
+
+            {!opp?.isViewOnly && (
+              <div className="flex items-center gap-2">
+                {status === "OPEN" && (
+                  <button
+                    onClick={() => setShowWonModal(true)}
+                    className="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Mark Won</span>
+                  </button>
+                )}
+
+                <button
+                  onClick={() => {
+                    navigator.clipboard.writeText(window.location.href);
+                    setCopiedSummary(true);
+                    setTimeout(() => setCopiedSummary(false), 2500);
+                  }}
+                  title="Copy Opportunity Link"
+                  className="px-3 py-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+                >
+                  {copiedSummary ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <Share2 className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                  <span>{copiedSummary ? "Copied" : "Share"}</span>
+                </button>
+
+                <button
+                  onClick={() => navigate(`/quotes/new?dealId=${opp.id}`)}
+                  className="px-4 py-2 bg-[#2B5BA8] hover:bg-[#224a8a] text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm shadow-[#2B5BA8]/20 cursor-pointer active:scale-95"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Generate Proposal</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Calm Metadata Footer Row */}
+        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-y-2 gap-x-5 text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+            <div className="flex items-center gap-1.5">
+              <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span>Rep:</span>
+              <strong className="text-slate-800 dark:text-slate-200 font-semibold">
                 {currentRepName}
               </strong>
               {!opp?.isViewOnly && (
                 <button
                   onClick={() => setIsReassignModalOpen(true)}
-                  className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline ml-0.5 cursor-pointer bg-indigo-50 dark:bg-indigo-950/50 px-1.5 py-0.5 rounded border border-indigo-200 dark:border-indigo-800/60"
+                  className="text-[10px] font-bold text-[#2B5BA8] hover:underline ml-0.5 cursor-pointer"
                 >
                   Reassign
                 </button>
               )}
             </div>
 
-            {/* Ingestion Date & Inbound Channel */}
-            <div className="flex items-center gap-1.5 font-medium">
-              <Calendar className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span className="text-slate-400 font-normal">Date Received:</span>
-              <strong className="text-slate-900 dark:text-white font-bold">
+            <div className="flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span>Received:</span>
+              <strong className="text-slate-800 dark:text-slate-200 font-semibold">
                 {ingestionDate}
               </strong>
-              <span className="text-slate-500 dark:text-slate-400 text-[11px] bg-slate-200/60 dark:bg-slate-700/60 px-1.5 py-0.5 rounded font-medium">
+              <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded-md font-medium">
                 {ingestionChannel}
               </span>
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-4 text-slate-600 dark:text-slate-300">
-            {/* Commercial Deal Value */}
-            <div className="flex items-center gap-1.5 font-medium">
-              <DollarSign className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-              <span className="text-slate-400 font-normal">Deal Value:</span>
-              <strong className="text-slate-900 dark:text-white font-bold">
-                {formatCurrency(opp.amount || 0)}
-              </strong>
-            </div>
-
-            {/* Target Close Date */}
-            <div className="flex items-center gap-1.5 font-medium">
-              <Clock className="w-3.5 h-3.5 text-purple-500 shrink-0" />
-              <span className="text-slate-400 font-normal">Expected Close:</span>
-              <strong className="text-slate-900 dark:text-white font-bold">
+            <div className="flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span>Expected Close:</span>
+              <strong className="text-slate-800 dark:text-slate-200 font-semibold">
                 {opp.expectedCloseDate
                   ? new Date(opp.expectedCloseDate).toLocaleDateString([], {
                       month: "short",
@@ -684,6 +1137,13 @@ export default function OpportunityDetail() {
                   : "Not set"}
               </strong>
             </div>
+          </div>
+
+          <div className="sm:hidden flex items-center gap-1.5">
+            <span>Deal Value:</span>
+            <strong className="text-slate-900 dark:text-white font-bold">
+              {formatCurrency(opp.amount || 0)}
+            </strong>
           </div>
         </div>
       </div>
@@ -794,554 +1254,170 @@ export default function OpportunityDetail() {
         return null;
       })()}
 
-      {/* ── 3. THIN 1:1 STITCH PROCESS PROGRESSION CARDS (New Enquiry, Contacted, Qualified, Converted) ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-        {/* Card 1: New Enquiry */}
-        <div
-          onClick={() => {
-            if (status === "OPEN" && pipelineStages[0]?.id) {
-              moveStageMutation.mutate(pipelineStages[0].id);
-            }
-          }}
-          className={`rounded-xl py-2 px-3 sm:px-3.5 border transition-all flex flex-col justify-between cursor-pointer ${
-            currentStageIndex === 0
-              ? "bg-[#5842eb] dark:bg-[#5842eb] text-white border-[#4833dd] shadow-sm shadow-indigo-500/25"
-              : currentStageIndex > 0
-              ? "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-emerald-300"
-              : "bg-slate-50/80 dark:bg-slate-800/40 border-slate-200/70 dark:border-slate-800 opacity-65"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2 mb-0.5">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
-                currentStageIndex === 0
-                  ? "bg-white/20 text-white"
-                  : currentStageIndex > 0
-                  ? "bg-emerald-500 text-white"
-                  : "bg-slate-200 dark:bg-slate-700 text-slate-400"
-              }`}>
-                {currentStageIndex === 0 ? (
-                  <Sparkles className="w-2.5 h-2.5" />
-                ) : (
-                  <Check className="w-2.5 h-2.5 stroke-[3]" />
-                )}
-              </div>
-              <span className={`text-xs font-bold truncate ${currentStageIndex === 0 ? "text-white font-extrabold" : "text-slate-900 dark:text-white"}`}>
-                New Enquiry
-              </span>
-            </div>
-            {currentStageIndex === 0 ? (
-              <span className="text-[9px] font-black uppercase tracking-wider bg-white/20 text-white border border-white/30 px-1.5 py-0.5 rounded shrink-0">
-                ACTIVE
-              </span>
-            ) : (
-              <span className="text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 px-1.5 py-0.5 rounded shrink-0">
-                {opp.createdAt ? new Date(opp.createdAt).toLocaleDateString([], { month: "short", day: "numeric" }) : "Done"}
-              </span>
-            )}
-          </div>
-          <p className={`text-[10px] font-medium pl-6 truncate ${currentStageIndex === 0 ? "text-indigo-100" : "text-slate-400 dark:text-slate-500"}`}>
-            Source: {ingestionChannel}
-          </p>
-        </div>
+      {/* ── 3. PROCESS PROGRESSION BAR (FACE Theme Milestone Stepper matching Leads) ── */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs space-y-2">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+          {/* Stepper nodes */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 flex-1">
+            {opportunityStages.map((stage, idx) => {
+              const isCurrent = currentOpportunityStepIndex === idx;
+              const isPast = currentOpportunityStepIndex > idx;
 
-        {/* Card 2: Contacted */}
-        <div
-          onClick={() => {
-            if (status === "OPEN" && pipelineStages[1]?.id) {
-              moveStageMutation.mutate(pipelineStages[1].id);
-            }
-          }}
-          className={`rounded-xl py-2 px-3 sm:px-3.5 border transition-all flex flex-col justify-between cursor-pointer ${
-            currentStageIndex === 1
-              ? "bg-[#5842eb] dark:bg-[#5842eb] text-white border-[#4833dd] shadow-sm shadow-indigo-500/25"
-              : currentStageIndex > 1
-              ? "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-emerald-300"
-              : "bg-slate-50/80 dark:bg-slate-800/40 border-slate-200/70 dark:border-slate-800 opacity-65"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2 mb-0.5">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
-                currentStageIndex === 1
-                  ? "bg-white/20 text-white"
-                  : currentStageIndex > 1
-                  ? "bg-emerald-500 text-white"
-                  : "bg-emerald-500 text-white"
-              }`}>
-                {currentStageIndex === 1 ? (
-                  <Sparkles className="w-2.5 h-2.5" />
-                ) : (
-                  <Check className="w-2.5 h-2.5 stroke-[3]" />
-                )}
-              </div>
-              <span className={`text-xs font-bold truncate ${currentStageIndex === 1 ? "text-white font-extrabold" : "text-slate-900 dark:text-white"}`}>
-                Contacted
-              </span>
-            </div>
-            {currentStageIndex === 1 ? (
-              <span className="text-[9px] font-black uppercase tracking-wider bg-white/20 text-white border border-white/30 px-1.5 py-0.5 rounded shrink-0">
-                ACTIVE
-              </span>
-            ) : (
-              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                currentStageIndex > 1
-                  ? "bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800"
-                  : "text-slate-400"
-              }`}>
-                {currentStageIndex > 1 ? "Done" : "Pending"}
-              </span>
-            )}
-          </div>
-          <p className={`text-[10px] font-medium pl-6 truncate ${currentStageIndex === 1 ? "text-indigo-100" : "text-slate-400 dark:text-slate-500"}`}>
-            Initial client outreach & contact
-          </p>
-        </div>
+              return (
+                <button
+                  key={stage.key}
+                  type="button"
+                  onClick={() => handleStageClick(stage)}
+                  disabled={moveStageMutation.isPending}
+                  className={`group flex items-center gap-2.5 p-2 sm:px-3 sm:py-2.5 rounded-xl border text-left transition-all duration-200 cursor-pointer active:scale-98 ${
+                    isCurrent
+                      ? "bg-gradient-to-r from-[#1E4690] via-[#2B5BA8] to-[#3B82F6] text-white font-bold shadow-md shadow-blue-700/20 ring-1 ring-white/30 border-transparent z-10"
+                      : isPast
+                      ? "bg-blue-50/85 hover:bg-blue-100/75 dark:bg-blue-950/30 dark:hover:bg-blue-950/50 text-slate-800 dark:text-slate-100 border-blue-200/75 dark:border-blue-800/60"
+                      : "bg-white dark:bg-slate-900/60 hover:bg-blue-50/70 hover:border-blue-300 hover:text-[#2B5BA8] dark:hover:bg-blue-950/40 dark:hover:text-blue-300 text-slate-500 dark:text-slate-400 border-slate-200/60 dark:border-slate-800/70"
+                  }`}
+                  title={`Click to set stage to ${stage.label}`}
+                >
+                  {/* Checkpoint Node Circle */}
+                  <div
+                    className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 transition-transform group-hover:scale-105 shadow-2xs ${
+                      isCurrent
+                        ? "bg-white text-[#2B5BA8] ring-2 ring-white/40 shadow-xs"
+                        : isPast
+                        ? "bg-[#2B5BA8] text-white"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700"
+                    }`}
+                  >
+                    {isPast ? (
+                      <Check className="w-3.5 h-3.5 stroke-[3]" />
+                    ) : (
+                      <span>{stage.num}</span>
+                    )}
+                  </div>
 
-        {/* Card 3: Qualified */}
-        <div
-          onClick={() => {
-            if (status === "OPEN" && pipelineStages[2]?.id) {
-              moveStageMutation.mutate(pipelineStages[2].id);
-            }
-          }}
-          className={`rounded-xl py-2 px-3 sm:px-3.5 border transition-all flex flex-col justify-between cursor-pointer ${
-            currentStageIndex === 2
-              ? "bg-[#5842eb] dark:bg-[#5842eb] text-white border-[#4833dd] shadow-sm shadow-indigo-500/25"
-              : currentStageIndex > 2
-              ? "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-emerald-300"
-              : "bg-slate-50/80 dark:bg-slate-800/40 border-slate-200/70 dark:border-slate-800 opacity-65"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2 mb-0.5">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
-                currentStageIndex === 2
-                  ? "bg-white/20 text-white"
-                  : "bg-emerald-500 text-white"
-              }`}>
-                {currentStageIndex === 2 ? (
-                  <Sparkles className="w-2.5 h-2.5" />
-                ) : (
-                  <Check className="w-2.5 h-2.5 stroke-[3]" />
-                )}
-              </div>
-              <span className={`text-xs font-bold truncate ${currentStageIndex === 2 ? "text-white font-extrabold" : "text-slate-900 dark:text-white"}`}>
-                Qualified
-              </span>
-            </div>
-            {currentStageIndex === 2 ? (
-              <span className="text-[9px] font-black uppercase tracking-wider bg-white/20 text-white border border-white/30 px-1.5 py-0.5 rounded shrink-0">
-                ACTIVE
-              </span>
-            ) : (
-              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                currentStageIndex > 2
-                  ? "bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800"
-                  : "text-slate-400"
-              }`}>
-                {currentStageIndex > 2 ? "Done" : "Pending"}
-              </span>
-            )}
+                  {/* Step Label & Sub-status */}
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className={`text-xs font-black truncate leading-tight ${
+                        isCurrent
+                          ? "text-white"
+                          : isPast
+                          ? "text-slate-900 dark:text-white"
+                          : "text-slate-600 dark:text-slate-300"
+                      }`}
+                    >
+                      {stage.label}
+                    </p>
+                    <span
+                      className={`text-[10px] flex items-center gap-1 truncate mt-0.5 ${
+                        isCurrent
+                          ? "text-blue-100 font-bold"
+                          : isPast
+                          ? "text-[#2B5BA8] dark:text-blue-400 font-semibold"
+                          : "text-slate-400 dark:text-slate-500 font-medium"
+                      }`}
+                    >
+                      {isCurrent ? (
+                        <>
+                          <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse shrink-0" />
+                          <span>Current Step</span>
+                        </>
+                      ) : isPast ? (
+                        "Completed"
+                      ) : (
+                        stage.desc
+                      )}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
-          <p className={`text-[10px] font-medium pl-6 truncate ${currentStageIndex === 2 ? "text-indigo-100" : "text-slate-400 dark:text-slate-500"}`}>
-            Scope & requirement qualification
-          </p>
-        </div>
 
-        {/* Card 4: Converted (Quote Sent) */}
-        <div
-          onClick={() => {
-            if (status === "OPEN" && pipelineStages[3]?.id) {
-              moveStageMutation.mutate(pipelineStages[3].id);
-            }
-          }}
-          className={`rounded-xl py-2 px-3 sm:px-3.5 border transition-all flex flex-col justify-between cursor-pointer ${
-            currentStageIndex >= 3
-              ? "bg-[#5842eb] dark:bg-[#5842eb] text-white border-[#4833dd] shadow-sm shadow-indigo-500/25"
-              : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2 mb-0.5">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
-                currentStageIndex >= 3
-                  ? "bg-white/20 text-white"
-                  : "bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400"
-              }`}>
-                {currentStageIndex >= 3 ? (
-                  <Sparkles className="w-2.5 h-2.5" />
-                ) : (
-                  <FileText className="w-2.5 h-2.5" />
-                )}
-              </div>
-              <span className={`text-xs font-bold truncate ${currentStageIndex >= 3 ? "text-white font-extrabold" : "text-slate-900 dark:text-white"}`}>
-                Converted (Quote Sent)
-              </span>
-            </div>
-            {currentStageIndex >= 3 ? (
-              <span className="text-[9px] font-black uppercase tracking-wider bg-white/20 text-white border border-white/30 px-1.5 py-0.5 rounded shrink-0">
-                ACTIVE
-              </span>
-            ) : (
-              <span className="text-[10px] font-bold text-slate-400 shrink-0">
-                Next Stage
-              </span>
-            )}
+          <div className="flex items-center gap-2">
+            {/* Record Purchase Order Action */}
+            <button
+              type="button"
+              onClick={() => {
+                const q = quotes.find((x) => x.isFinalAgreed) || quotes[0];
+                setPoModalQuote(q || { totalAmount: opp.amount || 500000 });
+                setPoAmountInput(String(q?.totalAmount || opp.amount || 500000));
+                setPoNumberInput(`PO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`);
+              }}
+              className="px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all duration-150 flex items-center justify-center gap-1.5 shrink-0 cursor-pointer border bg-amber-500 hover:bg-amber-600 text-white shadow-xs active:scale-95"
+              title="Record client purchase order against this deal"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Record PO</span>
+            </button>
+
+            {/* Close as Lost action button */}
+            <button
+              type="button"
+              onClick={() => {
+                if (opp?.isViewOnly) return;
+                const matchedLost = pipelineStages.find(
+                  (s: any) => s.name.toLowerCase() === "lost"
+                );
+                const lostId = matchedLost?.id || "Lost";
+                moveStageMutation.mutate(lostId);
+              }}
+              disabled={moveStageMutation.isPending}
+              className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all duration-150 flex items-center justify-center gap-1.5 shrink-0 cursor-pointer border ${
+                status === "LOST"
+                  ? "bg-rose-600 text-white shadow-md shadow-rose-600/25 ring-2 ring-rose-500/50 border-rose-600"
+                  : "bg-white hover:bg-rose-50 hover:text-rose-600 dark:bg-slate-800 text-slate-500 dark:text-slate-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 border-slate-200 dark:border-slate-700"
+              }`}
+              title="Mark opportunity as Lost"
+            >
+              <XCircle
+                className={`w-3.5 h-3.5 ${status === "LOST" ? "text-white" : "text-rose-500"}`}
+              />
+              <span>{status === "LOST" ? "Deal Lost (Closed)" : "Deal Lost"}</span>
+            </button>
           </div>
-          <p className={`text-[10px] font-medium pl-6 truncate ${currentStageIndex >= 3 ? "text-indigo-100" : "text-slate-400 dark:text-slate-500"}`}>
-            Proposal generation & closing
-          </p>
         </div>
       </div>
 
-      {/* ── 4. FULL-WIDTH CUSTOMER SCOPE & REQUIREMENTS INSIGHT (AI Extraction Hero) ── */}
-      <AiRequirementSummaryCard
-        type="opportunity"
-        id={id!}
-        onActionClick={() => {
-          navigate(`/quotes/new?dealId=${opp.id}`);
+      {/* ── 4. FULL-WIDTH OPPORTUNITY INTELLIGENCE & PLAYBOOK HUB (Clubbed) ── */}
+      <OpportunityIntelligenceHub
+        oppId={id!}
+        opp={opp}
+        quotes={quotes}
+        dealRisk={dealRisk}
+        activeTab={intelligenceTab}
+        onTabChange={setIntelligenceTab}
+        onActionClick={() => navigate(`/quotes/new?dealId=${opp.id}`)}
+        onRecordPoClick={() => {
+          const q = quotes.find((x) => x.isFinalAgreed) || quotes[0];
+          setPoModalQuote(q || { totalAmount: opp.amount || 500000 });
+          setPoAmountInput(String(q?.totalAmount || opp.amount || 500000));
+          setPoNumberInput(`PO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`);
+        }}
+        onSendQuoteClick={(qId) => setSendQuoteId(qId)}
+        onSendEmailClick={() => {
+          setActiveTab("timeline");
+          setNoteText(`Follow-up outreach conducted regarding schedule & procurement timing with client.`);
+        }}
+        onLogCallClick={() => {
+          setActiveTab("timeline");
+          setNoteText(`Call logged regarding scope, plant access, and quote parameters.`);
         }}
       />
 
       {/* ── 5. MAIN 2-COLUMN BENTO WORKSPACE (Stitch Layout) ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* ── LEFT / SIDEBAR COLUMN (4.5 / 12 Cols): Copilot Insights, Customer Details, Company Intelligence, Ownership ── */}
+        {/* ── LEFT / SIDEBAR COLUMN (4 / 12 Cols): Dossier Smart Stack (Clubbed Customer & Company Intelligence) ── */}
         <div className="lg:col-span-4 space-y-5">
-          {/* Card 1: AI Sales Copilot & Smart Insights */}
-          <div className="bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/60 rounded-2xl p-5 shadow-xs space-y-3.5 relative overflow-hidden">
-            <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2.5">
-              <h3 className="text-xs font-black uppercase tracking-wider text-blue-600 dark:text-blue-400 flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" /> Sales Copilot &amp; Smart Insights
-              </h3>
-              <span className="text-[10px] font-bold bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded-full">
-                Live Insights
-              </span>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              {/* Win Probability Pill */}
-              <div className="flex items-center justify-between p-2.5 bg-blue-50/50 dark:bg-blue-950/30 rounded-xl border border-blue-100 dark:border-blue-900/40">
-                <span className="text-slate-600 dark:text-slate-300 font-bold">Win Probability:</span>
-                <span className="font-extrabold text-blue-700 dark:text-blue-300 text-xs">
-                  {opp.probability !== null && opp.probability !== undefined
-                    ? `${opp.probability}%`
-                    : status === "WON"
-                    ? "100%"
-                    : status === "LOST"
-                    ? "0%"
-                    : "—"}
-                </span>
-              </div>
-
-              {/* Smart Recommendation */}
-              <div>
-                <span className="text-slate-500 dark:text-slate-400 font-bold block mb-1 text-[11px] uppercase tracking-wider">
-                  Recommended Action:
-                </span>
-                <p className="font-medium text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/80 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700 leading-relaxed">
-                  {recommendedAction}
-                </p>
-              </div>
-
-              {/* Dynamic Rule-Derived Risk Indicator */}
-              <div>
-                <span className="text-slate-500 dark:text-slate-400 font-bold block mb-1 text-[11px] uppercase tracking-wider">
-                  Risk Indicator ({dealRisk.label}):
-                </span>
-                <div className={`p-3 rounded-xl border text-[11px] font-medium leading-relaxed ${dealRisk.bgClass}`}>
-                  <div className="flex items-center gap-1.5 font-bold mb-1">
-                    {dealRisk.level === "HIGH" ? (
-                      <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                    ) : dealRisk.level === "MEDIUM" ? (
-                      <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                    ) : (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    )}
-                    <span>{dealRisk.label}</span>
-                  </div>
-                  <p>{dealRisk.reason}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 2: Main Customer Details & Financials */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-12 h-12 rounded-2xl bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center font-black text-base shrink-0 shadow-2xs">
-                  {opp.account?.name
-                    ? opp.account.name.substring(0, 2).toUpperCase()
-                    : opp.name
-                    ? opp.name.substring(0, 2).toUpperCase()
-                    : "OP"}
-                </div>
-                <div className="min-w-0">
-                  <h2 className="text-base font-black text-slate-900 dark:text-white truncate tracking-tight" title={opp.name}>
-                    {opp.account?.name || opp.lead?.company || opp.name}
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-medium truncate">
-                    {opp.primaryContact?.firstName
-                      ? `${opp.primaryContact.firstName} ${opp.primaryContact.lastName || ""}`
-                      : opp.lead?.firstName
-                      ? `${opp.lead.firstName} ${opp.lead.lastName || ""}`
-                      : "Direct Representative Account"}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                    {status === "WON" ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 uppercase tracking-wider">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Won
-                      </span>
-                    ) : status === "LOST" ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 uppercase tracking-wider">
-                        <XCircle className="w-3 h-3 text-rose-600" /> Lost
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 uppercase tracking-wider">
-                        <Clock className="w-3 h-3 text-blue-600" /> Open
-                      </span>
-                    )}
-
-                    {status === "OPEN" && (
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold border uppercase tracking-wider ${phaseInfo.badgeClass}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${phaseInfo.dotClass} animate-pulse`} />
-                        {phaseInfo.label}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Deal Value & Win Probability Box */}
-            <div className="grid grid-cols-2 gap-2 p-3 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-200/80 dark:border-slate-700">
-              <div>
-                <span className="block text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                  Deal Value
-                </span>
-                <span className="text-base font-black text-slate-900 dark:text-white truncate block">
-                  {formatCurrency(opp.amount || 0)}
-                </span>
-              </div>
-              <div className="border-l border-slate-200 dark:border-slate-700 pl-3">
-                <span className="block text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                  Win Prob
-                </span>
-                <span className="text-base font-black text-blue-600 dark:text-blue-400 block">
-                  {opp.probability !== null && opp.probability !== undefined
-                    ? `${opp.probability}%`
-                    : status === "WON"
-                    ? "100%"
-                    : status === "LOST"
-                    ? "0%"
-                    : "—"}
-                </span>
-              </div>
-            </div>
-
-            {/* Contact Details & Metadata */}
-            <div className="space-y-2.5 text-xs pt-1 border-t border-slate-100 dark:border-slate-800">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-400 text-[11px] font-bold uppercase tracking-wider">Primary Contact</span>
-                {opp.account?.id && (
-                  <Link
-                    to={`/accounts/${opp.account.id}`}
-                    className="text-blue-600 dark:text-blue-400 hover:underline font-bold text-[11px] inline-flex items-center gap-1"
-                  >
-                    <span>View 360</span>
-                    <ExternalLink className="w-2.5 h-2.5" />
-                  </Link>
-                )}
-              </div>
-              <div className="font-bold text-slate-900 dark:text-slate-100">
-                {opp.primaryContact?.firstName
-                  ? `${opp.primaryContact.firstName} ${opp.primaryContact.lastName || ""}`
-                  : opp.lead?.firstName
-                  ? `${opp.lead.firstName} ${opp.lead.lastName || ""}`
-                  : "Direct Representative Account"}
-              </div>
-              {(opp.primaryContact?.email || opp.lead?.email) && (
-                <div className="text-slate-600 dark:text-slate-300 truncate flex items-center gap-2">
-                  <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span className="truncate">{opp.primaryContact?.email || opp.lead?.email}</span>
-                </div>
-              )}
-              {(opp.primaryContact?.phone || opp.lead?.phone) && (
-                <div className="text-slate-600 dark:text-slate-300 flex items-center gap-2">
-                  <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span>{opp.primaryContact?.phone || opp.lead?.phone}</span>
-                </div>
-              )}
-              <div className="text-slate-500 dark:text-slate-400 text-[11px] flex items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/80">
-                <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span>
-                  Expected Close:{" "}
-                  <strong className="text-slate-700 dark:text-slate-300">
-                    {opp.expectedCloseDate
-                      ? new Date(opp.expectedCloseDate).toLocaleDateString([], {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric"
-                        })
-                      : "Unscheduled"}
-                  </strong>
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 3: Company Intelligence */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-3.5">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                <Building2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" /> Company Intelligence
-              </h3>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-              <div className="p-2.5 bg-slate-50/70 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/70 space-y-0.5">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Industry</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200 text-xs block truncate">
-                  {opp.account?.industry || accountDetails?.industry || opp.lead?.industry || (
-                    <span className="text-slate-400 font-normal italic">Not set</span>
-                  )}
-                </span>
-              </div>
-
-              <div className="p-2.5 bg-slate-50/70 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/70 space-y-0.5">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Estimated Size</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200 text-xs block truncate">
-                  {(opp.account?.employeeCount ?? accountDetails?.employeeCount) ? (
-                    `${Number(opp.account?.employeeCount ?? accountDetails?.employeeCount).toLocaleString()} Employees`
-                  ) : (
-                    <span className="text-slate-400 font-normal italic">Not set</span>
-                  )}
-                </span>
-              </div>
-
-              <div className="p-2.5 bg-slate-50/70 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/70 space-y-0.5">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Est Revenue</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200 text-xs block truncate">
-                  {(opp.account?.revenue ?? accountDetails?.revenue) != null ? (
-                    formatCurrency(
-                      Number(opp.account?.revenue ?? accountDetails?.revenue)
-                    )
-                  ) : (
-                    <span className="text-slate-400 font-normal italic">Not set</span>
-                  )}
-                </span>
-              </div>
-            </div>
-
-            {/* Corporate Hierarchy Section */}
-            {opp.account?.id && (
-              <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 text-xs space-y-2">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                  Corporate Hierarchy
-                </span>
-                {accountDetails?.parentAccountId ? (
-                  <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                    <span className="text-slate-400">Parent Account:</span>
-                    <Link
-                      to={`/accounts/${accountDetails.parentAccountId}`}
-                      className="font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
-                    >
-                      <span className="truncate max-w-[160px]">
-                        {accountDetails.parentAccount?.name || "Parent Account"}
-                      </span>
-                      <ExternalLink className="w-3 h-3 shrink-0" />
-                    </Link>
-                  </div>
-                ) : null}
-
-                {accountDetails?.subsidiaries && accountDetails.subsidiaries.length > 0 ? (
-                  <div className="space-y-1">
-                    <span className="text-slate-400 block">
-                      Branches ({accountDetails.subsidiaries.length}):
-                    </span>
-                    <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
-                      {accountDetails.subsidiaries.map((sub: any) => (
-                        <Link
-                          key={sub.id}
-                          to={`/accounts/${sub.id}`}
-                          className="flex items-center justify-between p-1.5 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700/80 rounded-lg text-slate-700 dark:text-slate-200 font-medium transition-colors"
-                        >
-                          <span className="truncate">{sub.name}</span>
-                          <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
-                        </Link>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-
-                {!accountDetails?.parentAccountId && (!accountDetails?.subsidiaries || accountDetails.subsidiaries.length === 0) && (
-                  <div className="flex items-center justify-between text-slate-400 text-[11px]">
-                    <span>No parent or branch accounts linked</span>
-                    <Link
-                      to={`/accounts/${opp.account.id}`}
-                      className="text-blue-600 dark:text-blue-400 hover:underline font-semibold"
-                    >
-                      Add in account profile
-                    </Link>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Card 4: Assigned Ownership & Reassignment Section */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-3.5">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                <UserCheck className="w-4 h-4 text-blue-600" /> Deal Ownership
-              </h3>
-              {!opp?.isViewOnly && (
-                <button
-                  onClick={() => setIsReassignModalOpen(true)}
-                  className="text-[11px] font-bold text-blue-600 hover:text-blue-700 dark:text-blue-400 cursor-pointer"
-                >
-                  Change Rep
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-300 font-bold text-xs shrink-0">
-                {opp.owner?.name ? opp.owner.name.substring(0, 2).toUpperCase() : "US"}
-              </div>
-              <div className="min-w-0 flex-1 text-xs">
-                <div className="font-bold text-slate-900 dark:text-white truncate">
-                  {opp.owner?.name || "Unassigned Account"}
-                </div>
-                <div className="text-[11px] text-slate-500 truncate">
-                  {opp.owner?.email || "No email assigned"}
-                </div>
-              </div>
-            </div>
-          </div>
+          <DossierSmartStack
+            items={dossierStackItems}
+            defaultTab="customer_details"
+            title="Opportunity Intelligence Dossier"
+          />
         </div>
 
-        {/* ── RIGHT / MAIN WORKSPACE COLUMN (8 Cols): Inbound Inquiry, Interaction Hub Tabs, Playbook Dock ── */}
+        {/* ── RIGHT / MAIN WORKSPACE COLUMN (8 Cols): Interaction Hub Tabs ── */}
         <div className="lg:col-span-8 space-y-5">
-          {/* Card 1: Submitted Inbound Inquiry & Requirements (If lead body/subject exists) */}
-          {(opp.lead?.body || opp.lead?.subject) && (
-            <div className="bg-white dark:bg-slate-900 border border-blue-200/90 dark:border-blue-900/60 rounded-2xl p-5 shadow-xs space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-xs font-bold text-blue-900 dark:text-blue-200">
-                  <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                  <span>Submitted Inbound Inquiry &amp; Requirements</span>
-                </div>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 uppercase">
-                  {opp.sourceChannel || "Inbound Lead"}
-                </span>
-              </div>
-              <p className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed font-medium bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-xl border border-slate-100 dark:border-slate-700/80 whitespace-pre-line">
-                {opp.lead?.body || opp.lead?.subject}
-              </p>
-            </div>
-          )}
-
           {/* Card 2: Workspace Tabbed Interaction Hub */}
           <div className="space-y-4">
             <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold overflow-x-auto no-scrollbar bg-white dark:bg-slate-900 px-3 pt-1 rounded-t-2xl border-t border-x border-slate-200/90 dark:border-slate-800">
@@ -1353,7 +1429,7 @@ export default function OpportunityDetail() {
                     : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                 }`}
               >
-                Activity &amp; Notes ({activities.length})
+                Activity &amp; Notes ({humanActivities.length})
               </button>
               <button
                 onClick={() => setActiveTab("quotes")}
@@ -1376,16 +1452,6 @@ export default function OpportunityDetail() {
                 Commission Splits
               </button>
               <button
-                onClick={() => setActiveTab("history")}
-                className={`px-3.5 py-3 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-                  activeTab === "history"
-                    ? "border-blue-600 text-blue-600 font-bold"
-                    : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-                }`}
-              >
-                Audit History
-              </button>
-              <button
                 onClick={() => setActiveTab("handoff_chat")}
                 className={`px-3.5 py-3 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
                   activeTab === "handoff_chat"
@@ -1400,104 +1466,333 @@ export default function OpportunityDetail() {
             {/* TAB 1: TIMELINE & NOTE COMPOSER */}
             {activeTab === "timeline" && (
               <div className="space-y-4">
-                {/* Note Composer */}
+                {/* Communication & Commercial Hub Composer (WhatsApp Chat | Email Chat | Internal Note) */}
                 <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-3">
-                  <textarea
-                    rows={2}
-                    placeholder="Log a commercial note, client requirement update, or meeting outcome..."
-                    value={noteText}
-                    onChange={(e) => setNoteText(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-blue-500 focus:bg-white resize-none text-slate-900 dark:text-white"
-                  />
-                  <div className="flex justify-between items-center pt-1">
-                    <span className="text-[11px] text-slate-400">
-                      Notes are recorded in real-time onto the deal history.
-                    </span>
-                    <button
-                      onClick={() => noteText.trim() && addNoteMutation.mutate(noteText.trim())}
-                      disabled={!noteText.trim() || addNoteMutation.isPending}
-                      className="px-4 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>{addNoteMutation.isPending ? "Posting..." : "Post Note"}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Timeline Filters & Feed */}
-                <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                      Activity Timeline
-                    </h3>
-                    <div className="flex items-center gap-1.5">
+                  {/* Clean Unified 5-Tab Mode Selector (Matching Pre-Sales) */}
+                  <div className="flex items-center justify-between gap-2.5 border-b border-slate-100 dark:border-slate-800 pb-2.5 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <button
-                        onClick={() => setTimelineFilter("all")}
-                        className={`text-[11px] font-bold px-3 py-1 rounded-full transition-all cursor-pointer ${
-                          timelineFilter === "all"
-                            ? "bg-slate-900 text-white dark:bg-blue-600"
+                        type="button"
+                        onClick={() => setComposerMode("whatsapp")}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                          composerMode === "whatsapp"
+                            ? "bg-emerald-600 text-white shadow-2xs"
                             : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
                         }`}
                       >
-                        All Activity
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>WhatsApp Chat</span>
                       </button>
                       <button
-                        onClick={() => setTimelineFilter("note")}
-                        className={`text-[11px] font-bold px-3 py-1 rounded-full transition-all cursor-pointer ${
-                          timelineFilter === "note"
-                            ? "bg-slate-900 text-white dark:bg-blue-600"
+                        type="button"
+                        onClick={() => setComposerMode("email")}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                          composerMode === "email"
+                            ? "bg-[#2B5BA8] text-white shadow-2xs"
                             : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
                         }`}
                       >
-                        Notes
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>Email Chat</span>
                       </button>
                       <button
-                        onClick={() => setTimelineFilter("communication")}
-                        className={`text-[11px] font-bold px-3 py-1 rounded-full transition-all cursor-pointer ${
-                          timelineFilter === "communication"
-                            ? "bg-slate-900 text-white dark:bg-blue-600"
+                        type="button"
+                        onClick={() => setComposerMode("note")}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                          composerMode === "note"
+                            ? "bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs"
                             : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
                         }`}
                       >
-                        Communications
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Internal Notes</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setComposerMode("activity")}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                          composerMode === "activity"
+                            ? "bg-[#2B5BA8] text-white shadow-2xs"
+                            : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
+                        }`}
+                      >
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>All Activity ({humanActivities.length})</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setComposerMode("audit")}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                          composerMode === "audit"
+                            ? "bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900 shadow-2xs"
+                            : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
+                        }`}
+                      >
+                        <History className="w-3.5 h-3.5" />
+                        <span>Audit &amp; History ({systemAuditActivities.length})</span>
                       </button>
                     </div>
                   </div>
 
-                  {filteredActivities.length === 0 ? (
-                    <div className="p-8 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-400">
-                      No activity records match the selected filter.
+                  {composerMode === "whatsapp" ? (
+                    <OpportunityWhatsAppChat
+                      dealId={opp.id}
+                      leadId={opp.leadId || opp.lead?.id}
+                      clientName={clientDisplayName}
+                      companyName={companyDisplayName}
+                      phone={
+                        opp.primaryContact?.phone ||
+                        opp.contact?.phone ||
+                        opp.lead?.whatsappPhone ||
+                        opp.lead?.phone ||
+                        ""
+                      }
+                      activities={activities}
+                      token={token}
+                      onSync={() => refetchOpp()}
+                      isSyncing={isFetchingOpp}
+                    />
+                  ) : composerMode === "email" ? (
+                    <div className="space-y-3 pt-1">
+                      {/* Recent Email Thread Preview */}
+                      {(() => {
+                        const emailThread = activities
+                          .filter((a: any) => {
+                            const t = (a.type || "").toLowerCase();
+                            const o = (a.outcome || "").toLowerCase();
+                            return t.includes("email") || o.includes("email");
+                          })
+                          .slice()
+                          .sort(
+                            (a: any, b: any) =>
+                              new Date(a.createdAt || 0).getTime() -
+                              new Date(b.createdAt || 0).getTime()
+                          );
+                        if (emailThread.length === 0) return null;
+                        return (
+                          <div className="bg-slate-50/80 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 max-h-[190px] overflow-y-auto space-y-2">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
+                              Email Conversation ({emailThread.length})
+                            </span>
+                            {emailThread.map((em: any) => {
+                              const isInbound = (em.direction || "").toLowerCase() === "inbound";
+                              return (
+                                <div
+                                  key={em.id}
+                                  className={`p-2.5 rounded-xl text-xs border ${
+                                    isInbound
+                                      ? "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 mr-6"
+                                      : "bg-blue-50/70 dark:bg-blue-950/30 border-blue-200/70 dark:border-blue-900 ml-6"
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2 text-[10px] mb-1">
+                                    <span className="font-bold text-slate-700 dark:text-slate-200 truncate">
+                                      {em.outcome || (isInbound ? "Customer Email" : "Email Sent")}
+                                    </span>
+                                    <span className="text-slate-400 shrink-0">
+                                      {new Date(em.createdAt).toLocaleString([], {
+                                        day: "numeric",
+                                        month: "short",
+                                        hour: "2-digit",
+                                        minute: "2-digit"
+                                      })}
+                                    </span>
+                                  </div>
+                                  {em.notes && em.notes !== em.outcome && (
+                                    <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-3 whitespace-pre-wrap">
+                                      {em.notes}
+                                    </p>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
+                      {/* Recipient Bar */}
+                      <div className="flex items-center justify-between text-xs bg-slate-50 dark:bg-slate-800/60 px-3 py-2 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-extrabold text-slate-500">To:</span>
+                          <input
+                            type="email"
+                            value={emailTo}
+                            onChange={(e) => setEmailTo(e.target.value)}
+                            placeholder="customer@company.com"
+                            className="bg-transparent font-mono text-xs text-slate-900 dark:text-white font-bold focus:outline-none min-w-[220px]"
+                          />
+                        </div>
+                        <span className="text-[10px] text-slate-400 font-medium">Direct Corporate SMTP</span>
+                      </div>
+
+                      {/* Quick Templates: Send Quote & Request PO */}
+                      <div className="space-y-1">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Quick Email Templates:</span>
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const q = quotes.find((x) => x.isFinalAgreed) || quotes[0];
+                              const qNum = q?.quoteNumber || "QT-2026-00159";
+                              const qVal = formatCurrency(q?.totalAmount || opp.amount || 500000);
+                              setEmailSubject(`Commercial Quotation #${qNum} & Purchase Order (PO) Request — ${opp.name}`);
+                              setEmailBody(
+                                `Dear ${opp.primaryContact?.firstName || opp.lead?.firstName || "Customer"},\n\n` +
+                                `Thank you for your business. Please find our official commercial quotation for ${opp.name} outlined below:\n\n` +
+                                `• Quotation Ref: ${qNum}\n` +
+                                `• Project Scope: ${opp.name}\n` +
+                                `• Total Value: ${qVal}\n` +
+                                `• Payment Terms: NET 30 upon approved Purchase Order (PO)\n\n` +
+                                `Kindly reply to this email with your official Purchase Order (PO) or signed acceptance to confirm order and initiate site mobilization.\n\n` +
+                                `Best regards,\n${user?.name || "Nexus Automation Systems Ltd"}`
+                              );
+                            }}
+                            className="px-2.5 py-1 rounded-full border border-sky-300 text-sky-800 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800 transition-colors shrink-0 text-[11px] font-semibold cursor-pointer flex items-center gap-1 shadow-2xs"
+                          >
+                            <FileText className="w-3 h-3 text-sky-600" />
+                            <span>📄 Send Quote &amp; Request PO</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEmailSubject(`Purchase Order Received & Acknowledged — ${opp.name}`);
+                              setEmailBody(
+                                `Dear ${opp.primaryContact?.firstName || opp.lead?.firstName || "Customer"},\n\n` +
+                                `We acknowledge receipt of your official Purchase Order (PO) for ${opp.name}.\n\n` +
+                                `Our engineering, logistics, and site operations teams have scheduled the mobilization accordingly. We will keep you updated on delivery milestones.\n\n` +
+                                `Best regards,\n${user?.name || "Nexus Automation Systems Ltd"}`
+                              );
+                            }}
+                            className="px-2.5 py-1 rounded-full border border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800 transition-colors shrink-0 text-[11px] font-semibold cursor-pointer flex items-center gap-1 shadow-2xs"
+                          >
+                            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                            <span>✅ Confirm PO Received</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEmailSubject(`Follow-up: Commercial Requirements & Schedule — ${opp.name}`);
+                              setEmailBody(
+                                `Dear ${opp.primaryContact?.firstName || opp.lead?.firstName || "Customer"},\n\n` +
+                                `I am following up on our recent commercial discussion regarding ${opp.name}. Please let us know if your procurement team requires any vendor clearances or additional technical documentation to issue the Purchase Order.\n\n` +
+                                `Best regards,\n${user?.name || "Nexus Automation Systems Ltd"}`
+                              );
+                            }}
+                            className="px-2.5 py-1 rounded-full border border-slate-300 text-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 transition-colors shrink-0 text-[11px] font-semibold cursor-pointer shadow-2xs"
+                          >
+                            <span>Commercial Follow-up</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Subject input */}
+                      <input
+                        type="text"
+                        placeholder="Email subject (e.g. Quotation & PO Request)..."
+                        value={emailSubject}
+                        onChange={(e) => setEmailSubject(e.target.value)}
+                        className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-blue-500 font-semibold text-slate-900 dark:text-white"
+                      />
+
+                      {/* Body textarea */}
+                      <textarea
+                        rows={4}
+                        placeholder="Write your email to the customer (or select a template above)..."
+                        value={emailBody}
+                        onChange={(e) => setEmailBody(e.target.value)}
+                        className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-blue-500 focus:bg-white resize-y text-slate-900 dark:text-white"
+                      />
+
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                        <span className="text-[11px] text-slate-400">
+                          Dispatched via corporate mail server and recorded to timeline.
+                        </span>
+                        <button
+                          onClick={() => sendEmailMutation.mutate()}
+                          disabled={sendEmailMutation.isPending || !emailSubject.trim() || !emailBody.trim()}
+                          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-xs active:scale-95"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>{sendEmailMutation.isPending ? "Sending..." : "Send Email"}</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : composerMode === "note" ? (
+                    <div className="space-y-4 pt-1">
+                      <div className="space-y-2.5">
+                        <textarea
+                          rows={3}
+                          placeholder="Log an internal commercial note, client requirement update, or meeting outcome..."
+                          value={noteText}
+                          onChange={(e) => setNoteText(e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-1 focus:ring-blue-500 focus:bg-white resize-none text-slate-900 dark:text-white"
+                        />
+                        <div className="flex justify-between items-center">
+                          <span className="text-[11px] text-slate-400">
+                            Internal notes are visible only to the sales team on this deal.
+                          </span>
+                          <button
+                            onClick={() => noteText.trim() && addNoteMutation.mutate(noteText.trim())}
+                            disabled={!noteText.trim() || addNoteMutation.isPending}
+                            className="px-4 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            <span>{addNoteMutation.isPending ? "Posting..." : "Post Note"}</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+                        <OpportunityActivityFeed
+                          dealId={opp.id}
+                          humanActivities={humanActivities}
+                          systemAuditActivities={systemAuditActivities}
+                          forcedFilter="note"
+                          embedded
+                          onReplyEmail={(act) => {
+                            setComposerMode("email");
+                            setEmailSubject(
+                              `Re: ${(act.outcome || act.notes || opp.name).replace(/^Email (Sent|attached to lead):\s*/i, "")}`
+                            );
+                          }}
+                          onRecordPoFromActivity={(act) => {
+                            const match = (act.notes || act.outcome || "").match(/PO[-\s]?([A-Za-z0-9_-]+)/i);
+                            const extracted = match
+                              ? `PO-${match[1]}`
+                              : `PO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+                            const q = quotes.find((x) => x.isFinalAgreed) || quotes[0];
+                            setPoModalQuote(q || { totalAmount: opp.amount || 500000 });
+                            setPoAmountInput(String(q?.totalAmount || opp.amount || 500000));
+                            setPoNumberInput(extracted);
+                          }}
+                        />
+                      </div>
                     </div>
                   ) : (
-                    <div className="relative pl-6 space-y-6 before:content-[''] before:absolute before:left-[11px] before:top-2 before:bottom-2 before:w-[2px] before:bg-slate-200 dark:before:bg-slate-800">
-                      {filteredActivities.map((act) => (
-                        <div key={act.id} className="relative group">
-                          {/* Dot / Icon */}
-                          <div className="absolute -left-[23px] top-1 w-6 h-6 rounded-full bg-white dark:bg-slate-900 border-2 border-blue-500 flex items-center justify-center text-blue-600 dark:text-blue-400 z-10 shadow-2xs">
-                            <span className="w-2 h-2 rounded-full bg-blue-600" />
-                          </div>
-
-                          <div className="bg-slate-50/70 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 space-y-1.5 text-xs">
-                            <div className="flex items-center justify-between text-[11px]">
-                              <span className="font-extrabold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
-                                {act.type || "Note"}
-                              </span>
-                              <span className="text-slate-400">
-                                {new Date(act.createdAt).toLocaleString([], {
-                                  month: "short",
-                                  day: "numeric",
-                                  hour: "2-digit",
-                                  minute: "2-digit"
-                                })}
-                              </span>
-                            </div>
-                            <p className="text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
-                              {act.outcome || act.notes || "Activity recorded."}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    <OpportunityActivityFeed
+                      dealId={opp.id}
+                      humanActivities={humanActivities}
+                      systemAuditActivities={systemAuditActivities}
+                      forcedFilter={composerMode === "audit" ? "audit" : "all"}
+                      embedded
+                      onReplyEmail={(act) => {
+                        setComposerMode("email");
+                        setEmailSubject(
+                          `Re: ${(act.outcome || act.notes || opp.name).replace(/^Email (Sent|attached to lead):\s*/i, "")}`
+                        );
+                      }}
+                      onRecordPoFromActivity={(act) => {
+                        const match = (act.notes || act.outcome || "").match(/PO[-\s]?([A-Za-z0-9_-]+)/i);
+                        const extracted = match
+                          ? `PO-${match[1]}`
+                          : `PO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+                        const q = quotes.find((x) => x.isFinalAgreed) || quotes[0];
+                        setPoModalQuote(q || { totalAmount: opp.amount || 500000 });
+                        setPoAmountInput(String(q?.totalAmount || opp.amount || 500000));
+                        setPoNumberInput(extracted);
+                      }}
+                    />
                   )}
                 </div>
               </div>
@@ -1506,17 +1801,19 @@ export default function OpportunityDetail() {
             {/* TAB 2: QUOTATIONS */}
             {activeTab === "quotes" && (
               <div className="space-y-4">
-                <div className="flex justify-between items-center bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800">
                   <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
                     {quotes.length} quotation revision{quotes.length === 1 ? "" : "s"} on file
                   </span>
-                  <button
-                    onClick={() => navigate(`/quotes/new?dealId=${opp.id}`)}
-                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer active:scale-95 shadow-2xs"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>New Quote</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => navigate(`/quotes/new?dealId=${opp.id}`)}
+                      className="px-3.5 py-1.5 bg-[#2B5BA8] hover:bg-[#224a8a] text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer active:scale-95 shadow-2xs"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>New Quote</span>
+                    </button>
+                  </div>
                 </div>
 
                 {statusMessage && (
@@ -1591,7 +1888,7 @@ export default function OpportunityDetail() {
                               )}
                             </div>
                             <div className="text-[11px] text-slate-400">
-                              Created {new Date(q.createdAt).toLocaleDateString()}
+                              Created {new Date(q.createdAt).toLocaleString([], { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}
                             </div>
                           </div>
 
@@ -1694,6 +1991,21 @@ export default function OpportunityDetail() {
                                   <span>{q.status === "Sent" ? "Re-send" : "Send"}</span>
                                 </button>
                               )}
+
+                              {!isSuperseded && !isRejected && (
+                                <button
+                                  onClick={() => {
+                                    setPoModalQuote(q);
+                                    setPoAmountInput(String(q.totalAmount || opp.amount || 500000));
+                                    setPoNumberInput(`PO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`);
+                                  }}
+                                  className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 shadow-2xs active:scale-95"
+                                  title="Record customer purchase order for this quote"
+                                >
+                                  <FileText className="w-3 h-3" />
+                                  <span>Record PO</span>
+                                </button>
+                              )}
                             </div>
                           </div>
 
@@ -1731,14 +2043,7 @@ export default function OpportunityDetail() {
               </div>
             )}
 
-            {/* TAB 4: AUDIT HISTORY */}
-            {activeTab === "history" && (
-              <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
-                <DealReassignmentHistorySection dealId={opp.id} />
-              </div>
-            )}
-
-            {/* TAB 5: HANDOFF CHAT (INTERNAL) */}
+            {/* TAB 4: HANDOFF CHAT (INTERNAL) */}
             {activeTab === "handoff_chat" && (
               <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
                 <HandoffChatWidget
@@ -1750,65 +2055,6 @@ export default function OpportunityDetail() {
                 />
               </div>
             )}
-          </div>
-
-          {/* Card 3: Next Best Step & Sales Playbook Dock (Stitch Bottom Module) */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-3.5">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" /> Next Best Step &amp; Sales Playbook
-              </h3>
-              <span className="text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 px-2.5 py-0.5 rounded-full">
-                Active Playbook
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-              <div className="p-4 bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl space-y-2 flex flex-col justify-between">
-                <div>
-                  <span className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1 text-[11px] uppercase tracking-wider mb-1">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Primary Recommended Action
-                  </span>
-                  <p className="text-emerald-950 dark:text-emerald-100 font-medium leading-relaxed">
-                    {recommendedAction}
-                  </p>
-                </div>
-                <div className="pt-2">
-                  <button
-                    onClick={() => {
-                      setActiveTab("timeline");
-                      setNoteText(`Follow-up outreach conducted regarding schedule & procurement timing with client.`);
-                    }}
-                    className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Send className="w-3 h-3" />
-                    <span>Send Follow-Up via Email</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-4 bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 rounded-xl space-y-2 flex flex-col justify-between">
-                <div>
-                  <span className="font-bold text-indigo-800 dark:text-indigo-300 flex items-center gap-1 text-[11px] uppercase tracking-wider mb-1">
-                    <FileText className="w-3.5 h-3.5 text-indigo-600" /> Proposal Readiness
-                  </span>
-                  <p className="text-indigo-950 dark:text-indigo-100 font-medium leading-relaxed">
-                    {quotes.length > 0
-                      ? `${quotes.length} proposal version${quotes.length === 1 ? "" : "s"} on file. Most recent: Quote #${quotes[0].quoteNumber || quotes[0].id.slice(0, 8)} (${quotes[0].status}).`
-                      : "No quotation generated yet. Click 'New Quote' to configure line items from catalog."}
-                  </p>
-                </div>
-                <div className="pt-2">
-                  <button
-                    onClick={() => navigate(`/quotes/new?dealId=${opp.id}`)}
-                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>Launch Proposal Builder</span>
-                  </button>
-                </div>
-              </div>
-            </div>
           </div>
         </div>
       </div>
@@ -2056,6 +2302,104 @@ export default function OpportunityDetail() {
           isOpen={!!sendQuoteId}
           onClose={() => setSendQuoteId(null)}
         />
+      )}
+
+      {/* Record Purchase Order (PO) Modal */}
+      {poModalQuote && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-in fade-in zoom-in duration-150 space-y-4">
+            <div className="flex justify-between items-center pb-3 border-b border-slate-100 dark:border-slate-800">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <FileText className="w-4 h-4 text-amber-600" /> Record Purchase Order (PO)
+              </h3>
+              <button
+                onClick={() => setPoModalQuote(null)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3.5">
+              <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 space-y-2">
+                <div className="flex justify-between">
+                  <span className="font-semibold text-slate-500">Deal:</span>
+                  <span className="font-bold text-slate-900 dark:text-white">{opp.name}</span>
+                </div>
+                {poModalQuote.quoteNumber && (
+                  <div className="flex justify-between">
+                    <span className="font-semibold text-slate-500">Quote Ref:</span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-white">
+                      {poModalQuote.quoteNumber}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between">
+                  <span className="font-semibold text-slate-500">Expected Value:</span>
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                    SAR {Number(poModalQuote.totalAmount || opp.amount || 0).toLocaleString()}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                  Enter Purchase Order (PO) Number *
+                </label>
+                <input
+                  type="text"
+                  value={poNumberInput}
+                  onChange={(e) => setPoNumberInput(e.target.value)}
+                  placeholder="e.g. PO-2026-ARAMCO-9941"
+                  className="w-full px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-amber-500 font-mono shadow-2xs"
+                  autoFocus
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                  PO Value / Amount (SAR) *
+                </label>
+                <input
+                  type="number"
+                  value={poAmountInput}
+                  onChange={(e) => setPoAmountInput(e.target.value)}
+                  placeholder="500000"
+                  className="w-full px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-amber-500 font-mono shadow-2xs"
+                />
+                <span className="text-[10px] text-slate-400 mt-1 block">
+                  Automatically reconciled against quotation. Matches will automatically queue order for fulfillment.
+                </span>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                onClick={() => setPoModalQuote(null)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 rounded-lg transition-all"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  if (poNumberInput.trim()) {
+                    const numAmount = parseFloat(poAmountInput) || Number(poModalQuote.totalAmount || opp.amount || 0);
+                    recordPoMutation.mutate({
+                      quoteId: poModalQuote.id,
+                      amount: numAmount,
+                      poNumber: poNumberInput.trim()
+                    });
+                  }
+                }}
+                disabled={recordPoMutation.isPending || !poNumberInput.trim()}
+                className="px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white text-xs font-bold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{recordPoMutation.isPending ? "Recording PO..." : "Confirm & Record PO"}</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

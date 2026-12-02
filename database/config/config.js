@@ -7,6 +7,26 @@ if (!process.env.DATABASE_URL) {
   require('dotenv').config({ path: path.resolve(__dirname, '../../backend/.env') });
 }
 
+function normalizeDatabaseUrl(rawUrl) {
+  if (!rawUrl) return rawUrl;
+  try {
+    const u = new URL(rawUrl);
+    if (u.searchParams.has('sslmode')) {
+      const mode = u.searchParams.get('sslmode');
+      if (mode === 'require' || mode === 'prefer') {
+        u.searchParams.set('uselibpqcompat', 'true');
+      }
+    }
+    return u.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+if (process.env.DATABASE_URL) {
+  process.env.DATABASE_URL = normalizeDatabaseUrl(process.env.DATABASE_URL);
+}
+
 const isSqlite = process.env.USE_SQLITE === 'true';
 
 const sqliteConfig = {

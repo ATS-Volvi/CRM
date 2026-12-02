@@ -1,4 +1,5 @@
 import { Router } from "express";
+import cors from "cors";
 import { register, login } from "../controllers/auth";
 import { createPublicLead } from "../controllers/publicLeads";
 import { authMiddleware, requireAdminOrManager, requireAdmin, requireInspectionApprover } from "../middleware/auth";
@@ -38,6 +39,13 @@ import {
   recordWhatsAppConsent
 } from "../controllers/leadController";
 import { getPriceBookEntries, createPriceBookEntry, updatePriceBookEntry, deletePriceBookEntry, importPriceBookEntries, getPriceSuggestion, importPriceBookEntriesPreview, getCatalogCategories, getCatalogUoms } from '../controllers/priceBookController';
+import {
+  getProjectSiteLocations,
+  getProjectSiteLocationById,
+  createProjectSiteLocation,
+  updateProjectSiteLocation,
+  deleteProjectSiteLocation
+} from "../controllers/projectLocationController";
 import {
   getQuotes, getQuoteById, createQuote, updateQuote, getQuoteRecommendations, sendQuote, acceptQuote, rejectQuote, createQuoteRevision,
   getOpportunityQuotes, createOpportunityQuote, getPublicQuote, generateQuotePdf, signQuote, getQuoteHistoryByClient,
@@ -295,9 +303,22 @@ const upload = multer();
 
 const { leadSecurityPipeline } = require("../lead-security-layer");
 
+router.options("/public/leads", (req, res) => {
+  const origin = req.headers.origin || "*";
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, Accept");
+  res.setHeader("Access-Control-Max-Age", "86400");
+  return res.status(204).end();
+});
+
 router.post(
   "/public/leads",
   (req, res, next) => {
+    const origin = req.headers.origin || "*";
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, Accept");
     (req as any).leadSource = req.body?.source || "Website";
     next();
   },
@@ -391,27 +412,40 @@ if (process.env.NODE_ENV !== "production") {
 // ==========================================
 // AUTH
 // ==========================================
-router.post("/auth/register", register);
-router.post("/auth/login", login);
-router.post("/auth/setup-test-users", async (req, res) => {
-  try {
-    const { User } = require("@nexus-crm/database");
-    const bcrypt = require("bcrypt");
-    const hashedPassword = await bcrypt.hash("TestPassword123!", 10);
-    
-    let s1: any = await User.findOne({ where: { email: "salesman1@nexus.com" } });
-    if (s1) await s1.update({ isAvailable: true, password: hashedPassword });
-    
-    let s2: any = await User.findOne({ where: { email: "salesman2@nexus.com" } });
-    if (s2) {
-      await s2.update({ isAvailable: true, dealValueCutoff: null, maxOpenDeals: null, password: hashedPassword });
-    }
-    
-    return res.json({ message: "Test users activated", salesman1: s1?.email, salesman2: s2?.email });
-  } catch (err: any) {
-    return res.status(500).json({ error: err.message });
-  }
+import rateLimit from "express-rate-limit";
+
+const authRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 25, // max 25 auth attempts per IP per 15 min
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => process.env.NODE_ENV === "test",
+  message: { error: "Too many authentication attempts. Please try again in 15 minutes." },
 });
+
+router.post("/auth/register", authRateLimiter, register);
+router.post("/auth/login", authRateLimiter, login);
+if (process.env.NODE_ENV !== "production") {
+  router.post("/auth/setup-test-users", async (req, res) => {
+    try {
+      const { User } = require("@nexus-crm/database");
+      const bcrypt = require("bcrypt");
+      const hashedPassword = await bcrypt.hash("TestPassword123!", 10);
+      
+      let s1: any = await User.findOne({ where: { email: "salesman1@nexus.com" } });
+      if (s1) await s1.update({ isAvailable: true, password: hashedPassword });
+      
+      let s2: any = await User.findOne({ where: { email: "salesman2@nexus.com" } });
+      if (s2) {
+        await s2.update({ isAvailable: true, dealValueCutoff: null, maxOpenDeals: null, password: hashedPassword });
+      }
+      
+      return res.json({ message: "Test users activated", salesman1: s1?.email, salesman2: s2?.email });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  });
+}
 
 // WhatsApp Router (contains public /webhook and protected /send, /conversations, /messages)
 router.use("/whatsapp", whatsappRoutes);
@@ -746,6 +780,12 @@ router.get("/activities/overdue", authMiddleware, getOverdueTasks);
 // ==========================================
 // MASTER DATA
 // ==========================================
+router.get("/master-data/locations", authMiddleware, getProjectSiteLocations);
+router.get("/master-data/locations/:id", authMiddleware, getProjectSiteLocationById);
+router.post("/master-data/locations", authMiddleware, createProjectSiteLocation);
+router.put("/master-data/locations/:id", authMiddleware, updateProjectSiteLocation);
+router.delete("/master-data/locations/:id", authMiddleware, deleteProjectSiteLocation);
+
 router.get("/master-data/requirements", authMiddleware, getRequirements);
 router.post("/master-data/requirements", authMiddleware, createRequirement);
 router.put("/master-data/requirements/:id", authMiddleware, updateRequirement);
@@ -1092,6 +1132,7 @@ import {
   getAutomationHealthHandler,
   optimizeSiteInspectionRouteHandler,
   updateSiteInspectionLocationHandler,
+  cancelInspectionEndpoint,
 } from "../controllers/siteInspectionController";
 
 router.get("/site-inspections/master", authMiddleware, getMasterData);
@@ -1130,6 +1171,8 @@ router.get("/site-inspections/:id/completeness", authMiddleware, checkCompletene
 router.post("/site-inspections/:id/submit", authMiddleware, submitSiteInspection);
 router.post("/site-inspections/:id/review", authMiddleware, reviewSiteInspection);
 router.post("/site-inspections/:id/reassign", authMiddleware, reassignSiteInspection);
+router.post("/site-inspections/:id/cancel", authMiddleware, cancelInspectionEndpoint);
+router.delete("/site-inspections/:id", authMiddleware, cancelInspectionEndpoint);
 
 // Stage B Inspector State Machine & Timelines
 router.post("/site-inspections/:id/accept", authMiddleware, acceptInspectionHandler);

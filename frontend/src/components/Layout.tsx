@@ -15,16 +15,20 @@ import { DemoStoryGuide } from "./DemoStoryGuide";
 import { TopWorkspaceNav } from "./TopWorkspaceNav";
 import { Sidebar } from "./Sidebar";
 import { WorkspaceTransition } from "./WorkspaceTransition";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { OrbitProvider } from "../context/OrbitContext";
+import { useVolviAssist } from "../context/VolviAssistContext";
+import { useBrand } from "../context/BrandContext";
 
 export function Layout() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout, token } = useAuth();
+  const { brand } = useBrand();
+  const { isAssistOpen, openAssist, closeAssist } = useVolviAssist();
 
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
-  const [isAiCopilotOpen, setIsAiCopilotOpen] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(() => {
     return localStorage.getItem("theme") === "dark" || document.documentElement.classList.contains("dark");
   });
@@ -61,6 +65,13 @@ export function Layout() {
   useEffect(() => {
     localStorage.setItem("use_orbit_nav", String(useOrbitNav));
   }, [useOrbitNav]);
+
+  // Global event listener to open Notification Drawer from any page or KPI card
+  useEffect(() => {
+    const handleOpen = () => setIsNotificationsOpen(true);
+    window.addEventListener("open-notifications", handleOpen);
+    return () => window.removeEventListener("open-notifications", handleOpen);
+  }, []);
 
   // Keyboard shortcuts listener
   useEffect(() => {
@@ -123,25 +134,27 @@ export function Layout() {
 
   return (
     <OrbitProvider>
-      <div className="flex flex-col h-screen w-full bg-[#F8FAFC] dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans overflow-hidden transition-colors duration-300">
+      <div className="flex flex-col h-screen w-full bg-[var(--crm-bg-page,#FFFFFF)] dark:bg-slate-950 text-[var(--crm-text-heading,#051F20)] dark:text-slate-100 font-sans overflow-hidden transition-colors duration-300">
         {/* MAIN CONTENT AREA CONTAINER WITH PERSISTENT SIDEBAR */}
         <div className="flex-1 flex overflow-hidden relative">
           <Sidebar
             onOpenSearch={() => setIsCommandPaletteOpen(true)}
-            onOpenAi={() => setIsAiCopilotOpen(true)}
+            onOpenAi={() => openAssist()}
             onOpenNotifications={() => setIsNotificationsOpen(true)}
           />
-          <main className="flex-1 overflow-y-auto relative">
-            <WorkspaceTransition>
-              <Outlet />
-            </WorkspaceTransition>
+          <main className="flex-1 overflow-y-auto relative bg-[var(--crm-bg-page,#FFFFFF)] dark:bg-slate-950 transition-colors duration-300">
+            <ErrorBoundary>
+              <WorkspaceTransition>
+                <Outlet />
+              </WorkspaceTransition>
+            </ErrorBoundary>
           </main>
         </div>
 
         {/* MODALS & DRAWERS */}
         <GlobalSearchModal isOpen={isCommandPaletteOpen} onClose={() => setIsCommandPaletteOpen(false)} />
         <NotificationDrawer isOpen={isNotificationsOpen} onClose={() => setIsNotificationsOpen(false)} />
-        <AiCopilotDrawer isOpen={isAiCopilotOpen} onClose={() => setIsAiCopilotOpen(false)} />
+        <AiCopilotDrawer isOpen={isAssistOpen} onClose={closeAssist} />
       </div>
     </OrbitProvider>
   );

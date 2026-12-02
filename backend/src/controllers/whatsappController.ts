@@ -1,7 +1,21 @@
 import { Request, Response } from "express";
 import twilio from "twilio";
 import { sequelize } from "@nexus-crm/database";
-import { sendWhatsAppMessage, sendWhatsAppTemplateMessage } from "../services/whatsappService";
+import { sendWhatsAppMessage, sendWhatsAppTemplateMessage, syncInboundWhatsAppMessages } from "../services/whatsappService";
+import {
+  evaluateWhatsAppIntakeGate,
+  loadWhatsAppIntakeSessions,
+  saveWhatsAppIntakeSessions,
+  promoteIntakeSessionToLead,
+  runWhatsAppIntakeSweep
+} from "../services/whatsappIntakeGateService";
+import {
+  getIntakeSettings,
+  saveIntakeSettings,
+  getTeamWhatsAppNumbers,
+  saveTeamWhatsAppNumbers,
+  findTeamByInboundNumber
+} from "../services/intakeSettingsService";
 import { checkRecordAccess } from "../services/handoffAccessService";
 import { assignLead } from "../services/assignmentEngine";
 import { extractLeadDetailsFromText } from "../services/aiLeadExtraction";
@@ -82,7 +96,8 @@ async function createWhatsAppNotification(
   leadId: string,
   leadName: string,
   messagePreview: string,
-  isNewLead: boolean
+  isNewLead: boolean,
+  customLink?: string
 ): Promise<void> {
   try {
     await sequelize.models.Notification.create({
@@ -91,9 +106,10 @@ async function createWhatsAppNotification(
       type: "whatsapp_inbound",
       title: isNewLead
         ? `📲 New WhatsApp Lead: ${leadName}`
-        : `💬 New WhatsApp Message from ${leadName}`,
+        : `💬 WhatsApp Reply from ${leadName}`,
       message: messagePreview.length > 120 ? messagePreview.slice(0, 117) + "…" : messagePreview,
-      link: `/leads/${leadId}`,
+      link: customLink || `/leads/${leadId}`,
+      actionUrl: customLink || `/leads/${leadId}`,
       isRead: false,
     } as any);
   } catch (err) {
@@ -212,6 +228,7 @@ export const sendMessage = async (req: Request, res: Response) => {
             ...(targetLeadId ? [{ leadId: targetLeadId }] : []),
             ...(targetCustomerId ? [{ customerId: targetCustomerId }] : [])
           ],
+          type: "whatsapp_sms",
           direction: "inbound"
         },
         order: [["createdAt", "DESC"]]
@@ -392,11 +409,17 @@ export const getConversations = async (req: Request, res: Response) => {
 
 export const getMessages = async (req: Request, res: Response) => {
   try {
-    const targetId = req.params.targetId || (req.query.leadId as string) || (req.query.targetId as string) || (req.query.customerId as string);
+    const rawTarget = req.params.targetId || (req.query.leadId as string) || (req.query.targetId as string) || (req.query.customerId as string);
+    const targetId = Array.isArray(rawTarget) ? rawTarget[0] : rawTarget;
 
     if (!targetId) {
       return res.status(200).json([]);
     }
+
+    // On-demand reconciliation: Auto-sync recent inbound Twilio messages for this target
+    await syncInboundWhatsAppMessages(targetId).catch((syncErr: any) => {
+      console.warn("[whatsappController] Inbound WhatsApp sync notice:", syncErr?.message);
+    });
 
     const activities = await sequelize.models.Activity.findAll({
       where: {
@@ -574,6 +597,7 @@ export const handleIncomingWebhook = async (req: Request, res: Response) => {
     let targetDealId: string | null = null;
     let matchingLead: any = null;
     let matchingContact: any = null;
+    let matchingDeal: any = null;
 
     if (cleanDigits.length >= 7) {
       // 1. Search existing Lead by phone or whatsappPhone
@@ -584,8 +608,22 @@ export const handleIncomingWebhook = async (req: Request, res: Response) => {
               { phone: { [Op.like]: `%${cleanDigits}%` } },
               { whatsappPhone: { [Op.like]: `%${cleanDigits}%` } }
             ]
-          }
+          },
+          order: [["updatedAt", "DESC"]]
         }) as any;
+
+        // Fallback: If phone has formatting (spaces, dashes), match by normalized digits
+        if (!matchingLead) {
+          const recentLeads = await sequelize.models.Lead.findAll({
+            limit: 200,
+            order: [["updatedAt", "DESC"]]
+          }) as any[];
+          matchingLead = recentLeads.find(l => {
+            const d1 = extractDigits(l.phone || "");
+            const d2 = extractDigits(l.whatsappPhone || "");
+            return (d1.length >= 7 && d1.slice(-10) === cleanDigits) || (d2.length >= 7 && d2.slice(-10) === cleanDigits);
+          }) || null;
+        }
 
         if (matchingLead) {
           targetLeadId = matchingLead.id;
@@ -611,7 +649,7 @@ export const handleIncomingWebhook = async (req: Request, res: Response) => {
 
       // 3. Search existing Deal linked to Lead or Customer
       if (sequelize.models.Deal && targetLeadId) {
-        const matchingDeal = await sequelize.models.Deal.findOne({
+        matchingDeal = await sequelize.models.Deal.findOne({
           where: { leadId: targetLeadId }
         }) as any;
         if (matchingDeal) {
@@ -808,6 +846,50 @@ export const handleIncomingWebhook = async (req: Request, res: Response) => {
       return;
     }
 
+    // ── WHATSAPP AI INTAKE & REPEAT-CUSTOMER FAST-TRACK GATE ─────────────────
+    // Intercepts brand-new numbers (until required details are collected) and
+    // auto-qualifies repeat customers without open deals. Active open Leads/Deals
+    // bypass this gate and flow straight into live chat below.
+    try {
+      const inboundTo =
+        (body?.To ? String(body.To).replace(/^whatsapp:/i, "") : "") ||
+        (body?.entry?.[0]?.changes?.[0]?.value?.metadata?.display_phone_number || "");
+      const matchedTeam = inboundTo ? await findTeamByInboundNumber(inboundTo).catch(() => null) : null;
+
+      const gateRes = await evaluateWhatsAppIntakeGate({
+        from,
+        senderName,
+        msgBody,
+        mediaUrl: typeof mediaUrl !== "undefined" ? mediaUrl : null,
+        matchingLead,
+        matchingContact,
+        matchingDeal,
+        teamChannel: matchedTeam
+          ? {
+              teamName: matchedTeam.teamName,
+              phoneNumber: matchedTeam.phoneNumber,
+              defaultOwnerId: matchedTeam.defaultOwnerId || null
+            }
+          : null
+      });
+
+      if (gateRes.handled) {
+        console.log(`[WhatsApp Intake Gate] Handled (${gateRes.action}) for ${from}${gateRes.leadId ? ` -> Lead ${gateRes.leadId}` : ""}`);
+        if (webhookEventId) {
+          await sequelize.models.WebhookEvent.update(
+            { status: "processed" },
+            { where: { id: webhookEventId } }
+          ).catch(() => {});
+        }
+        if (!res.headersSent) {
+          return res.status(200).type("text/xml").send("<Response></Response>");
+        }
+        return;
+      }
+    } catch (gateErr: any) {
+      console.warn("[WhatsApp Intake Gate] Non-blocking fallback to standard flow:", gateErr.message);
+    }
+
     // Run AI Requirement Extraction on inbound message
     const extractedAI = await extractLeadDetailsFromText(msgBody);
 
@@ -880,6 +962,34 @@ export const handleIncomingWebhook = async (req: Request, res: Response) => {
       createdById: adminId,
       direction: "inbound"
     } as any);
+
+    // ── DISPATCH REAL-TIME IN-APP NOTIFICATION TO ASSIGNED SALES REP ───────────
+    try {
+      const repId = (matchingDeal as any)?.assignedToId || 
+                    (matchingLead as any)?.assignedToId || 
+                    (matchingContact as any)?.account?.assignedToId || 
+                    null;
+
+      if (repId) {
+        const leadLabel = (matchingLead as any)?.company || 
+                          ((matchingLead as any)?.firstName ? `${(matchingLead as any).firstName} ${(matchingLead as any).lastName || ''}`.trim() : '') || 
+                          senderName || 
+                          from;
+
+        const directLink = targetLeadId ? `/leads/${targetLeadId}` : (targetDealId ? `/deals/${targetDealId}` : "/leads");
+
+        await createWhatsAppNotification(
+          repId,
+          targetLeadId || targetDealId || "",
+          leadLabel,
+          msgBody,
+          false,
+          directLink
+        );
+      }
+    } catch (repNotifErr: any) {
+      console.warn("[WhatsApp Inbound] Non-blocking rep notification alert warning:", repNotifErr?.message);
+    }
 
     // ── INBOUND LOCATION PIN & MAPS LINK PROCESSING ─────────────────────────
     try {
@@ -1009,10 +1119,35 @@ export const handleIncomingWebhook = async (req: Request, res: Response) => {
 
 // ─── Diagnostic & Audit Log Endpoints ────────────────────────────────────────
 
-export const getHealth = async (req: Request, res: Response) => {
+export const getHealth = async (_req: Request, res: Response) => {
   try {
     const health = await getWhatsAppHealthStatus();
-    return res.status(200).json(health);
+    const rawNumber = (
+      process.env.TWILIO_WHATSAPP_NUMBER ||
+      process.env.TWILIO_PHONE_NUMBER ||
+      ""
+    )
+      .trim()
+      .replace(/^whatsapp:/i, "");
+    const hasTwilio =
+      Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) &&
+      !String(process.env.TWILIO_ACCOUNT_SID).includes("your_") &&
+      !String(process.env.TWILIO_AUTH_TOKEN).includes("your_");
+    const hasMeta =
+      Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) &&
+      !String(process.env.WHATSAPP_TOKEN).includes("your_");
+    const baseUrl = (process.env.BASE_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/+$/, "");
+
+    return res.status(200).json({
+      ...health,
+      channelInfo: {
+        provider: hasTwilio ? "twilio" : hasMeta ? "meta" : "unconfigured",
+        activeNumber: rawNumber || (hasMeta ? process.env.WHATSAPP_PHONE_NUMBER_ID : "Not configured"),
+        isSandbox: rawNumber.includes("14155238886"),
+        webhookUrl: baseUrl ? `${baseUrl}/api/v1/whatsapp/webhook` : "/api/v1/whatsapp/webhook",
+        signatureVerificationActive: hasTwilio,
+      },
+    });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
   }
@@ -1138,6 +1273,123 @@ export const handleWhatsAppStatusCallback = async (req: Request, res: Response) 
     res.status(500).json({ error: error.message });
   }
 };
+
+// ── WHATSAPP AI INTAKE SESSIONS MANAGEMENT (FOR MANAGERS / ADMINS) ────────────
+export const getWhatsAppIntakeSessions = async (_req: Request, res: Response) => {
+  try {
+    const sessions = await loadWhatsAppIntakeSessions();
+    res.json({ sessions });
+  } catch (error: any) {
+    console.error("[WhatsApp Intake] getWhatsAppIntakeSessions error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const promoteWhatsAppIntakeSession = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const sessions = await loadWhatsAppIntakeSessions();
+    const session = sessions.find((s) => s.id === id);
+    if (!session) {
+      return res.status(404).json({ error: "WhatsApp intake session not found" });
+    }
+    if (session.status === "promoted" && session.leadId) {
+      return res.json({ leadId: session.leadId, session });
+    }
+    const leadId = await promoteIntakeSessionToLead(session, {
+      overrideStatus: "QUALIFIED",
+      notifyCustomer: true
+    });
+    session.status = "promoted";
+    session.leadId = leadId;
+    session.updatedAt = new Date().toISOString();
+    await saveWhatsAppIntakeSessions(sessions);
+    res.json({ leadId, session });
+  } catch (error: any) {
+    console.error("[WhatsApp Intake] promoteWhatsAppIntakeSession error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const dismissWhatsAppIntakeSession = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const sessions = await loadWhatsAppIntakeSessions();
+    const session = sessions.find((s) => s.id === id);
+    if (!session) {
+      return res.status(404).json({ error: "WhatsApp intake session not found" });
+    }
+    session.status = "dismissed";
+    session.updatedAt = new Date().toISOString();
+    await saveWhatsAppIntakeSessions(sessions);
+    res.json({ dismissed: true, session });
+  } catch (error: any) {
+    console.error("[WhatsApp Intake] dismissWhatsAppIntakeSession error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const sweepWhatsAppIntakeSessions = async (_req: Request, res: Response) => {
+  try {
+    const summary = await runWhatsAppIntakeSweep();
+    res.json({ success: true, ...summary });
+  } catch (error: any) {
+    console.error("[WhatsApp Intake] sweepWhatsAppIntakeSessions error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const getAiIntakeSettings = async (_req: Request, res: Response) => {
+  try {
+    const settings = await getIntakeSettings(true);
+    res.json({ settings });
+  } catch (error: any) {
+    console.error("[IntakeSettings] getAiIntakeSettings error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const updateAiIntakeSettings = async (req: Request, res: Response) => {
+  try {
+    const role = ((req as any).user?.role || "").toLowerCase();
+    const allowed = ["admin", "director", "sales_director", "sales_manager", "manager", "team_lead"];
+    if (role && !allowed.includes(role)) {
+      return res.status(403).json({ error: "Only administrators or managers can update AI Intake settings." });
+    }
+    const settings = await saveIntakeSettings(req.body || {});
+    res.json({ settings });
+  } catch (error: any) {
+    console.error("[IntakeSettings] updateAiIntakeSettings error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const getWhatsAppTeamNumbers = async (_req: Request, res: Response) => {
+  try {
+    const teams = await getTeamWhatsAppNumbers();
+    res.json({ teams });
+  } catch (error: any) {
+    console.error("[WhatsAppTeams] getWhatsAppTeamNumbers error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const updateWhatsAppTeamNumbers = async (req: Request, res: Response) => {
+  try {
+    const role = ((req as any).user?.role || "").toLowerCase();
+    const allowed = ["admin", "director", "sales_director", "sales_manager", "manager", "team_lead"];
+    if (role && !allowed.includes(role)) {
+      return res.status(403).json({ error: "Only administrators or managers can update team WhatsApp numbers." });
+    }
+    const list = Array.isArray(req.body?.teams) ? req.body.teams : [];
+    const teams = await saveTeamWhatsAppNumbers(list);
+    res.json({ teams });
+  } catch (error: any) {
+    console.error("[WhatsAppTeams] updateWhatsAppTeamNumbers error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
 
 
 

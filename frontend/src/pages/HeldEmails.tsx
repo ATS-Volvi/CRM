@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ShieldAlert,
@@ -19,9 +20,14 @@ import {
   AlertCircle,
   Layers,
   Sparkles,
+  MessageSquare,
+  SlidersHorizontal,
+  GitMerge,
+  BellRing,
 } from "lucide-react";
 import { leadFilterApi, FlaggedEmailItem, SenderRuleItem } from "../api/leadFilter";
 import { useAuth } from "../context/AuthContext";
+import { apiClient } from "../lib/apiClient";
 
 export default function HeldEmails() {
   const queryClient = useQueryClient();
@@ -31,7 +37,7 @@ export default function HeldEmails() {
   const isAllowed = Boolean(user && ALLOWED_FILTER_ROLES.includes(userRole));
 
   const [activeTab, setActiveTab] = useState<
-    "review" | "pending_clarification" | "archived" | "shadow_log" | "sender_rules"
+    "review" | "pending_clarification" | "archived" | "shadow_log" | "sender_rules" | "whatsapp_intake"
   >("review");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -100,6 +106,52 @@ export default function HeldEmails() {
     enabled: isAllowed && activeTab === "sender_rules",
   });
 
+  // 5. Fetch WhatsApp AI Intake Sessions
+  const {
+    data: waIntakeData,
+    isLoading: waIntakeLoading,
+    refetch: refetchWaIntake,
+  } = useQuery<{ sessions: any[] }>({
+    queryKey: ["whatsappIntakeSessions"],
+    queryFn: async () => {
+      const res = await apiClient.get("/api/v1/whatsapp/intake-sessions");
+      return res?.sessions ? res : (res?.data || { sessions: [] });
+    },
+    refetchInterval: 10000,
+    enabled: isAllowed,
+  });
+
+  const waSessions = waIntakeData?.sessions || [];
+  const pendingWaCount = waSessions.filter((s: any) => s.status === "collecting").length;
+
+  const promoteWaMutation = useMutation({
+    mutationFn: async (sessionId: string) => {
+      const res = await apiClient.post(`/api/v1/whatsapp/intake-sessions/${sessionId}/promote`, {});
+      return res?.data || res;
+    },
+    onSuccess: (data: any) => {
+      showNotification(`WhatsApp chat promoted to Qualified Lead${data?.leadId ? ` (#${String(data.leadId).slice(0, 8)})` : ""}`);
+      queryClient.invalidateQueries({ queryKey: ["whatsappIntakeSessions"] });
+    },
+    onError: (err: any) => {
+      showNotification(`Failed to promote WhatsApp chat: ${err.message}`);
+    },
+  });
+
+  const dismissWaMutation = useMutation({
+    mutationFn: async (sessionId: string) => {
+      const res = await apiClient.post(`/api/v1/whatsapp/intake-sessions/${sessionId}/dismiss`, {});
+      return res?.data || res;
+    },
+    onSuccess: () => {
+      showNotification("WhatsApp intake session dismissed.");
+      queryClient.invalidateQueries({ queryKey: ["whatsappIntakeSessions"] });
+    },
+    onError: (err: any) => {
+      showNotification(`Failed to dismiss session: ${err.message}`);
+    },
+  });
+
   // Mutations
   const promoteMutation = useMutation({
     mutationFn: ({ id, addAllowlist }: { id: string; addAllowlist: boolean }) =>
@@ -159,6 +211,22 @@ export default function HeldEmails() {
     },
   });
 
+  const sweepWaMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiClient.post("/whatsapp/intake-sessions/sweep");
+      return res.data;
+    },
+    onSuccess: (res) => {
+      showNotification(
+        `Nudge sweep done: checked ${res?.checked ?? 0}, nudged ${res?.nudged ?? 0}, escalated ${res?.escalated ?? 0}`
+      );
+      queryClient.invalidateQueries({ queryKey: ["whatsappIntakeSessions"] });
+    },
+    onError: (err: any) => {
+      showNotification(`Sweep failed: ${err?.message || "Unknown error"}`);
+    },
+  });
+
   const refreshAll = () => {
     refetchStats();
     if (isHeldTab) refetchHeld();
@@ -193,16 +261,23 @@ export default function HeldEmails() {
             </div>
             <div>
               <h1 className="text-xl font-black tracking-tight text-slate-900 dark:text-white">
-                Held Emails & Intent Gate
+                AI Intake Queue
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                Filtering newsletters, bulk mail, and non-leads to protect sales rep pipelines.
+                Email intent filtering, WhatsApp AI pre-qualification, auto-nudges, and cross-channel deduplication.
               </p>
             </div>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
+          <Link
+            to="/master-data/intake-rules"
+            className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[#2B5BA8]" />
+            <span>Intake Rules</span>
+          </Link>
           {stats?.mode && (
             <span
               className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border ${
@@ -367,6 +442,27 @@ export default function HeldEmails() {
             >
               Sender Rules
             </button>
+
+            <button
+              onClick={() => {
+                setActiveTab("whatsapp_intake");
+                setPage(1);
+                refetchWaIntake();
+              }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${
+                activeTab === "whatsapp_intake"
+                  ? "bg-emerald-600 text-white shadow-xs font-black"
+                  : "text-emerald-700 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100/80"
+              }`}
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>WhatsApp Intake</span>
+              {pendingWaCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-amber-500 text-white">
+                  {pendingWaCount}
+                </span>
+              )}
+            </button>
           </div>
 
           {/* Search bar (for email tabs) */}
@@ -399,6 +495,178 @@ export default function HeldEmails() {
 
         {/* Content Table Area */}
         <div className="mt-2 overflow-x-auto">
+          {/* TAB 6: WhatsApp AI Intake Sessions */}
+          {activeTab === "whatsapp_intake" && (
+            <div className="p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2 text-xs text-slate-500 px-1">
+                <span>
+                  New WhatsApp numbers are held here while the AI bot collects required details (Service, Site Location, Name/Company, Email). Idle warm enquiries auto-nudge &amp; escalate automatically.
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => sweepWaMutation.mutate()}
+                    disabled={sweepWaMutation.isPending}
+                    className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    <BellRing className="w-3 h-3" /> {sweepWaMutation.isPending ? "Sweeping..." : "Run Nudge Sweep"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => refetchWaIntake()}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" /> Refresh
+                  </button>
+                </div>
+              </div>
+
+              {waIntakeLoading ? (
+                <div className="p-10 text-center text-xs text-slate-400">Loading WhatsApp intake sessions...</div>
+              ) : waSessions.length === 0 ? (
+                <div className="p-10 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl text-xs text-slate-400 space-y-1">
+                  <MessageSquare className="w-6 h-6 text-emerald-500/50 mx-auto" />
+                  <p className="font-bold text-slate-600 dark:text-slate-300">No pending WhatsApp intake sessions</p>
+                  <p>Incoming WhatsApp messages waiting for missing details will appear here automatically.</p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {waSessions.map((s: any) => (
+                    <div
+                      key={s.id}
+                      className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="space-y-1.5 min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-black text-slate-900 dark:text-white">
+                            {s.collected?.name || s.senderName || "Unknown Sender"}
+                          </span>
+                          <span className="font-mono text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                            {s.phone}
+                          </span>
+                          {s.isRepeatCustomer && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-[#2B5BA8] border border-blue-200">
+                              Repeat Customer
+                            </span>
+                          )}
+                          {s.mergedIntoExistingLead && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 inline-flex items-center gap-1">
+                              <GitMerge className="w-2.5 h-2.5" /> Cross-Channel Merged
+                            </span>
+                          )}
+                          {s.nudgeSentAt && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 inline-flex items-center gap-1">
+                              <BellRing className="w-2.5 h-2.5" /> Nudged
+                            </span>
+                          )}
+                          {s.escalationNote && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                              {s.escalationNote}
+                            </span>
+                          )}
+                          <span
+                            className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase ${
+                              s.status === "promoted"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : s.status === "dismissed"
+                                ? "bg-slate-200 text-slate-600"
+                                : "bg-amber-100 text-amber-800"
+                            }`}
+                          >
+                            {s.status === "collecting" ? "Waiting for Details" : s.status}
+                          </span>
+                          {(s.updatedAt || s.createdAt) && (
+                            <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              <Clock className="w-3 h-3 text-slate-400" />
+                              <span>
+                                {s.status === "promoted" ? "Reached CRM " : "Received "}
+                                {new Date(s.updatedAt || s.createdAt).toLocaleString([], {
+                                  day: "2-digit",
+                                  month: "short",
+                                  year: "numeric",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </span>
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5 text-[11px]">
+                          {s.collected?.serviceName && (
+                            <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 font-semibold">
+                              ✓ {s.collected.serviceName}
+                            </span>
+                          )}
+                          {s.collected?.location && (
+                            <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 font-semibold">
+                              ✓ {s.collected.location}
+                            </span>
+                          )}
+                          {s.collected?.company && (
+                            <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 font-semibold">
+                              ✓ {s.collected.company}
+                            </span>
+                          )}
+                          {s.collected?.email && (
+                            <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 font-semibold">
+                              ✓ {s.collected.email}
+                            </span>
+                          )}
+                          {Array.isArray(s.missingFields) && s.missingFields.length > 0 && s.status === "collecting" && (
+                            <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 font-bold">
+                              Missing: {s.missingFields.join(", ")}
+                            </span>
+                          )}
+                        </div>
+
+                        {Array.isArray(s.messages) && s.messages.length > 0 && (
+                          <p className="text-[11px] text-slate-500 line-clamp-2">
+                            Latest: &ldquo;{s.messages[s.messages.length - 1]?.text}&rdquo;
+                          </p>
+                        )}
+                      </div>
+
+                      {s.status === "promoted" && s.leadId && (
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Link
+                            to={`/leads/${s.leadId}`}
+                            className="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-xs flex items-center gap-1.5 shadow-2xs"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>View Lead</span>
+                          </Link>
+                        </div>
+                      )}
+
+                      {s.status === "collecting" && (
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => promoteWaMutation.mutate(s.id)}
+                            disabled={promoteWaMutation.isPending}
+                            className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Promote to Lead</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => dismissWaMutation.mutate(s.id)}
+                            disabled={dismissWaMutation.isPending}
+                            className="px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 font-bold text-xs cursor-pointer"
+                          >
+                            Dismiss
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* TAB 1, 2, 3: Held Emails (review, pending_clarification, archived) */}
           {isHeldTab && (
             <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">

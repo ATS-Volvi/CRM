@@ -212,12 +212,8 @@ export async function ingestLead(rawPayload: LeadPayload) {
     let attempts = 0;
     const maxAttempts = 5;
 
-    // Auto-detect if this lead needs site inspection (waste management keywords)
-    const bodyText = `${payload.message || ""} ${payload.industry || ""}`.toLowerCase();
-    const wasteKeywords = ["sewage", "waste", "garbage", "disposal", "hazardous", "general waste", "sanitation", "toilet cabin", "septic"];
-    const autoRequiresSiteInspection = wasteKeywords.some(kw => bodyText.includes(kw));
-    // payload.requiresSiteInspection can be explicitly set by internal forms
-    const requiresSiteInspection = payload.requiresSiteInspection ?? autoRequiresSiteInspection;
+    // Inbound leads start without site inspection; the sales rep determines whether survey is needed upon contacting the customer
+    const requiresSiteInspection = payload.requiresSiteInspection === true;
 
     while (!newLead && attempts < maxAttempts) {
       attempts++;
@@ -333,7 +329,7 @@ export async function ingestLead(rawPayload: LeadPayload) {
           leadId: leadId,
           customerId: account ? (account as any).id : null,
           outcome: "Possible Duplicate Lead Detected",
-          notes: `Possible duplicate of lead ${duplicateLead.leadNumber} (matched by phone: ${payload.phone})`,
+          notes: `Possible duplicate of lead ${duplicateLead.leadNumber || duplicateLead.company || duplicateLead.id.slice(0, 8)} (matched by phone: ${payload.phone})`,
           mentioned_user_ids: "[]",
           pinned: true,
           isCompleted: true,

@@ -103,6 +103,21 @@ export function decide(
     };
   }
 
+  // 3b. Open lead exists for sender -> Always attach customer replies to the open lead
+  // Customer replies to ongoing dialogues (even 1-word confirmations like "cool", "approved", "ok", "yes")
+  // belong on the sales rep's lead timeline and must NEVER be held or quarantined.
+  if (senderContext?.openLeadId) {
+    return {
+      action: 'ATTACH_EXISTING',
+      label: 'existing_contact_reply',
+      score: 85,
+      confidence: 'high',
+      language: classifierResult?.language || 'en',
+      reason: `Customer follow-up message attached to open lead (${senderContext.openLeadId})`,
+      openLeadId: senderContext.openLeadId,
+    };
+  }
+
   // 4. No content from a real human (greetings only, filler only, keyboard mash)
   if (noContentResult?.isNoContent) {
     return {
@@ -113,6 +128,21 @@ export function decide(
       language: 'en',
       reason: noContentResult.reason || 'No substantive business content or enquiry detected',
     };
+  }
+
+  // 4b. Repeat / Known CRM Contact sending a new substantive email (no open lead) -> Fast-track!
+  if (senderContext?.knownContact && !senderContext.openLeadId) {
+    const clsLabel = classifierResult?.label;
+    if (clsLabel !== 'spam' && clsLabel !== 'newsletter' && clsLabel !== 'auto_reply') {
+      return {
+        action: 'CREATE_LEAD',
+        label: 'existing_contact_reply',
+        score: Math.max(classifierResult?.leadScore ?? 85, 85),
+        confidence: 'high',
+        language: classifierResult?.language || 'en',
+        reason: 'Known CRM contact (repeat customer) fast-tracked to Lead',
+      };
+    }
   }
 
   // 5. Fail-safe on AI classifier error or timeout -> Fail toward REVIEW

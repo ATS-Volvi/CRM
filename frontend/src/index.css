@@ -1,48 +1,20 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700;800&display=swap');
+@import "./theme.css";
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  /* Enterprise Light Design Tokens */
-  --background: 210 40% 98%;    /* #f8fafc */
-  --foreground: 222 47% 11%;    /* #0f172a */
-  
-  --card: 0 0% 100%;             /* #ffffff */
-  --card-foreground: 222 47% 11%;
-  
-  --popover: 0 0% 100%;
-  --popover-foreground: 222 47% 11%;
-  
-  /* Brand Primary & Actions - Restrained Enterprise Blue */
-  --primary: 221 83% 53%;        /* #2563eb */
-  --primary-foreground: 0 0% 100%;
-  --primary-container: 224 76% 48%; /* #1d4ed8 */
-  
-  --secondary: 215 16% 47%;      /* #64748b */
-  --secondary-foreground: 0 0% 100%;
-  
-  --muted: 210 40% 96.1%;        /* #f1f5f9 */
-  --muted-foreground: 215 16% 47%; /* #64748b */
-  
-  --accent: 210 40% 96.1%;       /* #f1f5f9 */
-  --accent-foreground: 221 83% 53%;
-  
-  --destructive: 0 84% 60%;      /* #ef4444 */
+  --radius: 0.5rem;
+  --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 100%;
-  
-  --border: 214 32% 91%;         /* #e2e8f0 */
-  --input: 214 32% 91%;
-  --ring: 221 83% 53%;
-  
-  --radius: 0.5rem;              /* 8px radius */
 
   /* Meaningful Semantic Status Colors */
-  --success: 142 71% 45%;        /* #22c55e */
-  --warning: 38 92% 50%;         /* #f59e0b */
-  --danger: 0 84% 60%;           /* #ef4444 */
-  --info: 199 89% 48%;           /* #0ea5e9 */
+  --success: 142 71% 45%;
+  --warning: 38 92% 50%;
+  --danger: 0 84% 60%;
+  --info: 199 89% 48%;
 }
 
 @layer base {
@@ -59,6 +31,27 @@
   }
 }
 
+/* Mobile Dynamic Viewport & iOS Safe Area Standards */
+@layer utilities {
+  .safe-top {
+    padding-top: max(env(safe-area-inset-top, 0px), 12px);
+  }
+  .safe-bottom {
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), 16px);
+  }
+  .safe-bottom-bar {
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), 24px);
+  }
+  .mobile-dvh {
+    height: 100vh;
+    height: 100dvh;
+  }
+  .mobile-min-dvh {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+}
+
 @layer utilities {
   .enterprise-card {
     background-color: hsl(var(--card));
@@ -69,13 +62,17 @@
   .enterprise-input {
     background-color: #ffffff;
     border: 1px solid hsl(var(--border));
-    @apply rounded-lg px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all;
+    @apply rounded-lg px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all;
   }
 
   .enterprise-btn-primary {
-    background-color: hsl(var(--primary));
-    color: hsl(var(--primary-foreground));
-    @apply px-3.5 py-1.5 rounded-lg text-xs font-semibold hover:bg-blue-700 active:scale-[0.98] transition-all duration-150 flex items-center gap-1.5 justify-center shadow-sm;
+    background-color: var(--crm-primary, #235347);
+    color: #ffffff;
+    @apply px-3.5 py-1.5 rounded-lg text-xs font-semibold active:scale-[0.98] transition-all duration-150 flex items-center gap-1.5 justify-center shadow-sm;
+  }
+
+  .enterprise-btn-primary:hover {
+    background-color: var(--crm-primary-hover, #163832);
   }
 
   .enterprise-btn-secondary {
@@ -120,4 +117,178 @@
     letter-spacing: 0.04em;
   }
 }
+
+/* ==============================================================================
+   FACE THEME SNAKE BORDER ANIMATION (Slow Glowing Border Beam)
+   ============================================================================== */
+@keyframes snakeBorderRotate {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.face-snake-border {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.25rem; /* rounded-2xl */
+  padding: 2px;
+  background-color: var(--crm-snake-track, #D6EBDC);
+  box-shadow: 0 2px 8px -1px rgba(35, 83, 71, 0.08);
+  transition: all 0.25s ease;
+}
+
+.dark .face-snake-border {
+  background-color: #1E293B;
+  box-shadow: 0 2px 8px -1px rgba(35, 83, 71, 0.16);
+}
+
+.face-snake-border::before {
+  content: "";
+  position: absolute;
+  top: -100%;
+  left: -100%;
+  width: 300%;
+  height: 300%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0%,
+    transparent 70%,
+    var(--crm-snake-beam-soft, rgba(218, 241, 222, 0.65)) 82%,
+    var(--crm-snake-beam-mid, rgba(142, 182, 155, 0.85)) 91%,
+    var(--crm-snake-beam-core, #235347) 97%,
+    transparent 100%
+  );
+  animation: snakeBorderRotate 8s linear infinite;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.face-snake-inner {
+  position: relative;
+  z-index: 1;
+  background-color: var(--crm-card-bg, #FFFFFF);
+  border-radius: calc(1.25rem - 2px);
+  width: 100%;
+  height: 100%;
+}
+
+.dark .face-snake-inner {
+  background-color: #0F172A;
+}
+
+/* ─────────────────────────────────────────────────────────────
+ * Zen Lumina & Zenvest Atmospheric Design System
+ * ───────────────────────────────────────────────────────────── */
+
+.zen-glass {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 10px 30px -5px rgba(112, 144, 176, 0.08), 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.dark .zen-glass {
+  background: rgba(15, 23, 42, 0.8);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.35);
+}
+
+.zen-card {
+  background: var(--crm-card-bg, #ffffff);
+  border: 1px solid var(--crm-card-border, #eef2f6);
+  border-radius: 1.25rem;
+  box-shadow: var(--crm-card-shadow, 0 4px 20px -2px rgba(112, 144, 176, 0.06));
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.zen-card:hover {
+  box-shadow: 0 10px 30px -4px rgba(35, 83, 71, 0.09);
+  border-color: var(--crm-perf-border, #e2e8f0);
+}
+
+.dark .zen-card {
+  background: #111827;
+  border-color: #1f2937;
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4);
+}
+
+/* Zenvest Iridescent Aurora Card */
+.zen-hero-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  border-radius: 1.75rem;
+  box-shadow: 0 16px 40px -10px rgba(16, 185, 129, 0.12), 0 2px 6px rgba(0, 0, 0, 0.02);
+}
+
+.zen-hero-card::after {
+  content: "";
+  position: absolute;
+  right: -25px;
+  top: -25px;
+  width: 240px;
+  height: 240px;
+  background: radial-gradient(circle at 60% 40%, rgba(253, 164, 175, 0.45) 0%, rgba(254, 215, 170, 0.35) 40%, rgba(167, 243, 208, 0.4) 70%, transparent 85%);
+  filter: blur(28px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.dark .zen-hero-card {
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+/* Warm Cream Workspace Backdrop (Forest Mode) */
+.zen-subtle-glow {
+  background: radial-gradient(circle at 12% 10%, rgba(245, 232, 204, 0.62) 0%, transparent 45%),
+              radial-gradient(circle at 88% 15%, rgba(218, 241, 222, 0.22) 0%, transparent 42%),
+              radial-gradient(circle at 50% 88%, rgba(242, 229, 198, 0.5) 0%, transparent 48%),
+              var(--crm-bg-page, #F8F3E6);
+}
+
+.theme-emerald .zen-subtle-glow {
+  background: radial-gradient(circle at 12% 10%, rgba(191, 219, 254, 0.58) 0%, transparent 45%),
+              radial-gradient(circle at 88% 15%, rgba(219, 234, 254, 0.72) 0%, transparent 48%),
+              radial-gradient(circle at 50% 90%, rgba(224, 242, 254, 0.55) 0%, transparent 48%),
+              var(--crm-bg-page, #EAF1FB);
+}
+
+.dark .zen-subtle-glow {
+  background: radial-gradient(circle at 12% 10%, rgba(16, 185, 129, 0.08) 0%, transparent 40%),
+              radial-gradient(circle at 88% 15%, rgba(59, 130, 246, 0.08) 0%, transparent 45%),
+              #090d16;
+}
+
+/* Zenvest Floating Action Pill Buttons */
+.zen-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.85rem;
+  border-radius: 1rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1rem;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  white-space: nowrap;
+}
+
+.zen-pill-btn:hover {
+  transform: translateY(-1px);
+}
+
+.zen-pill-btn:active {
+  transform: scale(0.97);
+}
+
+
 

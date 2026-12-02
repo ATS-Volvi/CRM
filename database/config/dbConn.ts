@@ -31,9 +31,29 @@ export function isLocalDatabaseHost(urlStr?: string): boolean {
   }
 }
 
+export function normalizeDatabaseUrl(rawUrl?: string): string | undefined {
+  if (!rawUrl) return rawUrl;
+  try {
+    const u = new URL(rawUrl);
+    if (u.searchParams.has("sslmode")) {
+      const mode = u.searchParams.get("sslmode");
+      if (mode === "require" || mode === "prefer") {
+        u.searchParams.set("uselibpqcompat", "true");
+      }
+    }
+    return u.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+if (process.env.DATABASE_URL) {
+  process.env.DATABASE_URL = normalizeDatabaseUrl(process.env.DATABASE_URL);
+}
+
 const isLocalhost = isLocalDatabaseHost(process.env.DATABASE_URL);
 
-export const sequelize = (process.env.USE_SQLITE === "true" && !process.env.DATABASE_URL)
+export const sequelize = (process.env.USE_SQLITE === "true" || !process.env.DATABASE_URL)
   ? new Sequelize({
       dialect: "sqlite",
       storage: sqlitePath,

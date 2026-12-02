@@ -15,6 +15,7 @@ import {
   ExternalLink,
   ShieldAlert,
   User,
+  UserPlus,
 } from "lucide-react";
 import { siteInspectionApi } from "../api/siteInspection";
 import {
@@ -45,26 +46,72 @@ export function useLeadSiteInspection(leadId?: string) {
     },
   });
 
+  const cancelMutation = useMutation({
+    mutationFn: (inspectionId: string) => siteInspectionApi.cancelInspection(inspectionId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["lead-site-inspection", leadId] });
+      queryClient.invalidateQueries({ queryKey: ["lead", leadId] });
+    },
+  });
+
   return {
     ...query,
     gate: query.data?.gate as SiteInspectionGateResult | undefined,
     inspection: query.data?.inspection as SiteInspectionRecord | null | undefined,
     requestInspection: requestMutation.mutateAsync,
     isRequesting: requestMutation.isPending,
+    cancelInspection: cancelMutation.mutateAsync,
+    isCancelling: cancelMutation.isPending,
   };
 }
 
 export function SiteInspectionCard({
   leadId,
   leadStatus,
+  suggestedLocation,
 }: {
   leadId: string;
   leadStatus?: string;
+  suggestedLocation?: string;
 }) {
   const { user } = useAuth();
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const { gate, inspection, isLoading, isError, requestInspection, isRequesting } =
-    useLeadSiteInspection(leadId);
+  const {
+    gate,
+    inspection,
+    isLoading,
+    isError,
+    requestInspection,
+    isRequesting,
+    cancelInspection,
+    isCancelling,
+  } = useLeadSiteInspection(leadId);
+
+  const queryClient = useQueryClient();
+  const [isAssigning, setIsAssigning] = useState(false);
+  const [selectedInspectorId, setSelectedInspectorId] = useState("");
+  const [assignError, setAssignError] = useState("");
+
+  const { data: siteManagers = [] } = useQuery({
+    queryKey: ["site-managers"],
+    queryFn: () => siteInspectionApi.getSiteManagers(),
+    enabled: Boolean(inspection),
+  });
+
+  const reassignMutation = useMutation({
+    mutationFn: ({ inspectorId, reason }: { inspectorId: string; reason: string }) =>
+      siteInspectionApi.reassignInspection(inspection!.id, inspectorId, reason),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["lead-site-inspection", leadId] });
+      queryClient.invalidateQueries({ queryKey: ["lead", leadId] });
+      setIsAssigning(false);
+      setSelectedInspectorId("");
+      setAssignError("");
+    },
+    onError: (err: any) => {
+      setAssignError(err.message || "Failed to assign inspector");
+    },
+  });
 
   const userRole = (user?.role || "").toLowerCase();
   const isApprover = APPROVER_ROLES.includes(userRole);
@@ -83,12 +130,12 @@ export function SiteInspectionCard({
 
   return (
     <>
-      <div className="bg-white dark:bg-slate-900 border border-face-line dark:border-slate-800 rounded-2xl p-5 shadow-[0_2px_16px_rgba(40,50,120,0.06)] space-y-3.5 relative overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 border border-face-line dark:border-slate-800 rounded-2xl p-3.5 shadow-sm space-y-2.5 relative overflow-hidden">
         {/* Card Header */}
-        <div className="flex items-center justify-between border-b border-face-line dark:border-slate-800 pb-3">
+        <div className="flex items-center justify-between border-b border-face-line dark:border-slate-800 pb-2">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-face-green-light dark:bg-face-green-dark/40 text-face-green dark:text-face-green-mint flex items-center justify-center">
-              <ClipboardCheck className="w-4 h-4" />
+            <div className="w-6 h-6 rounded-lg bg-face-green-light dark:bg-face-green-dark/40 text-face-green dark:text-face-green-mint flex items-center justify-center">
+              <ClipboardCheck className="w-3.5 h-3.5" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
@@ -97,7 +144,7 @@ export function SiteInspectionCard({
                 </h3>
                 {inspection?.priority && inspection.priority !== "NORMAL" && (
                   <span
-                    className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider ${
+                    className={`px-1.5 py-0.2 rounded text-[8px] font-black uppercase tracking-wider ${
                       inspection.priority === "URGENT"
                         ? "bg-face-red-light text-face-red dark:bg-rose-950/60 dark:text-rose-300"
                         : "bg-face-field text-face-muted dark:bg-slate-800 dark:text-slate-400"
@@ -107,7 +154,7 @@ export function SiteInspectionCard({
                   </span>
                 )}
               </div>
-              <span className="text-[10px] text-face-muted font-medium block">
+              <span className="text-[9px] text-face-muted font-medium block">
                 Required for Qualification
               </span>
             </div>
@@ -115,7 +162,7 @@ export function SiteInspectionCard({
 
           <div className="flex items-center gap-1.5">
             <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border ${statusInfo.badgeBg}`}
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[9px] font-bold border ${statusInfo.badgeBg}`}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dotColor}`} />
               {assignmentDisplay?.headerStatusOverride || statusInfo.label}
@@ -125,15 +172,13 @@ export function SiteInspectionCard({
 
         {/* Lock Notice when gate is active & not approved */}
         {isGateLocked && (
-          <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 rounded-xl flex items-start gap-2.5">
-            <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-            <div className="text-[11px] leading-snug">
-              <p className="font-bold text-amber-900 dark:text-amber-200">
-                Lead Qualification Gate Locked
-              </p>
-              <p className="text-amber-700 dark:text-amber-300/80 mt-0.5">
-                {gate?.message || "Requires site manager audit and supervisor approval."}
-              </p>
+          <div className="p-2 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 rounded-xl flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <div className="text-[10px] leading-tight truncate">
+                <span className="font-bold text-amber-900 dark:text-amber-200">Gate Locked: </span>
+                <span className="text-amber-700 dark:text-amber-300/80">{gate?.message || "Requires audit & approval"}</span>
+              </div>
             </div>
           </div>
         )}
@@ -188,6 +233,69 @@ export function SiteInspectionCard({
                       <p className="text-[10px] text-face-green dark:text-face-green-mint font-semibold mt-1">
                         {assignmentDisplay.approverHint}
                       </p>
+                    )}
+
+                    {/* Quick Manual Inspector Assignment */}
+                    {!isAssigning ? (
+                      <button
+                        type="button"
+                        onClick={() => setIsAssigning(true)}
+                        className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold rounded-lg transition-all shadow-xs cursor-pointer"
+                      >
+                        <UserPlus className="w-3 h-3" />
+                        <span>Manually Assign Inspector</span>
+                      </button>
+                    ) : (
+                      <div className="mt-2.5 p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-amber-300 dark:border-amber-800 shadow-sm space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                            Choose Inspector
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsAssigning(false);
+                              setAssignError("");
+                            }}
+                            className="text-[10px] font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+
+                        <select
+                          value={selectedInspectorId}
+                          onChange={(e) => setSelectedInspectorId(e.target.value)}
+                          className="w-full text-xs font-semibold px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none"
+                        >
+                          <option value="">-- Choose Inspector --</option>
+                          {siteManagers.map((mgr: any) => (
+                            <option key={mgr.id} value={mgr.id}>
+                              {mgr.name} ({mgr.role.replace("_", " ")} · {mgr.email})
+                            </option>
+                          ))}
+                        </select>
+
+                        {assignError && (
+                          <p className="text-[10px] text-rose-600 dark:text-rose-400 font-medium">
+                            {assignError}
+                          </p>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={!selectedInspectorId || reassignMutation.isPending}
+                          onClick={() =>
+                            reassignMutation.mutate({
+                              inspectorId: selectedInspectorId,
+                              reason: "Manual assignment: location override",
+                            })
+                          }
+                          className="w-full py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
+                        >
+                          {reassignMutation.isPending ? "Assigning..." : "Confirm Inspector Assignment"}
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -300,22 +408,58 @@ export function SiteInspectionCard({
               <span>{isAssignedInspector ? "Open Inspection Portal" : "View Inspection (Read-only)"}</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </Link>
+
+            {/* Cancel / Reset Inspection for Managers & Admins */}
+            {isApprover && (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (
+                    window.confirm(
+                      "Are you sure you want to cancel / reset this site inspection? The lead will return to pending pre-sales review."
+                    )
+                  ) {
+                    await cancelInspection(inspection.id);
+                  }
+                }}
+                disabled={isCancelling}
+                className="w-full text-center text-[11px] font-semibold text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 pt-1 cursor-pointer transition-colors disabled:opacity-50"
+              >
+                {isCancelling ? "Cancelling Inspection..." : "Cancel / Reset Inspection"}
+              </button>
+            )}
           </div>
         ) : (
           /* Empty / Request CTA */
-          <div className="space-y-3 pt-1">
-            <p className="text-xs text-face-muted leading-relaxed">
-              No inspection has been requested yet. Requesting an inspection will dispatch a Site
-              Manager to assess distance, site access, and waste logistics.
-            </p>
+          <div className="space-y-2 pt-0.5">
+            {/* Inbound Customer Stated Location Strip */}
+            {suggestedLocation && (
+              <div className="p-2 px-2.5 bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/70 dark:border-blue-800/60 rounded-xl flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <MapPin className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  <span className="text-[11px] font-bold text-slate-900 dark:text-slate-100 truncate">
+                    {suggestedLocation}
+                  </span>
+                </div>
+                <span className="text-[8px] uppercase tracking-wider font-extrabold bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 px-1.5 py-0.2 rounded-full shrink-0">
+                  Pre-Sales
+                </span>
+              </div>
+            )}
 
             <button
               onClick={() => setIsModalOpen(true)}
               disabled={isRequesting}
-              className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 bg-face-green hover:bg-face-green-dark text-white text-xs font-bold rounded-xl transition-all shadow-sm shadow-face-green/20 disabled:opacity-50 cursor-pointer"
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-face-green hover:bg-face-green-dark text-white text-xs font-bold rounded-xl transition-all shadow-xs disabled:opacity-50 cursor-pointer"
             >
-              <PlusCircle className="w-4 h-4" />
-              <span>{isRequesting ? "Dispatching..." : "Request Site Inspection"}</span>
+              <PlusCircle className="w-3.5 h-3.5" />
+              <span>
+                {isRequesting
+                  ? "Dispatching..."
+                  : suggestedLocation
+                  ? "Confirm Location & Request Inspection"
+                  : "Request Site Inspection"}
+              </span>
             </button>
           </div>
         )}
@@ -324,6 +468,7 @@ export function SiteInspectionCard({
       <SiteInspectionRequestModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
+        defaultAreaName={suggestedLocation || ""}
         onSubmit={async (payload) => {
           await requestInspection(payload);
         }}
