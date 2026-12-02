@@ -1101,10 +1101,35 @@ export const handleIncomingWebhook = async (req: Request, res: Response) => {
 
 // ─── Diagnostic & Audit Log Endpoints ────────────────────────────────────────
 
-export const getHealth = async (req: Request, res: Response) => {
+export const getHealth = async (_req: Request, res: Response) => {
   try {
     const health = await getWhatsAppHealthStatus();
-    return res.status(200).json(health);
+    const rawNumber = (
+      process.env.TWILIO_WHATSAPP_NUMBER ||
+      process.env.TWILIO_PHONE_NUMBER ||
+      ""
+    )
+      .trim()
+      .replace(/^whatsapp:/i, "");
+    const hasTwilio =
+      Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) &&
+      !String(process.env.TWILIO_ACCOUNT_SID).includes("your_") &&
+      !String(process.env.TWILIO_AUTH_TOKEN).includes("your_");
+    const hasMeta =
+      Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) &&
+      !String(process.env.WHATSAPP_TOKEN).includes("your_");
+    const baseUrl = (process.env.BASE_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/+$/, "");
+
+    return res.status(200).json({
+      ...health,
+      channelInfo: {
+        provider: hasTwilio ? "twilio" : hasMeta ? "meta" : "unconfigured",
+        activeNumber: rawNumber || (hasMeta ? process.env.WHATSAPP_PHONE_NUMBER_ID : "Not configured"),
+        isSandbox: rawNumber.includes("14155238886"),
+        webhookUrl: baseUrl ? `${baseUrl}/api/v1/whatsapp/webhook` : "/api/v1/whatsapp/webhook",
+        signatureVerificationActive: hasTwilio,
+      },
+    });
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
   }

@@ -59,6 +59,7 @@ const MASTER_DATA_CATEGORIES: NavCategory[] = [
     adminOnly: true,
     items: [
       { name: "AI Intake Rules", path: "/master-data/intake-rules", icon: ShieldCheck, badge: "AI Gate", adminOnly: true },
+      { name: "Channels & Integrations", path: "/master-data/channels", icon: MessageSquare, badge: "WhatsApp", adminOnly: true },
       { name: "Discount Rules", path: "/master-data/discount-rules", icon: Percent, adminOnly: true },
       { name: "Lead Sources", path: "/master-data/lead-sources", icon: List },
       { name: "KPI Master", path: "/master-data/kpis", icon: Target, adminOnly: true },

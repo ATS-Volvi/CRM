@@ -231,6 +231,7 @@ function App() {
                 <Route path="/master-data/discount-rules" element={<DiscountRules />} />
                 <Route path="/master-data/discovery-questions" element={<DiscoveryQuestions />} />
                 <Route path="/master-data/intake-rules" element={<IntakeRules />} />
+                <Route path="/master-data/channels" element={<Settings />} />
               </Route>
             </Route>
           </Route>
