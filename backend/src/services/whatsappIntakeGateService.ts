@@ -516,10 +516,11 @@ export async function promoteIntakeSessionToLead(
       }
 
       if (options?.notifyCustomer !== false) {
+        const refTag = existingOpenLead.leadNumber ? ` (Ref: ${existingOpenLead.leadNumber})` : "";
         const confirmMsg =
           session.language === "ar"
-            ? `شكراً ${firstName}! تم ربط رسالتك بملف طلبك الحالي لدى فريق المبيعات وسنتواصل معك قريباً.`
-            : `Thank you ${firstName}! We've linked your WhatsApp message directly to your active enquiry with our commercial team and will be in touch shortly.`;
+            ? `شكراً ${firstName}! تم ربط رسالتك بملف طلبك الحالي${refTag} لدى فريق المبيعات وسنتواصل معك قريباً.`
+            : `Thank you ${firstName}! We've linked your WhatsApp message directly to your active enquiry${refTag} with our commercial team and will be in touch shortly.`;
         await sendWhatsAppMessage(session.phone, confirmMsg).catch(() => {});
       }
 
@@ -628,12 +629,17 @@ export async function promoteIntakeSessionToLead(
     }
   }
 
-  // Send polite confirmation to customer
+  // Send polite confirmation to customer with their unique CRM Reference Number
   if (options?.notifyCustomer !== false) {
+    let refNumber = "";
+    if (Lead && leadId) {
+      const createdLead: any = await Lead.findByPk(leadId, { attributes: ["leadNumber"] }).catch(() => null);
+      if (createdLead?.leadNumber) refNumber = createdLead.leadNumber;
+    }
     const confirmMsg =
       session.language === "ar"
-        ? `شكراً ${firstName}! تم استلام جميع تفاصيل طلبك وتحويله مباشرة لفريق المبيعات. سنتواصل معك قريباً بعرض السعر.`
-        : `Thank you ${firstName}! We have all your details and have fast-tracked your request to our commercial team. We will contact you shortly with your quotation.`;
+        ? `شكراً ${firstName}! تم استلام جميع تفاصيل طلبك وتسجيله${refNumber ? ` برقم مرجعي: ${refNumber}` : ""} وتحويله مباشرة لفريق المبيعات. سنتواصل معك قريباً بعرض السعر.`
+        : `Thank you ${firstName}! We have all your details and registered your enquiry${refNumber ? ` under Ref: ${refNumber}` : ""}. Please share this reference if you or a colleague follow up with our team — we will contact you shortly with your quotation.`;
     await sendWhatsAppMessage(session.phone, confirmMsg).catch((err: any) =>
       console.warn("[WhatsAppIntake] Could not send confirmation reply:", err.message)
     );

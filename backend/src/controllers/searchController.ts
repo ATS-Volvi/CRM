@@ -12,21 +12,26 @@ export const globalSearch = async (req: Request, res: Response) => {
       });
     }
 
-    const likeQuery = `%${q}%`;
+    const cleanQ = q.replace(/^#/, "");
+    const likeQuery = `%${cleanQ}%`;
+    const isSqlite = typeof (sequelize as any).getDialect === "function" && (sequelize as any).getDialect() === "sqlite";
+    const likeOp = isSqlite ? Op.like : Op.iLike;
     const models = sequelize.models;
 
     const [leads, accounts, contacts, deals, quotes, orders, tasks, users, assetsRes] = await Promise.all([
       models.Lead.findAll({
         where: {
           [Op.or]: [
-            { firstName: { [Op.like]: likeQuery } },
-            { lastName: { [Op.like]: likeQuery } },
-            { company: { [Op.like]: likeQuery } },
-            { email: { [Op.like]: likeQuery } }
+            { leadNumber: { [likeOp]: likeQuery } },
+            { firstName: { [likeOp]: likeQuery } },
+            { lastName: { [likeOp]: likeQuery } },
+            { company: { [likeOp]: likeQuery } },
+            { email: { [likeOp]: likeQuery } },
+            { phone: { [likeOp]: likeQuery } }
           ]
         },
         limit: 10,
-        attributes: ["id", "firstName", "lastName", "company", "email", "status", "leadScore"]
+        attributes: ["id", "leadNumber", "firstName", "lastName", "company", "email", "status", "leadScore"]
       }),
       models.Account ? models.Account.findAll({
         where: {

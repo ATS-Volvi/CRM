@@ -131,13 +131,17 @@ export const getLeads = async (req: Request, res: Response) => {
     }
 
     if (search) {
-      const q = `%${search}%`;
+      const cleanSearch = String(search).trim().replace(/^#/, "");
+      const q = `%${cleanSearch}%`;
+      const isSqlite = typeof (sequelize as any).getDialect === "function" && (sequelize as any).getDialect() === "sqlite";
+      const searchLikeOp = isSqlite ? Op.like : Op.iLike;
       where[Op.or] = [
-        { firstName: { [Op.like]: q } },
-        { lastName: { [Op.like]: q } },
-        { company: { [Op.like]: q } },
-        { email: { [Op.like]: q } },
-        { phone: { [Op.like]: q } }
+        { leadNumber: { [searchLikeOp]: q } },
+        { firstName: { [searchLikeOp]: q } },
+        { lastName: { [searchLikeOp]: q } },
+        { company: { [searchLikeOp]: q } },
+        { email: { [searchLikeOp]: q } },
+        { phone: { [searchLikeOp]: q } }
       ];
     }
 
