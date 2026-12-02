@@ -38,6 +38,7 @@ const ProjectSiteLocations = lazy(() => import("./pages/master-data/ProjectSiteL
 const DiscountRules = lazy(() => import("./pages/master-data/DiscountRules"));
 const DiscoveryQuestions = lazy(() => import("./pages/master-data/DiscoveryQuestions"));
 const IntakeRules = lazy(() => import("./pages/IntakeRules"));
+const ChannelsIntegrations = lazy(() => import("./pages/ChannelsIntegrations"));
 const Accounts = lazy(() => import("./pages/Accounts"));
 const Contacts = lazy(() => import("./pages/Contacts"));
 const AIReports = lazy(() => import("./pages/AIReports"));
@@ -231,7 +232,7 @@ function App() {
                 <Route path="/master-data/discount-rules" element={<DiscountRules />} />
                 <Route path="/master-data/discovery-questions" element={<DiscoveryQuestions />} />
                 <Route path="/master-data/intake-rules" element={<IntakeRules />} />
-                <Route path="/master-data/channels" element={<Settings />} />
+                <Route path="/master-data/channels" element={<ChannelsIntegrations />} />
               </Route>
             </Route>
           </Route>
