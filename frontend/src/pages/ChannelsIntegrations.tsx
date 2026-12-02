@@ -76,8 +76,8 @@ export default function ChannelsIntegrations() {
   const { data: teamUsers = [] } = useQuery<any[]>({
     queryKey: ["channelTeamUsers"],
     queryFn: async () => {
-      const res = await apiClient.get("/users");
-      const raw = res.data?.users || res.data || [];
+      const res = await apiClient.get("/salespersons");
+      const raw = res.data?.salespersons || res.data?.users || res.data?.data || res.data || [];
       return Array.isArray(raw) ? raw : [];
     },
     enabled: Boolean(token),
