@@ -105,21 +105,33 @@ export interface GmailMessage {
   emailMeta?: any;
 }
 
-export const fetchUnreadEmails = async (refreshToken: string): Promise<GmailMessage[]> => {
+export const fetchUnreadEmails = async (
+  refreshToken: string,
+  options?: { sinceDate?: Date | null; processedIds?: Set<string> }
+): Promise<GmailMessage[]> => {
   if (!refreshToken) return [];
   const oauth2Client = getOAuthClient();
   oauth2Client.setCredentials({ refresh_token: refreshToken });
 
   const gmail = google.gmail({ version: "v1", auth: oauth2Client });
 
-  // Find most recent unread messages (capped at 15 for fast, reliable sync)
+  // HubSpot/Zoho pattern: when sinceDate is provided, fetch inbox emails received AFTER
+  // Gmail was connected (whether read or unread!) instead of importing old unread clutter.
+  let query = "is:unread";
+  if (options?.sinceDate instanceof Date && !Number.isNaN(options.sinceDate.getTime())) {
+    const epochSec = Math.max(0, Math.floor(options.sinceDate.getTime() / 1000) - 600);
+    query = `in:inbox after:${epochSec}`;
+  }
+
   const listRes = await gmail.users.messages.list({
     userId: "me",
-    q: "is:unread",
-    maxResults: 15
+    q: query,
+    maxResults: 20
   });
 
-  const messages = listRes.data.messages || [];
+  const messages = (listRes.data.messages || []).filter(
+    (m) => m.id && !(options?.processedIds && options.processedIds.has(m.id))
+  );
   const parsedMessages: GmailMessage[] = [];
 
   for (const msgInfo of messages) {

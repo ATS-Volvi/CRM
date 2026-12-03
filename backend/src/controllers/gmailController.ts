@@ -145,28 +145,82 @@ export const disconnectGmail = async (req: Request, res: Response) => {
   }
 };
 
-export const syncGmail = async (req: Request, res: Response) => {
-  try {
-    const config = await GmailConfig.findOne();
-    if (!config) {
-      return res.status(400).json({ error: "Gmail is not connected" });
-    }
+const PROCESSED_GMAIL_IDS_KEY = "gmail_processed_message_ids";
 
+async function loadProcessedGmailIds(): Promise<Set<string>> {
+  try {
+    const WorkspaceSetting = sequelize.models.WorkspaceSetting;
+    if (!WorkspaceSetting) return new Set();
+    const row: any = await WorkspaceSetting.findOne({ where: { key: PROCESSED_GMAIL_IDS_KEY } });
+    if (!row?.value) return new Set();
+    const parsed = JSON.parse(row.value);
+    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+async function saveProcessedGmailIds(ids: Set<string>): Promise<void> {
+  try {
+    const WorkspaceSetting = sequelize.models.WorkspaceSetting;
+    if (!WorkspaceSetting) return;
+    const trimmed = Array.from(ids).slice(-500);
+    const [row, created] = await WorkspaceSetting.findOrCreate({
+      where: { key: PROCESSED_GMAIL_IDS_KEY },
+      defaults: {
+        id: randomUUID(),
+        key: PROCESSED_GMAIL_IDS_KEY,
+        value: JSON.stringify(trimmed),
+        description: "Processed Gmail message IDs for deduplicated auto-sync"
+      }
+    });
+    if (!created) {
+      await (row as any).update({ value: JSON.stringify(trimmed) });
+    }
+  } catch (err: any) {
+    console.warn("[gmailController] Could not persist processed Gmail IDs:", err?.message);
+  }
+}
+
+let gmailSyncInFlight = false;
+
+export const runGmailSyncForActiveConfig = async (options?: { isBackground?: boolean }): Promise<{
+  connected: boolean;
+  ingestedCount: number;
+  heldCount: number;
+  skippedCount: number;
+}> => {
+  if (gmailSyncInFlight) {
+    return { connected: true, ingestedCount: 0, heldCount: 0, skippedCount: 0 };
+  }
+  const config = await GmailConfig.findOne();
+  if (!config) {
+    return { connected: false, ingestedCount: 0, heldCount: 0, skippedCount: 0 };
+  }
+  if (options?.isBackground && config.encryptedRefreshToken.includes("mock_")) {
+    // Do not auto-generate mock demo leads in background every 2 minutes
+    return { connected: true, ingestedCount: 0, heldCount: 0, skippedCount: 0 };
+  }
+
+  gmailSyncInFlight = true;
+  try {
     let ingestedCount = 0;
+    let heldCount = 0;
+    let skippedCount = 0;
 
     if (config.encryptedRefreshToken.includes("mock_")) {
-      // In Demo mode: run simulated lead ingestion
+      // In Demo mode (manual button click): run simulated lead ingestion
       const leadId = await processGmailConnector();
       ingestedCount = leadId ? 1 : 0;
     } else {
       const decrypted = decryptToken(config.encryptedRefreshToken);
-      const emails = await fetchUnreadEmails(decrypted);
+      const processedIds = await loadProcessedGmailIds();
+      const sinceDate = (config as any).createdAt ? new Date((config as any).createdAt) : null;
+      const emails = await fetchUnreadEmails(decrypted, { sinceDate, processedIds });
       const intakeSettings = await getIntakeSettings().catch(() => null);
       const mode = (intakeSettings?.emailFilterMode || process.env.INTENT_FILTER_MODE || "enforce").toLowerCase();
 
       if (mode === "off") {
-        // Mode OFF: Skip gate completely (no evaluateInboundEmail, no extractEmailMetadata, no DB/AI calls)
-        // Loop is identical to main
         for (const email of emails) {
           const { tag, teamChannel } = await resolveEmailTeamTag(email, config.connectedEmail);
           const leadId = await ingestLead({
@@ -181,11 +235,10 @@ export const syncGmail = async (req: Request, res: Response) => {
             rawPayload: { ...email.rawPayload, teamChannel }
           });
           await assignLeadToTeamMembersIfConfigured(leadId, teamChannel);
+          if (email.id) processedIds.add(email.id);
           ingestedCount++;
         }
       } else if (mode === "shadow") {
-        // Mode SHADOW: Run ingestLead first (identical to main), then schedule gate
-        // evaluation with setImmediate inside try/catch, never awaited, with a concurrency cap of 3.
         for (const email of emails) {
           const { tag, teamChannel } = await resolveEmailTeamTag(email, config.connectedEmail);
           const leadId = await ingestLead({
@@ -200,6 +253,7 @@ export const syncGmail = async (req: Request, res: Response) => {
             rawPayload: { ...email.rawPayload, teamChannel }
           });
           await assignLeadToTeamMembersIfConfigured(leadId, teamChannel);
+          if (email.id) processedIds.add(email.id);
           ingestedCount++;
 
           setImmediate(() => {
@@ -270,9 +324,10 @@ export const syncGmail = async (req: Request, res: Response) => {
             }
 
             if (attachedSuccessfully) {
+              if (email.id) processedIds.add(email.id);
+              skippedCount++;
               continue;
             }
-            // On attach failure (missing leadId or attach threw), do NOT continue; create the lead instead!
           }
 
           if (intentVerdict && ["PENDING_CLARIFY", "REVIEW", "ARCHIVE"].includes(intentVerdict.action)) {
@@ -303,10 +358,11 @@ export const syncGmail = async (req: Request, res: Response) => {
               }
             }
 
-            if (holdWritten) {
+            if (email.id) processedIds.add(email.id);
+            if (holdWritten || intentVerdict.action === "ARCHIVE") {
+              heldCount++;
               continue;
             }
-            // On hold failure (FlaggedLead write threw or missing), do NOT continue; create the lead instead!
           }
 
           const { tag, teamChannel } = await resolveEmailTeamTag(email, config.connectedEmail);
@@ -322,6 +378,7 @@ export const syncGmail = async (req: Request, res: Response) => {
             rawPayload: { ...email.rawPayload, teamChannel }
           });
           await assignLeadToTeamMembersIfConfigured(newLeadId, teamChannel);
+          if (email.id) processedIds.add(email.id);
 
           ingestedCount++;
 
@@ -332,17 +389,54 @@ export const syncGmail = async (req: Request, res: Response) => {
           }
         }
       }
+
+      await saveProcessedGmailIds(processedIds);
     }
 
     config.lastSyncedAt = new Date();
     await config.save();
 
+    return { connected: true, ingestedCount, heldCount, skippedCount };
+  } finally {
+    gmailSyncInFlight = false;
+  }
+};
+
+export const startGmailAutoSyncScheduler = () => {
+  const intervalMs = parseInt(process.env.GMAIL_AUTO_SYNC_INTERVAL_MS || "120000", 10);
+  const timer = setInterval(async () => {
+    try {
+      const res = await runGmailSyncForActiveConfig({ isBackground: true });
+      if (res.ingestedCount > 0 || res.heldCount > 0) {
+        console.log(
+          `[Gmail Auto-Sync] Ingested ${res.ingestedCount} lead(s), held ${res.heldCount} non-RFQ email(s) in AI Intake Queue.`
+        );
+      }
+    } catch (err: any) {
+      console.warn("[Gmail Auto-Sync] Background poll warning:", err?.message || err);
+    }
+  }, intervalMs);
+  if (timer.unref) timer.unref();
+  console.log(`[Gmail Auto-Sync] Scheduler started (polling every ${Math.round(intervalMs / 1000)}s).`);
+};
+
+export const syncGmail = async (req: Request, res: Response) => {
+  try {
+    const result = await runGmailSyncForActiveConfig({ isBackground: false });
+    if (!result.connected) {
+      return res.status(400).json({ error: "Gmail is not connected" });
+    }
+
+    const parts: string[] = [];
+    if (result.ingestedCount > 0) parts.push(`${result.ingestedCount} new lead(s) ingested`);
+    if (result.heldCount > 0) parts.push(`${result.heldCount} non-RFQ email(s) held in AI Intake Queue`);
+    const summary = parts.length > 0 ? `Gmail synced: ${parts.join(", ")}.` : "Gmail synced: inbox is up to date.";
+
     res.json({
       success: true,
-      ingestedCount,
-      message: ingestedCount > 0
-        ? `Gmail synced: ${ingestedCount} new lead(s) ingested.`
-        : "Gmail synced: inbox checked (no new RFQs to ingest)."
+      ingestedCount: result.ingestedCount,
+      heldCount: result.heldCount,
+      message: summary
     });
   } catch (error: any) {
     console.error("[gmailController] syncGmail error:", error?.message || error);

@@ -57,6 +57,24 @@ const startServer = async () => {
     await sequelize.query("ALTER TABLE Deals ADD COLUMN originalOwnerId TEXT;").catch(() => {});
     await sequelize.query('ALTER TABLE "Users" ADD COLUMN IF NOT EXISTS "teamType" VARCHAR(255);').catch(() => {});
     await sequelize.query('ALTER TABLE Users ADD COLUMN teamType TEXT;').catch(() => {});
+
+    // Safely ensure FlaggedLeads has all AI Intent Filter columns (SQLite + PostgreSQL idempotent)
+    if (sequelize.models.FlaggedLead) {
+      try {
+        const qi = sequelize.getQueryInterface();
+        const existingCols = await qi.describeTable("FlaggedLeads");
+        const modelAttrs: any = sequelize.models.FlaggedLead.rawAttributes;
+        for (const [colName, attrDef] of Object.entries(modelAttrs)) {
+          if (!existingCols[colName]) {
+            await qi.addColumn("FlaggedLeads", colName, attrDef as any).catch((e: any) =>
+              console.warn(`[STARTUP] FlaggedLeads addColumn(${colName}) warn:`, e?.message)
+            );
+          }
+        }
+      } catch (flErr: any) {
+        console.warn("[STARTUP] FlaggedLeads column check warn:", flErr?.message);
+      }
+    }
     console.log("Database connection established successfully.");
     
     // Seed default message templates if not exists
@@ -123,6 +141,10 @@ const startServer = async () => {
       // Start WhatsApp Abandoned Intake Auto-Nudge & Escalation Scheduler (5m)
       const { startWhatsAppIntakeScheduler } = require("./src/services/whatsappIntakeGateService");
       startWhatsAppIntakeScheduler();
+
+      // Start Automatic Gmail Inbox Poller (2m) for connected Gmail accounts
+      const { startGmailAutoSyncScheduler } = require("./src/controllers/gmailController");
+      startGmailAutoSyncScheduler();
     } else {
       console.log("[STARTUP] Background schedulers disabled on this replica (ENABLE_BACKGROUND_SCHEDULERS=false).");
     }
