@@ -547,7 +547,7 @@ export default function Leads() {
                                 </span>
                               );
                             }
-                            if (src.includes("email")) {
+                            if (src.includes("email") || src.includes("gmail")) {
                               return (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800">
                                   <Mail className="w-3 h-3 text-blue-600" />

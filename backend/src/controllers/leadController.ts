@@ -110,7 +110,7 @@ export const getLeads = async (req: Request, res: Response) => {
       if (lower === "whatsapp") {
         where.source = { [likeOp]: "%whatsapp%" };
       } else if (lower === "email") {
-        where.source = { [likeOp]: "%email%" };
+        where.source = { [Op.or]: [{ [likeOp]: "%email%" }, { [likeOp]: "%gmail%" }] };
       } else if (lower === "website") {
         where.source = { [likeOp]: "%website%" };
       } else if (lower === "instagram") {
@@ -220,7 +220,7 @@ export const getLeads = async (req: Request, res: Response) => {
       channelCounts.ALL += c;
       const s = (row.source || "").toLowerCase();
       if (s.includes("website")) channelCounts.Website += c;
-      else if (s.includes("email")) channelCounts.Email += c;
+      else if (s.includes("email") || s.includes("gmail")) channelCounts.Email += c;
       else if (s.includes("whatsapp")) channelCounts.WhatsApp += c;
       else if (s.includes("instagram")) channelCounts.Instagram += c;
       else if (s.includes("linkedin")) channelCounts.LinkedIn += c;
