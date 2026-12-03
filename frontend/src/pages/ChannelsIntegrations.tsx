@@ -424,12 +424,15 @@ export default function ChannelsIntegrations() {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!res.ok) throw new Error("Sync failed");
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.error || `Sync failed (${res.status})`);
+      }
       return res.json();
     },
     onSuccess: (data) => {
       refetchGmail();
-      showToast(data?.message || "Gmail inbox synced.");
+      showToast(data?.message || `Gmail synced (${data?.ingestedCount ?? 0} lead(s) ingested).`);
     },
     onError: (err: any) => showToast(err.message || "Failed to sync Gmail"),
   });

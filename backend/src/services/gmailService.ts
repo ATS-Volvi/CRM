@@ -53,7 +53,7 @@ export const getAuthUrl = (): string => {
   return oauth2Client.generateAuthUrl({
     access_type: "offline",
     scope: [
-      "https://www.googleapis.com/auth/gmail.readonly",
+      "https://www.googleapis.com/auth/gmail.modify",
       "https://www.googleapis.com/auth/userinfo.email"
     ],
     prompt: "consent"
@@ -103,10 +103,11 @@ export const fetchUnreadEmails = async (refreshToken: string): Promise<GmailMess
 
   const gmail = google.gmail({ version: "v1", auth: oauth2Client });
 
-  // Find unread messages
+  // Find most recent unread messages (capped at 15 for fast, reliable sync)
   const listRes = await gmail.users.messages.list({
     userId: "me",
-    q: "is:unread"
+    q: "is:unread",
+    maxResults: 15
   });
 
   const messages = listRes.data.messages || [];
@@ -193,13 +194,15 @@ export const fetchUnreadEmails = async (refreshToken: string): Promise<GmailMess
 
     parsedMessages.push(messageItem);
 
-    // Mark message as read
+    // Mark message as read (non-blocking if token only has gmail.readonly scope)
     await gmail.users.messages.modify({
       userId: "me",
       id: msgInfo.id,
       requestBody: {
         removeLabelIds: ["UNREAD"]
       }
+    }).catch((modErr: any) => {
+      console.warn(`[GmailService] Could not mark message ${msgInfo.id} read (readonly scope?):`, modErr?.message);
     });
   }
 

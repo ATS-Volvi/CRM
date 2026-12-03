@@ -337,8 +337,15 @@ export const syncGmail = async (req: Request, res: Response) => {
     config.lastSyncedAt = new Date();
     await config.save();
 
-    res.json({ success: true, ingestedCount });
+    res.json({
+      success: true,
+      ingestedCount,
+      message: ingestedCount > 0
+        ? `Gmail synced: ${ingestedCount} new lead(s) ingested.`
+        : "Gmail synced: inbox checked (no new RFQs to ingest)."
+    });
   } catch (error: any) {
+    console.error("[gmailController] syncGmail error:", error?.message || error);
     res.status(500).json({ error: error.message });
   }
 };
