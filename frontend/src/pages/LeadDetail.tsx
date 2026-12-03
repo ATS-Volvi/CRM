@@ -582,6 +582,7 @@ export default function LeadDetail() {
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["leads"] });
+      queryClient.invalidateQueries({ queryKey: ["leads-workspace"] });
       setToastMessage({
         type: "ok",
         msg: `Created new Lead ${data?.leadNumber || ""} from customer message!`,

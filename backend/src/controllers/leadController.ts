@@ -1459,6 +1459,55 @@ export const splitLeadFromMessage = async (req: Request, res: Response) => {
     const leadNumber = `LD-${year}-${String(count + 1).padStart(5, "0")}-${suffix}`;
     const newId = crypto.randomUUID();
 
+    // Respect active team channel & its current members (round-robin) when splitting
+    let assignedOwnerId: string | null = sourceLead.assignedToId || (req as any).user?.id || null;
+    let teamPrefix = "";
+    try {
+      const {
+        getTeamEmailInboxes,
+        getTeamWhatsAppNumbers,
+        pickTeamMemberRoundRobin
+      } = require("../services/intakeSettingsService");
+      const srcDetail = String(sourceLead.sourceDetail || "").toLowerCase();
+      const isWa = channel === "whatsapp";
+
+      if (isWa) {
+        const waTeams = await getTeamWhatsAppNumbers();
+        const matched = waTeams.find(
+          (t: any) =>
+            t.isActive &&
+            t.scope === "specific_team" &&
+            (srcDetail.includes(String(t.phoneNumber || "").toLowerCase()) ||
+              srcDetail.includes(String(t.teamName || "").toLowerCase()))
+        );
+        if (matched) {
+          teamPrefix = `[Team: ${matched.teamName} · ${matched.phoneNumber}] `;
+          if (Array.isArray(matched.memberIds) && matched.memberIds.length > 0) {
+            const picked = await pickTeamMemberRoundRobin(matched.memberIds);
+            if (picked) assignedOwnerId = picked;
+          }
+        }
+      } else {
+        const emailTeams = await getTeamEmailInboxes();
+        const matched = emailTeams.find(
+          (e: any) =>
+            e.isActive &&
+            e.scope === "specific_team" &&
+            (srcDetail.includes(String(e.emailAddress || "").toLowerCase()) ||
+              srcDetail.includes(String(e.teamName || "").toLowerCase()))
+        );
+        if (matched) {
+          teamPrefix = `[Team: ${matched.teamName} · ${matched.emailAddress}] `;
+          if (Array.isArray(matched.memberIds) && matched.memberIds.length > 0) {
+            const picked = await pickTeamMemberRoundRobin(matched.memberIds);
+            if (picked) assignedOwnerId = picked;
+          }
+        }
+      }
+    } catch (teamErr: any) {
+      console.warn("[leadController] splitLeadFromMessage team lookup fallback:", teamErr?.message);
+    }
+
     const newLead: any = await LeadModel.create({
       id: newId,
       leadNumber,
@@ -1471,11 +1520,11 @@ export const splitLeadFromMessage = async (req: Request, res: Response) => {
       customerId: sourceLead.customerId || null,
       status: "NEW",
       source: channel === "whatsapp" ? "WhatsApp" : "Gmail Connector",
-      sourceDetail: `Split from ${sourceLead.leadNumber || sourceLead.id} — ${cleanSubject}`,
+      sourceDetail: `${teamPrefix}Split from ${sourceLead.leadNumber || sourceLead.id} — ${cleanSubject}`,
       industry: sourceLead.industry || null,
       city: sourceLead.city || null,
       requirements: cleanBody || cleanSubject,
-      assignedToId: sourceLead.assignedToId || (req as any).user?.id || null,
+      assignedToId: assignedOwnerId,
       lastInboundAt: new Date(),
       intakeStatus: "READY_FOR_ASSIGNMENT"
     } as any);
