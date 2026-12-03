@@ -2,13 +2,27 @@ import { Request, Response } from "express";
 import { randomUUID } from "crypto";
 import { getAuthUrl, exchangeCodeForTokens, encryptToken, decryptToken, fetchUnreadEmails } from "../services/gmailService";
 import { ingestLead, processGmailConnector } from "../services/leadIngestion";
-import { GmailConfig, FlaggedLead } from "@nexus-crm/database";
+import { GmailConfig, FlaggedLead, sequelize } from "@nexus-crm/database";
 import { evaluateInboundEmail } from "../lead-security-layer/intentFilter";
 import { extractEmailMetadata } from "../lead-security-layer/intentFilter/headerParser";
 import { handlePromoteOnReply } from "../lead-security-layer/intentFilter/autoReplyService";
 import { attachEmailToLeadActivity } from "../lead-security-layer/intentFilter/attachActivity";
 import { getSenderContext } from "../lead-security-layer/intentFilter/senderContext";
-import { getIntakeSettings, findTeamByRecipientEmail } from "../services/intakeSettingsService";
+import { getIntakeSettings, findTeamByRecipientEmail, pickTeamMemberRoundRobin } from "../services/intakeSettingsService";
+
+async function assignLeadToTeamMembersIfConfigured(leadId: string | null | undefined, teamChannel: any): Promise<void> {
+  if (!leadId || !teamChannel || teamChannel.scope !== "specific_team") return;
+  const memberIds = Array.isArray(teamChannel.memberIds) ? teamChannel.memberIds : [];
+  if (memberIds.length === 0) return;
+  const pickedRepId = await pickTeamMemberRoundRobin(memberIds);
+  if (!pickedRepId) return;
+  const LeadModel = sequelize.models.Lead;
+  if (LeadModel) {
+    await LeadModel.update({ assignedToId: pickedRepId }, { where: { id: leadId } }).catch((err: any) =>
+      console.warn("[gmailController] Team member assignment warn:", err?.message)
+    );
+  }
+}
 
 async function resolveEmailTeamTag(email: any, fallbackEmail?: string | null): Promise<{ tag: string; teamChannel: any }> {
   const candidates = [email?.recipientEmail, fallbackEmail].filter((v): v is string => Boolean(v && String(v).includes("@")));
@@ -155,7 +169,7 @@ export const syncGmail = async (req: Request, res: Response) => {
         // Loop is identical to main
         for (const email of emails) {
           const { tag, teamChannel } = await resolveEmailTeamTag(email, config.connectedEmail);
-          await ingestLead({
+          const leadId = await ingestLead({
             firstName: email.senderName.split(" ")[0] || "Unknown",
             lastName: email.senderName.split(" ").slice(1).join(" ") || "Sender",
             email: email.senderEmail,
@@ -166,6 +180,7 @@ export const syncGmail = async (req: Request, res: Response) => {
             message: email.body,
             rawPayload: { ...email.rawPayload, teamChannel }
           });
+          await assignLeadToTeamMembersIfConfigured(leadId, teamChannel);
           ingestedCount++;
         }
       } else if (mode === "shadow") {
@@ -184,6 +199,7 @@ export const syncGmail = async (req: Request, res: Response) => {
             message: email.body,
             rawPayload: { ...email.rawPayload, teamChannel }
           });
+          await assignLeadToTeamMembersIfConfigured(leadId, teamChannel);
           ingestedCount++;
 
           setImmediate(() => {
@@ -305,6 +321,7 @@ export const syncGmail = async (req: Request, res: Response) => {
             message: email.body,
             rawPayload: { ...email.rawPayload, teamChannel }
           });
+          await assignLeadToTeamMembersIfConfigured(newLeadId, teamChannel);
 
           ingestedCount++;
 

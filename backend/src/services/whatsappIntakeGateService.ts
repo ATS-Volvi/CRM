@@ -3,7 +3,7 @@ import { Op } from "sequelize";
 import { sequelize } from "@nexus-crm/database";
 import { sendWhatsAppMessage } from "./whatsappService";
 import { extractLeadDetailsFromText } from "./aiLeadExtraction";
-import { getIntakeSettings, IntakeSettings } from "./intakeSettingsService";
+import { getIntakeSettings, IntakeSettings, pickTeamMemberRoundRobin } from "./intakeSettingsService";
 
 export interface WhatsAppIntakeCollected {
   serviceId?: string;
@@ -36,6 +36,7 @@ export interface WhatsAppIntakeSession {
     teamName: string;
     phoneNumber: string;
     defaultOwnerId?: string | null;
+    memberIds?: string[];
   } | null;
   lastInboundAt?: string;
   nudgeSentAt?: string | null;
@@ -594,6 +595,13 @@ export async function promoteIntakeSessionToLead(
     };
     if (session.previousRepId) {
       updatePayload.assignedToId = session.previousRepId;
+    } else if (session.teamChannel?.memberIds && session.teamChannel.memberIds.length > 0) {
+      const pickedRepId = await pickTeamMemberRoundRobin(session.teamChannel.memberIds);
+      if (pickedRepId) {
+        updatePayload.assignedToId = pickedRepId;
+      } else if (session.teamChannel.defaultOwnerId) {
+        updatePayload.assignedToId = session.teamChannel.defaultOwnerId;
+      }
     } else if (session.teamChannel?.defaultOwnerId) {
       updatePayload.assignedToId = session.teamChannel.defaultOwnerId;
     }
@@ -682,6 +690,7 @@ export async function evaluateWhatsAppIntakeGate(params: {
     teamName: string;
     phoneNumber: string;
     defaultOwnerId?: string | null;
+    memberIds?: string[];
   } | null;
 }): Promise<{ handled: boolean; leadId?: string | null; action?: string }> {
   const { from, senderName, msgBody, mediaUrl, matchingLead, matchingContact, matchingDeal, teamChannel } = params;

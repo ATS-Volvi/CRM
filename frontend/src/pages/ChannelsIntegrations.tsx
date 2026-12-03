@@ -34,6 +34,8 @@ interface TeamWhatsAppNumber {
   phoneNumber: string;
   defaultOwnerId?: string | null;
   defaultOwnerName?: string | null;
+  memberIds?: string[];
+  memberNames?: string[];
   isActive: boolean;
   isDefault?: boolean;
 }
@@ -43,8 +45,16 @@ interface TeamEmailInbox {
   emailAddress: string;
   scope: ChannelScope;
   teamName: string;
+  memberIds?: string[];
+  memberNames?: string[];
   isActive: boolean;
   isDefault?: boolean;
+}
+
+interface SalesRepOption {
+  id: string;
+  name: string;
+  role?: string;
 }
 
 export default function ChannelsIntegrations() {
@@ -62,12 +72,43 @@ export default function ChannelsIntegrations() {
   const [newTeamScope, setNewTeamScope] = useState<ChannelScope>("specific_team");
   const [newTeamName, setNewTeamName] = useState("");
   const [newTeamPhone, setNewTeamPhone] = useState("");
+  const [newTeamMemberIds, setNewTeamMemberIds] = useState<string[]>([]);
 
   // Add Team Email Inbox form state
   const [showAddEmailForm, setShowAddEmailForm] = useState(false);
   const [newEmailScope, setNewEmailScope] = useState<ChannelScope>("specific_team");
   const [newEmailTeamName, setNewEmailTeamName] = useState("");
   const [newEmailAddress, setNewEmailAddress] = useState("");
+  const [newEmailMemberIds, setNewEmailMemberIds] = useState<string[]>([]);
+
+  const toggleSelection = (list: string[], setList: (v: string[]) => void, id: string) => {
+    setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  };
+
+  // CRM Sales Reps for Team Member assignment
+  const { data: salesReps = [] } = useQuery<SalesRepOption[]>({
+    queryKey: ["channelsSalesReps"],
+    queryFn: async () => {
+      const res = await fetch("/api/v1/salespersons", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return [];
+      const raw = await res.json();
+      const arr = Array.isArray(raw) ? raw : Array.isArray(raw?.salespersons) ? raw.salespersons : [];
+      return arr
+        .filter((u: any) => u && u.id)
+        .map((u: any) => ({
+          id: String(u.id),
+          name:
+            u.name ||
+            `${u.firstName || ""} ${u.lastName || ""}`.trim() ||
+            u.email ||
+            "Sales Rep",
+          role: u.role,
+        }));
+    },
+    enabled: Boolean(token),
+  });
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -123,11 +164,17 @@ export default function ChannelsIntegrations() {
   const handleAddTeam = () => {
     if (!newTeamPhone.trim()) return;
     if (newTeamScope === "specific_team" && !newTeamName.trim()) return;
+    const pickedMembers = newTeamScope === "specific_team" ? newTeamMemberIds : [];
+    const pickedNames = pickedMembers
+      .map((id) => salesReps.find((r) => r.id === id)?.name)
+      .filter((n): n is string => Boolean(n));
     const nextEntry: TeamWhatsAppNumber = {
       id: `team-${Date.now()}`,
       scope: newTeamScope,
       teamName: newTeamScope === "all_teams" ? "All Teams (Company-Wide)" : newTeamName.trim(),
       phoneNumber: newTeamPhone.trim(),
+      memberIds: pickedMembers,
+      memberNames: pickedNames,
       isActive: true,
       isDefault: teamNumbers.length === 0,
     };
@@ -136,6 +183,7 @@ export default function ChannelsIntegrations() {
         setNewTeamScope("specific_team");
         setNewTeamName("");
         setNewTeamPhone("");
+        setNewTeamMemberIds([]);
         setShowAddTeamForm(false);
       },
     });
@@ -201,11 +249,17 @@ export default function ChannelsIntegrations() {
     const trimmedEmail = newEmailAddress.trim().toLowerCase();
     if (!trimmedEmail || !trimmedEmail.includes("@")) return;
     if (newEmailScope === "specific_team" && !newEmailTeamName.trim()) return;
+    const pickedMembers = newEmailScope === "specific_team" ? newEmailMemberIds : [];
+    const pickedNames = pickedMembers
+      .map((id) => salesReps.find((r) => r.id === id)?.name)
+      .filter((n): n is string => Boolean(n));
     const nextEntry: TeamEmailInbox = {
       id: `email-${Date.now()}`,
       emailAddress: trimmedEmail,
       scope: newEmailScope,
       teamName: newEmailScope === "all_teams" ? "All Teams (Company-Wide)" : newEmailTeamName.trim(),
+      memberIds: pickedMembers,
+      memberNames: pickedNames,
       isActive: true,
       isDefault: teamEmails.length === 0,
     };
@@ -214,6 +268,7 @@ export default function ChannelsIntegrations() {
         setNewEmailScope("specific_team");
         setNewEmailTeamName("");
         setNewEmailAddress("");
+        setNewEmailMemberIds([]);
         setShowAddEmailForm(false);
       },
     });
@@ -486,21 +541,50 @@ export default function ChannelsIntegrations() {
                     </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      value={newTeamName}
-                      onChange={(e) => setNewTeamName(e.target.value)}
-                      placeholder="Team / Division (e.g. FACEC Cabins)"
-                      className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs focus:outline-none focus:border-emerald-500"
-                    />
-                    <input
-                      type="text"
-                      value={newTeamPhone}
-                      onChange={(e) => setNewTeamPhone(e.target.value)}
-                      placeholder="WhatsApp Number (e.g. +966501234567)"
-                      className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-500"
-                    />
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={newTeamName}
+                        onChange={(e) => setNewTeamName(e.target.value)}
+                        placeholder="Team / Division (e.g. FACEC Cabins)"
+                        className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs focus:outline-none focus:border-emerald-500"
+                      />
+                      <input
+                        type="text"
+                        value={newTeamPhone}
+                        onChange={(e) => setNewTeamPhone(e.target.value)}
+                        placeholder="WhatsApp Number (e.g. +966501234567)"
+                        className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-mono focus:outline-none focus:border-emerald-500"
+                      />
+                    </div>
+                    {salesReps.length > 0 && (
+                      <div className="space-y-1">
+                        <p className="text-[10px] font-bold text-emerald-900/80 uppercase tracking-wider">
+                          Team Members (leads route round-robin only to selected reps)
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {salesReps.map((rep) => {
+                            const selected = newTeamMemberIds.includes(rep.id);
+                            return (
+                              <button
+                                key={rep.id}
+                                type="button"
+                                onClick={() => toggleSelection(newTeamMemberIds, setNewTeamMemberIds, rep.id)}
+                                className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer flex items-center gap-1 ${
+                                  selected
+                                    ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs"
+                                    : "bg-white text-slate-600 border-slate-200 hover:border-emerald-400"
+                                }`}
+                              >
+                                {selected && <Check className="w-3 h-3" />}
+                                <span>{rep.name}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -542,21 +626,36 @@ export default function ChannelsIntegrations() {
                         : "bg-slate-50/40 border-slate-200/60 opacity-60"
                     }`}
                   >
-                    <div className="min-w-0 flex items-center gap-2 flex-wrap">
-                      {isCompanyWide ? (
-                        <span className="text-[11px] font-black text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md flex items-center gap-1">
-                          <Building2 className="w-3 h-3 shrink-0" />
-                          <span>All Teams</span>
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {isCompanyWide ? (
+                          <span className="text-[11px] font-black text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md flex items-center gap-1">
+                            <Building2 className="w-3 h-3 shrink-0" />
+                            <span>All Teams</span>
+                          </span>
+                        ) : (
+                          <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                            <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            {team.teamName}
+                          </span>
+                        )}
+                        <span className="font-mono text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                          {team.phoneNumber}
                         </span>
-                      ) : (
-                        <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
-                          <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          {team.teamName}
-                        </span>
+                      </div>
+                      {!isCompanyWide && Array.isArray(team.memberNames) && team.memberNames.length > 0 && (
+                        <div className="flex items-center gap-1 flex-wrap">
+                          <span className="text-[10px] font-semibold text-slate-400">Members:</span>
+                          {team.memberNames.map((mName, idx) => (
+                            <span
+                              key={`${team.id}-m-${idx}`}
+                              className="text-[10px] font-bold text-slate-700 bg-white border border-slate-200 px-1.5 py-0.5 rounded"
+                            >
+                              {mName}
+                            </span>
+                          ))}
+                        </div>
                       )}
-                      <span className="font-mono text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                        {team.phoneNumber}
-                      </span>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
@@ -703,21 +802,50 @@ export default function ChannelsIntegrations() {
                       </p>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        value={newEmailTeamName}
-                        onChange={(e) => setNewEmailTeamName(e.target.value)}
-                        placeholder="Team / Division (e.g. FACEC Cabins)"
-                        className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs focus:outline-none focus:border-[#2B5BA8]"
-                      />
-                      <input
-                        type="email"
-                        value={newEmailAddress}
-                        onChange={(e) => setNewEmailAddress(e.target.value)}
-                        placeholder="Team Email (e.g. cabins@face.sa)"
-                        className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-mono focus:outline-none focus:border-[#2B5BA8]"
-                      />
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={newEmailTeamName}
+                          onChange={(e) => setNewEmailTeamName(e.target.value)}
+                          placeholder="Team / Division (e.g. FACEC Cabins)"
+                          className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs focus:outline-none focus:border-[#2B5BA8]"
+                        />
+                        <input
+                          type="email"
+                          value={newEmailAddress}
+                          onChange={(e) => setNewEmailAddress(e.target.value)}
+                          placeholder="Team Email (e.g. cabins@face.sa)"
+                          className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-mono focus:outline-none focus:border-[#2B5BA8]"
+                        />
+                      </div>
+                      {salesReps.length > 0 && (
+                        <div className="space-y-1">
+                          <p className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+                            Team Members (leads route round-robin only to selected reps)
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {salesReps.map((rep) => {
+                              const selected = newEmailMemberIds.includes(rep.id);
+                              return (
+                                <button
+                                  key={rep.id}
+                                  type="button"
+                                  onClick={() => toggleSelection(newEmailMemberIds, setNewEmailMemberIds, rep.id)}
+                                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer flex items-center gap-1 ${
+                                    selected
+                                      ? "bg-[#2B5BA8] text-white border-[#2B5BA8] shadow-2xs"
+                                      : "bg-white text-slate-600 border-slate-200 hover:border-[#2B5BA8]"
+                                  }`}
+                                >
+                                  {selected && <Check className="w-3 h-3" />}
+                                  <span>{rep.name}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -760,21 +888,36 @@ export default function ChannelsIntegrations() {
                             : "bg-slate-50/40 border-slate-200/60 opacity-60"
                         }`}
                       >
-                        <div className="min-w-0 flex items-center gap-2 flex-wrap">
-                          {isCompanyWide ? (
-                            <span className="text-[11px] font-black text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md flex items-center gap-1">
-                              <Building2 className="w-3 h-3 shrink-0" />
-                              <span>All Teams</span>
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {isCompanyWide ? (
+                              <span className="text-[11px] font-black text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md flex items-center gap-1">
+                                <Building2 className="w-3 h-3 shrink-0" />
+                                <span>All Teams</span>
+                              </span>
+                            ) : (
+                              <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                                <Users className="w-3.5 h-3.5 text-[#2B5BA8] shrink-0" />
+                                {inbox.teamName}
+                              </span>
+                            )}
+                            <span className="font-mono text-[11px] font-bold text-[#2B5BA8] bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md truncate">
+                              {inbox.emailAddress}
                             </span>
-                          ) : (
-                            <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
-                              <Users className="w-3.5 h-3.5 text-[#2B5BA8] shrink-0" />
-                              {inbox.teamName}
-                            </span>
+                          </div>
+                          {!isCompanyWide && Array.isArray(inbox.memberNames) && inbox.memberNames.length > 0 && (
+                            <div className="flex items-center gap-1 flex-wrap">
+                              <span className="text-[10px] font-semibold text-slate-400">Members:</span>
+                              {inbox.memberNames.map((mName, idx) => (
+                                <span
+                                  key={`${inbox.id}-m-${idx}`}
+                                  className="text-[10px] font-bold text-slate-700 bg-white border border-slate-200 px-1.5 py-0.5 rounded"
+                                >
+                                  {mName}
+                                </span>
+                              ))}
+                            </div>
                           )}
-                          <span className="font-mono text-[11px] font-bold text-[#2B5BA8] bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md truncate">
-                            {inbox.emailAddress}
-                          </span>
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">

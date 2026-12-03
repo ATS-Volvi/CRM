@@ -870,7 +870,8 @@ export const handleIncomingWebhook = async (req: Request, res: Response) => {
           ? {
               teamName: matchedTeam.teamName,
               phoneNumber: matchedTeam.phoneNumber,
-              defaultOwnerId: matchedTeam.defaultOwnerId || null
+              defaultOwnerId: matchedTeam.defaultOwnerId || null,
+              memberIds: Array.isArray(matchedTeam.memberIds) ? matchedTeam.memberIds : []
             }
           : null
       });

@@ -182,6 +182,8 @@ export interface TeamWhatsAppNumber {
   phoneNumber: string;
   defaultOwnerId?: string | null;
   defaultOwnerName?: string | null;
+  memberIds?: string[];
+  memberNames?: string[];
   isActive: boolean;
   isDefault?: boolean;
 }
@@ -248,6 +250,18 @@ export async function saveTeamWhatsAppNumbers(rawList: any[]): Promise<TeamWhats
         phoneNumber: item.phoneNumber.trim().replace(/^whatsapp:/i, "").slice(0, 32),
         defaultOwnerId: item.defaultOwnerId ? String(item.defaultOwnerId) : null,
         defaultOwnerName: item.defaultOwnerName ? String(item.defaultOwnerName).trim().slice(0, 120) : null,
+        memberIds:
+          scope === "all_teams"
+            ? []
+            : Array.isArray(item.memberIds)
+              ? item.memberIds.map((m: any) => String(m).trim()).filter(Boolean)
+              : [],
+        memberNames:
+          scope === "all_teams"
+            ? []
+            : Array.isArray(item.memberNames)
+              ? item.memberNames.map((n: any) => String(n).trim()).filter(Boolean)
+              : [],
         isActive: typeof item.isActive === "boolean" ? item.isActive : true,
         isDefault: Boolean(item.isDefault) || idx === 0
       };
@@ -291,6 +305,8 @@ export interface TeamEmailInbox {
   emailAddress: string;
   scope: "all_teams" | "specific_team";
   teamName: string;
+  memberIds?: string[];
+  memberNames?: string[];
   isActive: boolean;
   isDefault?: boolean;
 }
@@ -343,6 +359,18 @@ export async function saveTeamEmailInboxes(rawList: any[]): Promise<TeamEmailInb
         emailAddress: item.emailAddress.trim().toLowerCase().slice(0, 160),
         scope,
         teamName,
+        memberIds:
+          scope === "all_teams"
+            ? []
+            : Array.isArray(item.memberIds)
+              ? item.memberIds.map((m: any) => String(m).trim()).filter(Boolean)
+              : [],
+        memberNames:
+          scope === "all_teams"
+            ? []
+            : Array.isArray(item.memberNames)
+              ? item.memberNames.map((n: any) => String(n).trim()).filter(Boolean)
+              : [],
         isActive: typeof item.isActive === "boolean" ? item.isActive : true,
         isDefault: Boolean(item.isDefault) || idx === 0
       };
@@ -372,4 +400,49 @@ export async function findTeamByRecipientEmail(toEmail?: string | null): Promise
   if (!target || !target.includes("@")) return null;
   const list = await getTeamEmailInboxes();
   return list.find((e) => e.isActive && e.emailAddress.toLowerCase() === target) || null;
+}
+
+/**
+ * Picks the least-loaded active CRM user from a team's configured memberIds
+ * (fair round-robin / load-balanced assignment strictly within that team).
+ * Returns null if memberIds is empty or no active user matches, allowing
+ * safe fallback to the standard Assignment Engine.
+ */
+export async function pickTeamMemberRoundRobin(memberIds?: string[] | null): Promise<string | null> {
+  try {
+    const cleanIds = Array.isArray(memberIds)
+      ? Array.from(new Set(memberIds.map((id) => String(id).trim()).filter(Boolean)))
+      : [];
+    if (cleanIds.length === 0) return null;
+
+    const { User, Lead } = sequelize.models;
+    if (!User) return cleanIds[0];
+
+    const activeUsers: any[] = await User.findAll({
+      where: { id: cleanIds },
+      attributes: ["id"]
+    });
+    const eligibleIds = activeUsers
+      .filter((u) => u && u.id)
+      .map((u) => String(u.id));
+
+    if (eligibleIds.length === 0) return null;
+    if (eligibleIds.length === 1 || !Lead) return eligibleIds[0];
+
+    let bestId = eligibleIds[0];
+    let lowestCount = Number.MAX_SAFE_INTEGER;
+    for (const uid of eligibleIds) {
+      const openCount = await Lead.count({
+        where: { assignedToId: uid }
+      }).catch(() => 0);
+      if (openCount < lowestCount) {
+        lowestCount = openCount;
+        bestId = uid;
+      }
+    }
+    return bestId;
+  } catch (err: any) {
+    console.warn("[IntakeSettings] pickTeamMemberRoundRobin fallback:", err?.message);
+    return null;
+  }
 }
