@@ -395,7 +395,7 @@ export default function ChannelsIntegrations() {
 
   const connectGmailMutation = useMutation({
     mutationFn: async (code: string) => {
-      const res = await fetch("/api/v1/gmail/callback", {
+      const res = await fetch("/api/v1/gmail/connect", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -466,9 +466,14 @@ export default function ChannelsIntegrations() {
 
   const handleStartGmailAuth = async () => {
     try {
-      const res = await fetch("/api/v1/gmail/auth", {
+      const res = await fetch("/api/v1/gmail/auth-url", {
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err?.error || "Failed to start Gmail OAuth flow.");
+        return;
+      }
       const data = await res.json();
       if (data.url && data.url.includes("google.com") && !data.url.includes("MOCK_CLIENT_ID")) {
         window.location.href = data.url;
