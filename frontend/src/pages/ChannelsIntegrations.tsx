@@ -69,6 +69,7 @@ export default function ChannelsIntegrations() {
   const [authCode, setAuthCode] = useState("");
   const [showCodeInput, setShowCodeInput] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [gmailError, setGmailError] = useState<string | null>(null);
 
   // Add / Edit Team WhatsApp Number form state
   const [showAddTeamForm, setShowAddTeamForm] = useState(false);
@@ -412,10 +413,15 @@ export default function ChannelsIntegrations() {
     onSuccess: () => {
       setShowCodeInput(false);
       setAuthCode("");
+      setGmailError(null);
       refetchGmail();
       showToast("Gmail connected successfully!");
     },
-    onError: (err: any) => showToast(err.message || "Failed to connect Gmail"),
+    onError: (err: any) => {
+      const msg = err.message || "Failed to connect Gmail";
+      setGmailError(msg);
+      showToast(msg);
+    },
   });
 
   const syncGmailMutation = useMutation({
@@ -431,10 +437,15 @@ export default function ChannelsIntegrations() {
       return res.json();
     },
     onSuccess: (data) => {
+      setGmailError(null);
       refetchGmail();
       showToast(data?.message || `Gmail synced (${data?.ingestedCount ?? 0} lead(s) ingested).`);
     },
-    onError: (err: any) => showToast(err.message || "Failed to sync Gmail"),
+    onError: (err: any) => {
+      const msg = err.message || "Failed to sync Gmail";
+      setGmailError(msg);
+      showToast(msg);
+    },
   });
 
   const disconnectGmailMutation = useMutation({
@@ -468,13 +479,16 @@ export default function ChannelsIntegrations() {
   }, [searchParams, token]);
 
   const handleStartGmailAuth = async () => {
+    setGmailError(null);
     try {
       const res = await fetch("/api/v1/gmail/auth-url", {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        showToast(err?.error || "Failed to start Gmail OAuth flow.");
+        const msg = err?.error || `Failed to start Gmail OAuth (${res.status}).`;
+        setGmailError(msg);
+        showToast(msg);
         return;
       }
       const data = await res.json();
@@ -483,8 +497,10 @@ export default function ChannelsIntegrations() {
       } else {
         connectGmailMutation.mutate(`mock_code_${Date.now()}`);
       }
-    } catch {
-      showToast("Failed to start Gmail OAuth flow.");
+    } catch (e: any) {
+      const msg = e?.message || "Failed to start Gmail OAuth flow.";
+      setGmailError(msg);
+      showToast(msg);
     }
   };
 
@@ -1073,6 +1089,12 @@ export default function ChannelsIntegrations() {
                       </div>
                     );
                   })}
+                </div>
+              )}
+
+              {gmailError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium">
+                  {gmailError}
                 </div>
               )}
 
