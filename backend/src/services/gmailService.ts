@@ -87,6 +87,7 @@ export interface GmailMessage {
   id: string;
   senderName: string;
   senderEmail: string;
+  recipientEmail?: string;
   phone: string;
   subject: string;
   body: string;
@@ -122,7 +123,16 @@ export const fetchUnreadEmails = async (refreshToken: string): Promise<GmailMess
     const msg = msgRes.data;
     const headers = msg.payload?.headers || [];
     const fromHeader = headers.find((h: any) => h.name?.toLowerCase() === "from")?.value || "";
+    const toHeader =
+      headers.find((h: any) => h.name?.toLowerCase() === "delivered-to")?.value ||
+      headers.find((h: any) => h.name?.toLowerCase() === "to")?.value ||
+      "";
     const subject = headers.find((h: any) => h.name?.toLowerCase() === "subject")?.value || "No Subject";
+
+    // Parse recipient e.g. "Cabins Team <cabins@face.sa>" or "cabins@face.sa"
+    let recipientEmail = "";
+    const toMatch = toHeader.match(/<([^>]+)>/);
+    recipientEmail = (toMatch ? toMatch[1] : toHeader.split(",")[0] || "").trim().toLowerCase();
     
     // Parse sender e.g. "John Doe <john@example.com>" or "john@example.com"
     let senderName = "";
@@ -170,6 +180,7 @@ export const fetchUnreadEmails = async (refreshToken: string): Promise<GmailMess
       id: msgInfo.id,
       senderName,
       senderEmail,
+      recipientEmail,
       phone,
       subject,
       body,

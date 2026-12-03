@@ -298,7 +298,7 @@ export default function ChannelsIntegrations() {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
-      if (data.url && data.url.includes("google.com")) {
+      if (data.url && data.url.includes("google.com") && !data.url.includes("MOCK_CLIENT_ID")) {
         window.open(data.url, "_blank", "width=600,height=700");
         setShowCodeInput(true);
       } else {
@@ -774,7 +774,9 @@ export default function ChannelsIntegrations() {
               {gmailConfig?.connected ? (
                 <div className="p-3.5 bg-blue-50/60 border border-blue-200 rounded-xl space-y-2.5 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900">{gmailConfig.emailAddress || "Connected Gmail Inbox"}</span>
+                    <span className="font-bold text-slate-900">
+                      {gmailConfig.email || gmailConfig.emailAddress || "Connected Gmail Inbox"}
+                    </span>
                     <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                       Connected
                     </span>

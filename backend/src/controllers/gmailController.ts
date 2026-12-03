@@ -8,7 +8,22 @@ import { extractEmailMetadata } from "../lead-security-layer/intentFilter/header
 import { handlePromoteOnReply } from "../lead-security-layer/intentFilter/autoReplyService";
 import { attachEmailToLeadActivity } from "../lead-security-layer/intentFilter/attachActivity";
 import { getSenderContext } from "../lead-security-layer/intentFilter/senderContext";
-import { getIntakeSettings } from "../services/intakeSettingsService";
+import { getIntakeSettings, findTeamByRecipientEmail } from "../services/intakeSettingsService";
+
+async function resolveEmailTeamTag(email: any, fallbackEmail?: string | null): Promise<{ tag: string; teamChannel: any }> {
+  const candidates = [email?.recipientEmail, fallbackEmail].filter((v): v is string => Boolean(v && String(v).includes("@")));
+  for (const addr of candidates) {
+    const matched = await findTeamByRecipientEmail(addr).catch(() => null);
+    if (matched) {
+      const label =
+        matched.scope === "all_teams"
+          ? `[All Teams · ${matched.emailAddress}]`
+          : `[Team: ${matched.teamName} · ${matched.emailAddress}]`;
+      return { tag: label, teamChannel: matched };
+    }
+  }
+  return { tag: "", teamChannel: null };
+}
 
 // Concurrency-capped queue for background shadow evaluations
 class ShadowEvaluationQueue {
@@ -139,6 +154,7 @@ export const syncGmail = async (req: Request, res: Response) => {
         // Mode OFF: Skip gate completely (no evaluateInboundEmail, no extractEmailMetadata, no DB/AI calls)
         // Loop is identical to main
         for (const email of emails) {
+          const { tag, teamChannel } = await resolveEmailTeamTag(email, config.connectedEmail);
           await ingestLead({
             firstName: email.senderName.split(" ")[0] || "Unknown",
             lastName: email.senderName.split(" ").slice(1).join(" ") || "Sender",
@@ -146,9 +162,9 @@ export const syncGmail = async (req: Request, res: Response) => {
             phone: email.phone,
             company: email.senderName + " Org",
             source: "Gmail Connector",
-            sourceDetail: `Email Subject: ${email.subject}`,
+            sourceDetail: tag ? `${tag} Email Subject: ${email.subject}` : `Email Subject: ${email.subject}`,
             message: email.body,
-            rawPayload: email.rawPayload
+            rawPayload: { ...email.rawPayload, teamChannel }
           });
           ingestedCount++;
         }
@@ -156,6 +172,7 @@ export const syncGmail = async (req: Request, res: Response) => {
         // Mode SHADOW: Run ingestLead first (identical to main), then schedule gate
         // evaluation with setImmediate inside try/catch, never awaited, with a concurrency cap of 3.
         for (const email of emails) {
+          const { tag, teamChannel } = await resolveEmailTeamTag(email, config.connectedEmail);
           const leadId = await ingestLead({
             firstName: email.senderName.split(" ")[0] || "Unknown",
             lastName: email.senderName.split(" ").slice(1).join(" ") || "Sender",
@@ -163,9 +180,9 @@ export const syncGmail = async (req: Request, res: Response) => {
             phone: email.phone,
             company: email.senderName + " Org",
             source: "Gmail Connector",
-            sourceDetail: `Email Subject: ${email.subject}`,
+            sourceDetail: tag ? `${tag} Email Subject: ${email.subject}` : `Email Subject: ${email.subject}`,
             message: email.body,
-            rawPayload: email.rawPayload
+            rawPayload: { ...email.rawPayload, teamChannel }
           });
           ingestedCount++;
 
@@ -276,6 +293,7 @@ export const syncGmail = async (req: Request, res: Response) => {
             // On hold failure (FlaggedLead write threw or missing), do NOT continue; create the lead instead!
           }
 
+          const { tag, teamChannel } = await resolveEmailTeamTag(email, config.connectedEmail);
           const newLeadId = await ingestLead({
             firstName: email.senderName.split(" ")[0] || "Unknown",
             lastName: email.senderName.split(" ").slice(1).join(" ") || "Sender",
@@ -283,9 +301,9 @@ export const syncGmail = async (req: Request, res: Response) => {
             phone: email.phone,
             company: email.senderName + " Org",
             source: "Gmail Connector",
-            sourceDetail: `Email Subject: ${email.subject}`,
+            sourceDetail: tag ? `${tag} Email Subject: ${email.subject}` : `Email Subject: ${email.subject}`,
             message: email.body,
-            rawPayload: email.rawPayload
+            rawPayload: { ...email.rawPayload, teamChannel }
           });
 
           ingestedCount++;

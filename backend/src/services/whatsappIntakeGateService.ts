@@ -533,6 +533,12 @@ export async function promoteIntakeSessionToLead(
     }
   }
 
+  const teamTag = session.teamChannel
+    ? session.teamChannel.teamName === "All Teams (Company-Wide)"
+      ? `[All Teams · ${session.teamChannel.phoneNumber}] `
+      : `[Team: ${session.teamChannel.teamName} · ${session.teamChannel.phoneNumber}] `
+    : "";
+
   const leadId = await ingestLead({
     firstName,
     lastName,
@@ -541,9 +547,11 @@ export async function promoteIntakeSessionToLead(
     whatsappPhone: session.phone,
     company,
     source: "WhatsApp",
-    sourceDetail: session.isRepeatCustomer
-      ? "Repeat Customer (WhatsApp Auto-Qualified)"
-      : "WhatsApp AI Intake (Qualified)",
+    sourceDetail: `${teamTag}${
+      session.isRepeatCustomer
+        ? "Repeat Customer (WhatsApp Auto-Qualified)"
+        : "WhatsApp AI Intake (Qualified)"
+    }`,
     industry: session.collected.serviceName || "Industrial Services",
     territory: session.collected.location || undefined,
     message: structuredSummary || transcript,
@@ -552,6 +560,7 @@ export async function promoteIntakeSessionToLead(
       isRepeatCustomer: session.isRepeatCustomer,
       allowMultiServiceRepeat: Boolean(session.forceNewLead),
       whatsappIntakeVerified: true,
+      teamChannel: session.teamChannel || null,
       collected: session.collected,
       transcript
     }
