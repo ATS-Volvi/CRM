@@ -106,7 +106,7 @@ export const getLeads = async (req: Request, res: Response) => {
     const rawSource = (source || channel)?.toString();
     if (rawSource && rawSource !== "ALL" && rawSource !== "All Channels" && rawSource !== "All Sources") {
       const lower = rawSource.toLowerCase();
-      const likeOp = (Op as any).iLike || Op.like;
+      const likeOp = sequelize.getDialect() === "postgres" ? Op.iLike : Op.like;
       if (lower === "whatsapp") {
         where.source = { [likeOp]: "%whatsapp%" };
       } else if (lower === "email") {
