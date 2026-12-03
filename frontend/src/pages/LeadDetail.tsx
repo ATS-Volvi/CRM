@@ -566,6 +566,34 @@ export default function LeadDetail() {
 
   const [requestDetailsSuccess, setRequestDetailsSuccess] = useState<string | null>(null);
   const [dismissedMissingPopup, setDismissedMissingPopup] = useState(false);
+
+  const splitLeadMutation = useMutation({
+    mutationFn: async (payload: { subject: string; body: string; channel: "email" | "whatsapp" }) => {
+      const res = await fetch(`/api/v1/leads/${id}/split-from-message`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.error || "Failed to split into new lead");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["leads"] });
+      setToastMessage({
+        type: "ok",
+        msg: `Created new Lead ${data?.leadNumber || ""} from customer message!`,
+      });
+      if (data?.id) {
+        navigate(`/leads/${data.id}`);
+      }
+    },
+    onError: (err: any) => {
+      setToastMessage({ type: "err", msg: err?.message || "Could not split message into new lead" });
+    },
+  });
   const requestDetailsMutation = useMutation({
     mutationFn: async (channel?: string) => {
       const res = await fetch(`/api/v1/leads/${id}/request-details`, {
@@ -2337,6 +2365,23 @@ export default function LeadDetail() {
                                   <span>{isIncoming ? ([lead.firstName, lead.lastName].filter(Boolean).join(" ") || lead.firstName || "Customer") : authorName}</span>
                                   <span>·</span>
                                   <span>{timeAgo}</span>
+                                  {isIncoming && (
+                                    <button
+                                      type="button"
+                                      disabled={splitLeadMutation.isPending}
+                                      onClick={() =>
+                                        splitLeadMutation.mutate({
+                                          subject: "New WhatsApp RFQ",
+                                          body: cleanHtmlEntities(act.notes || act.outcome || ""),
+                                          channel: "whatsapp",
+                                        })
+                                      }
+                                      className="ml-1 text-[10px] font-bold text-[#2B5BA8] hover:underline cursor-pointer disabled:opacity-50"
+                                      title="Spin this message off into a separate Lead / RFQ"
+                                    >
+                                      · Split to New Lead
+                                    </button>
+                                  )}
                                   {!isIncoming && (
                                     <span className="flex items-center text-emerald-600 dark:text-emerald-400" title="Delivered to customer">
                                       <CheckCheck className="w-3 h-3" />
@@ -2418,6 +2463,23 @@ export default function LeadDetail() {
                               </div>
 
                               <div className="flex items-center gap-2 shrink-0 text-[11px] text-slate-400 font-medium">
+                                {isIncoming && act.type === "email" && (
+                                  <button
+                                    type="button"
+                                    disabled={splitLeadMutation.isPending}
+                                    onClick={() =>
+                                      splitLeadMutation.mutate({
+                                        subject: act.outcome || act.title || "New Email RFQ",
+                                        body: parsedText,
+                                        channel: "email",
+                                      })
+                                    }
+                                    className="px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-[#2B5BA8] border border-blue-200 text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                                    title="Spin this email off into a brand-new Lead / RFQ"
+                                  >
+                                    + Split to New Lead
+                                  </button>
+                                )}
                                 <span>{timeAgo}</span>
                                 <button
                                   onClick={() => togglePinMutation.mutate(act.id)}

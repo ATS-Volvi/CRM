@@ -24,6 +24,59 @@ async function assignLeadToTeamMembersIfConfigured(leadId: string | null | undef
   }
 }
 
+const EMAIL_SERVICE_PATTERNS: { key: string; re: RegExp }[] = [
+  { key: "portable_cabins", re: /\b(cabin|cabins|porta\s?cabin|portable\s?office|porta\s?toilet|portable\s?toilet|container|prefab|modular)\b/i },
+  { key: "fire_safety", re: /\b(fire\s?fighting|fire\s?alarm|sprinkler|extinguisher|fm200|civil\s?defense|hse|safety\s?system)\b/i },
+  { key: "civil_construction", re: /\b(civil|excavation|concrete|foundation|asphalt|fencing|road\s?work|warehouse\s?build)\b/i },
+  { key: "mep_hvac", re: /\b(hvac|chiller|air\s?condition|electrical|plumbing|mep|switchgear|transformer)\b/i },
+  { key: "power_generators", re: /\b(generator|genset|kva|power\s?rental|diesel\s?generator|light\s?tower)\b/i },
+  { key: "equipment_rental", re: /\b(crane|forklift|boom\s?lift|manlift|scaffolding|heavy\s?equipment)\b/i },
+  { key: "security_cctv", re: /\b(cctv|access\s?control|boom\s?barrier|security\s?system|gate\s?barrier)\b/i }
+];
+
+function detectEmailServiceCategory(text: string): string | null {
+  const s = String(text || "");
+  for (const p of EMAIL_SERVICE_PATTERNS) {
+    if (p.re.test(s)) return p.key;
+  }
+  return null;
+}
+
+export function shouldAutoSplitEmailIntoNewLead(email: { subject?: string; body?: string; rawPayload?: any }, existingLead: any): boolean {
+  if (!existingLead) return false;
+  const subject = String(email.subject || "").trim();
+  const headers: any[] = email.rawPayload?.payload?.headers || [];
+  const hasReplyHeader = headers.some(
+    (h: any) => ["in-reply-to", "references"].includes(String(h?.name || "").toLowerCase()) && String(h?.value || "").trim()
+  );
+
+  // True replies (Re: or In-Reply-To header) always stay on the existing Lead
+  if (/^(re|fwd):/i.test(subject) || hasReplyHeader) {
+    return false;
+  }
+
+  // Brand-new email thread while existing Lead is already Converted or in Site Inspection -> Auto-Split
+  const statusUpper = String(existingLead.status || "").toUpperCase();
+  const siUpper = String(existingLead.siteInspectionStatus || "").toUpperCase();
+  if (
+    statusUpper === "CONVERTED" ||
+    ["REQUESTED", "SCHEDULED", "IN_PROGRESS", "COMPLETED"].includes(siUpper)
+  ) {
+    return true;
+  }
+
+  // Brand-new email thread asking for a DIFFERENT service division -> Auto-Split
+  const newCategory = detectEmailServiceCategory(`${subject} ${email.body || ""}`);
+  const oldCategory = detectEmailServiceCategory(
+    `${existingLead.industry || ""} ${existingLead.sourceDetail || ""} ${existingLead.requirements || ""}`
+  );
+  if (newCategory && oldCategory && newCategory !== oldCategory) {
+    return true;
+  }
+
+  return false;
+}
+
 async function resolveEmailTeamTag(email: any, fallbackEmail?: string | null): Promise<{ tag: string; teamChannel: any }> {
   const candidates = [email?.recipientEmail, fallbackEmail].filter((v): v is string => Boolean(v && String(v).includes("@")));
   for (const addr of candidates) {
@@ -309,17 +362,30 @@ export const runGmailSyncForActiveConfig = async (options?: { isBackground?: boo
 
             let attachedSuccessfully = false;
             if (targetLeadId) {
-              try {
-                await attachEmailToLeadActivity({
-                  leadId: targetLeadId,
-                  subject: email.subject || "Email Received",
-                  body: email.body,
-                  createdById: null,
-                  channelSource: "gmail"
-                });
-                attachedSuccessfully = true;
-              } catch (actErr: any) {
-                console.warn("[gmailController] Activity attach error:", actErr.message);
+              // Smart mid-cycle check: if this is a brand-new email thread for a different service
+              // or while the existing Lead is already in Site Inspection / Converted, auto-split into a new Lead!
+              const existingLead = sequelize.models.Lead
+                ? await sequelize.models.Lead.findByPk(targetLeadId).catch(() => null)
+                : null;
+              const shouldSplit = existingLead ? shouldAutoSplitEmailIntoNewLead(email, existingLead) : false;
+
+              if (shouldSplit) {
+                console.log(
+                  `[gmailController] Auto-splitting new RFQ email ("${email.subject}") from existing Lead ${targetLeadId} into a brand-new Lead.`
+                );
+              } else {
+                try {
+                  await attachEmailToLeadActivity({
+                    leadId: targetLeadId,
+                    subject: email.subject || "Email Received",
+                    body: email.body,
+                    createdById: null,
+                    channelSource: "gmail"
+                  });
+                  attachedSuccessfully = true;
+                } catch (actErr: any) {
+                  console.warn("[gmailController] Activity attach error:", actErr.message);
+                }
               }
             }
 

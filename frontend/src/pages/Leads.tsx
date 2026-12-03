@@ -40,16 +40,17 @@ export default function Leads() {
   const [selectedStatus, setSelectedStatus] = useState<string>("ALL");
   const [selectedChannel, setSelectedChannel] = useState<string>("ALL");
   const [selectedCampaigns, setSelectedCampaigns] = useState<string[]>([]);
-  const [statusFilterTab, setStatusFilterTab] = useState<"all" | "active" | "converted" | "not_converted">("all");
+  const [statusFilterTab, setStatusFilterTab] = useState<"all" | "needs_reply" | "active" | "converted" | "not_converted">("all");
   const [page, setPage] = useState(1);
   const pageSize = 25;
 
   // Fetch Leads with Query Params
   const { data: leadsData, isLoading } = useQuery({
-    queryKey: ["leads-workspace", selectedStatus, selectedChannel, search, selectedCampaigns, page],
+    queryKey: ["leads-workspace", selectedStatus, selectedChannel, search, selectedCampaigns, statusFilterTab, page],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (selectedStatus !== "ALL") params.set("status", selectedStatus);
+      if (statusFilterTab === "needs_reply") params.set("needsReply", "true");
       if (selectedChannel !== "ALL") {
         params.set("channel", selectedChannel);
         params.set("source", selectedChannel);
@@ -319,7 +320,18 @@ export default function Leads() {
               </span>
             </button>
             <button
-              onClick={() => { setStatusFilterTab("active"); setSelectedStatus("ALL"); }}
+              onClick={() => { setStatusFilterTab("needs_reply"); setSelectedStatus("ALL"); setPage(1); }}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                statusFilterTab === "needs_reply"
+                  ? "bg-[#2B5BA8] text-white shadow-xs"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full ${statusFilterTab === "needs_reply" ? "bg-emerald-300 animate-pulse" : "bg-[#2B5BA8]"}`}></span>
+              <span>Needs Reply</span>
+            </button>
+            <button
+              onClick={() => { setStatusFilterTab("active"); setSelectedStatus("ALL"); setPage(1); }}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                 statusFilterTab === "active"
                   ? "bg-emerald-600 text-white shadow-xs"
@@ -495,6 +507,11 @@ export default function Leads() {
                   const displayName = l.company || `${l.firstName || ""} ${l.lastName || ""}`.trim() || "Unnamed Enquiry";
                   const leadRef = l.leadNumber || l.id.slice(0, 8);
                   const firstChar = (l.company || l.firstName || "L")[0].toUpperCase();
+                  const isClosedLead = ["CONVERTED", "NOT_CONVERTED"].includes((l.status || "").toUpperCase());
+                  const hasRecentInbound =
+                    !isClosedLead &&
+                    Boolean(l.lastInboundAt) &&
+                    Date.now() - new Date(l.lastInboundAt).getTime() < 48 * 60 * 60 * 1000;
 
                   return (
                     <tr
@@ -509,8 +526,16 @@ export default function Leads() {
                             {firstChar}
                           </div>
                           <div>
-                            <div className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
-                              {displayName}
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
+                                {displayName}
+                              </span>
+                              {hasRecentInbound && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-blue-50 text-[#2B5BA8] border border-blue-200">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[#2B5BA8] animate-pulse" />
+                                  New Reply
+                                </span>
+                              )}
                             </div>
                             <div className="text-[11px] text-slate-400 font-mono tracking-tight mt-0.5">
                               #{leadRef}

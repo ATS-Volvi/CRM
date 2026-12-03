@@ -94,13 +94,19 @@ export function buildCampaignAttributionSummary(
 
 export const getLeads = async (req: Request, res: Response) => {
   try {
-    const { source, channel, status, search, page, limit, campaignId, campaignIds, campaign } = req.query;
+    const { source, channel, status, search, page, limit, campaignId, campaignIds, campaign, needsReply } = req.query;
     const user = (req as any).user;
     const where: any = {};
+    const isNeedsReply = String(needsReply || "").toLowerCase() === "true";
 
     // Data isolation for Sales Representatives: Only return leads assigned to them
     if (user && (user.role === "sales_rep" || user.role === "salesperson")) {
       where.assignedToId = user.id;
+    }
+
+    if (isNeedsReply) {
+      where.lastInboundAt = { [Op.ne]: null };
+      where.status = { [Op.notIn]: ["CONVERTED", "NOT_CONVERTED"] };
     }
 
     const rawSource = (source || channel)?.toString();
@@ -248,10 +254,15 @@ export const getLeads = async (req: Request, res: Response) => {
             attributes: ["id", "firstName", "lastName", "email", "phone", "role", "sourceChannel", "createdAt"]
           }
         ],
-        order: [
-          ["lastWhatsappAt", "DESC NULLS LAST"],
-          ["createdAt", "DESC"]
-        ],
+        order: isNeedsReply
+          ? [
+              ["lastInboundAt", "DESC"],
+              ["createdAt", "DESC"]
+            ]
+          : [
+              ["lastWhatsappAt", "DESC NULLS LAST"],
+              ["createdAt", "DESC"]
+            ],
         limit: limitNum,
         offset,
         distinct: true // avoid inflated count due to hasMany include
@@ -1425,6 +1436,71 @@ export const requestMissingDetails = async (req: Request, res: Response) => {
       channel: targetChannel 
     });
   } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+};
+
+export const splitLeadFromMessage = async (req: Request, res: Response) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const { subject, body, channel } = req.body || {};
+    const LeadModel = sequelize.models.Lead;
+    const ActivityModel = sequelize.models.Activity;
+    const sourceLead: any = await LeadModel.findByPk(id);
+    if (!sourceLead) {
+      return res.status(404).json({ error: "Source lead not found" });
+    }
+
+    const cleanBody = String(body || "").trim();
+    const cleanSubject = String(subject || "New Customer RFQ").trim();
+    const year = new Date().getFullYear();
+    const count = await LeadModel.count();
+    const suffix = Math.floor(1000 + Math.random() * 9000);
+    const leadNumber = `LD-${year}-${String(count + 1).padStart(5, "0")}-${suffix}`;
+    const newId = crypto.randomUUID();
+
+    const newLead: any = await LeadModel.create({
+      id: newId,
+      leadNumber,
+      firstName: sourceLead.firstName || "Customer",
+      lastName: sourceLead.lastName || "",
+      email: sourceLead.email || null,
+      phone: sourceLead.phone || null,
+      whatsappPhone: sourceLead.whatsappPhone || null,
+      company: sourceLead.company || `${sourceLead.firstName || "Customer"} Org`,
+      customerId: sourceLead.customerId || null,
+      status: "NEW",
+      source: channel === "whatsapp" ? "WhatsApp" : "Gmail Connector",
+      sourceDetail: `Split from ${sourceLead.leadNumber || sourceLead.id} — ${cleanSubject}`,
+      industry: sourceLead.industry || null,
+      city: sourceLead.city || null,
+      requirements: cleanBody || cleanSubject,
+      assignedToId: sourceLead.assignedToId || (req as any).user?.id || null,
+      lastInboundAt: new Date(),
+      intakeStatus: "READY_FOR_ASSIGNMENT"
+    } as any);
+
+    if (ActivityModel && cleanBody) {
+      await ActivityModel.create({
+        id: crypto.randomUUID(),
+        leadId: newId,
+        type: channel === "whatsapp" ? "whatsapp_sms" : "email",
+        outcome: `Split from ${sourceLead.leadNumber || "existing lead"}: ${cleanSubject}`,
+        notes: cleanBody,
+        direction: "inbound",
+        isCompleted: true,
+        createdById: (req as any).user?.id || null
+      } as any).catch(() => {});
+    }
+
+    return res.status(201).json({
+      success: true,
+      id: newLead.id,
+      leadNumber: newLead.leadNumber,
+      lead: newLead
+    });
+  } catch (error: any) {
+    console.error("[leadController] splitLeadFromMessage error:", error);
     return res.status(500).json({ error: error.message });
   }
 };
