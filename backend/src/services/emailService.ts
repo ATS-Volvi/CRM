@@ -245,9 +245,9 @@ export const sendEmail = async (
   throw new Error("Failed to deliver email: No active SMTP or Mailgun transporter connection available.");
 };
 
-export const sendCustomEmail = async (to: string, subject: string, bodyContent: string, leadId?: string) => {
+export const sendCustomEmail = async (to: string, subject: string, bodyContent: string, leadId?: string, replyTo?: string) => {
   const html = getBaseHtmlTemplate(bodyContent.replace(/\n/g, "<br/>"), leadId);
-  return sendEmail(to, subject, html);
+  return sendEmail(to, subject, html, undefined, replyTo);
 };
 
 export const triggerTemplatedEmail = async (templateName: string, to: string, dataObj: Record<string, string>, leadId?: string) => {

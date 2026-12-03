@@ -39,6 +39,25 @@ export async function attachEmailToLeadActivity(params: AttachEmailActivityParam
   const openLead = await Lead.findByPk(params.leadId);
   if (openLead) {
     (openLead as any).lastInboundAt = new Date();
+
+    // Auto-fill missing phone number if the customer replied with one
+    const existingDigits = String((openLead as any).phone || (openLead as any).whatsappPhone || "").replace(/\D/g, "");
+    if (existingDigits.length < 7) {
+      const replyText = cleaned || params.body || "";
+      const phoneMatch = replyText.match(/(?:\+?\d[\d\s\-().]{7,18}\d)/);
+      if (phoneMatch) {
+        const rawCandidate = phoneMatch[0].trim();
+        const candidateDigits = rawCandidate.replace(/\D/g, "");
+        if (candidateDigits.length >= 8 && candidateDigits.length <= 15) {
+          (openLead as any).phone = rawCandidate;
+          (openLead as any).whatsappPhone = rawCandidate;
+          if ((openLead as any).intakeStatus === "COLLECTING_DETAILS" || (openLead as any).intakeStatus === "INCOMPLETE") {
+            (openLead as any).intakeStatus = "READY_FOR_ASSIGNMENT";
+          }
+        }
+      }
+    }
+
     await openLead.save();
 
     if (EmailMessage) {

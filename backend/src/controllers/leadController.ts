@@ -1381,7 +1381,17 @@ export const requestMissingDetails = async (req: Request, res: Response) => {
       const emailSubject = missing.includes("phone") 
         ? "Regarding your enquiry - Contact phone number needed" 
         : "Regarding your enquiry - Additional details needed";
-      await sendCustomEmail(lead.email, emailSubject, message, lead.id);
+      let replyToEmail: string | undefined = undefined;
+      try {
+        const GmailConfig = sequelize.models.GmailConfig;
+        if (GmailConfig) {
+          const gCfg: any = await GmailConfig.findOne();
+          if (gCfg?.connectedEmail && !String(gCfg.encryptedRefreshToken || "").includes("mock_")) {
+            replyToEmail = gCfg.connectedEmail;
+          }
+        }
+      } catch {}
+      await sendCustomEmail(lead.email, emailSubject, message, lead.id, replyToEmail);
       sent = true;
     } else {
       return res.status(400).json({ 
