@@ -565,6 +565,7 @@ export default function LeadDetail() {
   });
 
   const [requestDetailsSuccess, setRequestDetailsSuccess] = useState<string | null>(null);
+  const [dismissedMissingPopup, setDismissedMissingPopup] = useState(false);
   const requestDetailsMutation = useMutation({
     mutationFn: async (channel?: string) => {
       const res = await fetch(`/api/v1/leads/${id}/request-details`, {
@@ -1314,6 +1315,110 @@ export default function LeadDetail() {
 
         </div>
       </div>
+
+      {/* Missing Customer Info Approval Prompt */}
+      {requestDetailsSuccess && (
+        <div className="mb-4 px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center justify-between gap-3 text-xs font-semibold shadow-2xs">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{requestDetailsSuccess}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRequestDetailsSuccess(null)}
+            className="p-1 rounded-lg hover:bg-emerald-100 text-emerald-700 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {missingInfo &&
+        !missingInfo.isComplete &&
+        Array.isArray(missingInfo.missing) &&
+        missingInfo.missing.length > 0 &&
+        !dismissedMissingPopup &&
+        !["CONVERTED", "NOT_CONVERTED"].includes((lead.status || "").toUpperCase()) && (() => {
+          const fieldLabels: Record<string, string> = {
+            phone: "Phone Number",
+            email: "Email Address",
+            name: "Contact Name",
+            company: "Company Name",
+            requirement: "Project Requirement",
+          };
+          const hasValidEmail = Boolean(
+            lead.email && !lead.email.includes("@nexus-temp.com") && !lead.email.includes("unknown_wa_") && lead.email.includes("@")
+          );
+          const hasValidPhone = String(lead.phone || lead.whatsappPhone || "").replace(/\D/g, "").length >= 7;
+          const sendVia = hasValidEmail ? "email" : hasValidPhone ? "whatsapp" : null;
+          return (
+            <div className="mb-4 p-4 rounded-2xl bg-amber-50/90 border border-amber-200/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="p-2 rounded-xl bg-amber-100 text-amber-700 shrink-0 mt-0.5">
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-black text-amber-950">Missing Customer Details</span>
+                    {missingInfo.missing.map((field: string) => (
+                      <span
+                        key={field}
+                        className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-white text-amber-800 border border-amber-300"
+                      >
+                        {fieldLabels[field] || field}
+                      </span>
+                    ))}
+                    {missingInfo.intakeMessageCount > 0 && (
+                      <span className="text-[10px] font-bold text-amber-700">
+                        · Requested {missingInfo.intakeMessageCount}x
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-amber-900/80">
+                    {sendVia === "email"
+                      ? `Approve to send an email to ${lead.email} asking for the missing details.`
+                      : sendVia === "whatsapp"
+                      ? `Approve to send a WhatsApp message to ${lead.phone || lead.whatsappPhone} asking for the missing details.`
+                      : "Add a contact email or phone number to request missing details from this customer."}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                {sendVia && (
+                  <button
+                    type="button"
+                    disabled={requestDetailsMutation.isPending}
+                    onClick={() => requestDetailsMutation.mutate(sendVia)}
+                    className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  >
+                    {requestDetailsMutation.isPending ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : sendVia === "email" ? (
+                      <Mail className="w-3.5 h-3.5" />
+                    ) : (
+                      <Send className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {requestDetailsMutation.isPending
+                        ? "Sending..."
+                        : sendVia === "email"
+                        ? "Approve & Send Email"
+                        : "Approve & Send WhatsApp"}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDismissedMissingPopup(true)}
+                  className="p-2 rounded-xl bg-white/80 hover:bg-white border border-amber-200 text-amber-700 cursor-pointer"
+                  title="Dismiss"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          );
+        })()}
 
       {/* 4. Unified Lead Intelligence & Playbook Hub (Option 1) */}
       <LeadIntelligenceHub
