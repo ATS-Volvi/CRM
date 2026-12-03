@@ -52,6 +52,7 @@ export const getAuthUrl = (): string => {
   const oauth2Client = getOAuthClient();
   return oauth2Client.generateAuthUrl({
     access_type: "offline",
+    include_granted_scopes: true,
     scope: [
       "https://www.googleapis.com/auth/gmail.modify",
       "https://www.googleapis.com/auth/userinfo.email"
@@ -71,6 +72,14 @@ export const exchangeCodeForTokens = async (code: string) => {
 
   const oauth2Client = getOAuthClient();
   const { tokens } = await oauth2Client.getToken(code);
+
+  const grantedScope = String(tokens.scope || "");
+  if (grantedScope && !grantedScope.includes("gmail")) {
+    throw new Error(
+      "Gmail permission checkbox was not ticked on Google's consent screen. Please click Connect Gmail Account again and tick the Gmail checkbox."
+    );
+  }
+
   oauth2Client.setCredentials(tokens);
 
   // Retrieve user email
