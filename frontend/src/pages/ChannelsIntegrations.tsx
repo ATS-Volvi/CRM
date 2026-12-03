@@ -18,6 +18,7 @@ import {
   Trash2,
   Users,
   Building2,
+  Pencil,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { MasterDataNav } from "../components/MasterDataNav";
@@ -67,15 +68,17 @@ export default function ChannelsIntegrations() {
   const [showCodeInput, setShowCodeInput] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Add Team WhatsApp Number form state
+  // Add / Edit Team WhatsApp Number form state
   const [showAddTeamForm, setShowAddTeamForm] = useState(false);
+  const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
   const [newTeamScope, setNewTeamScope] = useState<ChannelScope>("specific_team");
   const [newTeamName, setNewTeamName] = useState("");
   const [newTeamPhone, setNewTeamPhone] = useState("");
   const [newTeamMemberIds, setNewTeamMemberIds] = useState<string[]>([]);
 
-  // Add Team Email Inbox form state
+  // Add / Edit Team Email Inbox form state
   const [showAddEmailForm, setShowAddEmailForm] = useState(false);
+  const [editingEmailId, setEditingEmailId] = useState<string | null>(null);
   const [newEmailScope, setNewEmailScope] = useState<ChannelScope>("specific_team");
   const [newEmailTeamName, setNewEmailTeamName] = useState("");
   const [newEmailAddress, setNewEmailAddress] = useState("");
@@ -161,6 +164,25 @@ export default function ChannelsIntegrations() {
     },
   });
 
+  const resetTeamForm = () => {
+    setEditingTeamId(null);
+    setNewTeamScope("specific_team");
+    setNewTeamName("");
+    setNewTeamPhone("");
+    setNewTeamMemberIds([]);
+    setShowAddTeamForm(false);
+  };
+
+  const handleStartEditTeam = (team: TeamWhatsAppNumber) => {
+    const isAll = team.scope === "all_teams" || team.teamName === "All Teams (Company-Wide)";
+    setEditingTeamId(team.id);
+    setNewTeamScope(isAll ? "all_teams" : "specific_team");
+    setNewTeamName(isAll ? "" : team.teamName);
+    setNewTeamPhone(team.phoneNumber);
+    setNewTeamMemberIds(Array.isArray(team.memberIds) ? team.memberIds : []);
+    setShowAddTeamForm(true);
+  };
+
   const handleAddTeam = () => {
     if (!newTeamPhone.trim()) return;
     if (newTeamScope === "specific_team" && !newTeamName.trim()) return;
@@ -168,24 +190,36 @@ export default function ChannelsIntegrations() {
     const pickedNames = pickedMembers
       .map((id) => salesReps.find((r) => r.id === id)?.name)
       .filter((n): n is string => Boolean(n));
-    const nextEntry: TeamWhatsAppNumber = {
-      id: `team-${Date.now()}`,
-      scope: newTeamScope,
-      teamName: newTeamScope === "all_teams" ? "All Teams (Company-Wide)" : newTeamName.trim(),
-      phoneNumber: newTeamPhone.trim(),
-      memberIds: pickedMembers,
-      memberNames: pickedNames,
-      isActive: true,
-      isDefault: teamNumbers.length === 0,
-    };
-    saveTeamsMutation.mutate([...teamNumbers, nextEntry], {
-      onSuccess: () => {
-        setNewTeamScope("specific_team");
-        setNewTeamName("");
-        setNewTeamPhone("");
-        setNewTeamMemberIds([]);
-        setShowAddTeamForm(false);
-      },
+
+    const updatedList = editingTeamId
+      ? teamNumbers.map((t) =>
+          t.id === editingTeamId
+            ? {
+                ...t,
+                scope: newTeamScope,
+                teamName: newTeamScope === "all_teams" ? "All Teams (Company-Wide)" : newTeamName.trim(),
+                phoneNumber: newTeamPhone.trim(),
+                memberIds: pickedMembers,
+                memberNames: pickedNames,
+              }
+            : t
+        )
+      : [
+          ...teamNumbers,
+          {
+            id: `team-${Date.now()}`,
+            scope: newTeamScope,
+            teamName: newTeamScope === "all_teams" ? "All Teams (Company-Wide)" : newTeamName.trim(),
+            phoneNumber: newTeamPhone.trim(),
+            memberIds: pickedMembers,
+            memberNames: pickedNames,
+            isActive: true,
+            isDefault: teamNumbers.length === 0,
+          },
+        ];
+
+    saveTeamsMutation.mutate(updatedList, {
+      onSuccess: () => resetTeamForm(),
     });
   };
 
@@ -245,6 +279,25 @@ export default function ChannelsIntegrations() {
     },
   });
 
+  const resetEmailForm = () => {
+    setEditingEmailId(null);
+    setNewEmailScope("specific_team");
+    setNewEmailTeamName("");
+    setNewEmailAddress("");
+    setNewEmailMemberIds([]);
+    setShowAddEmailForm(false);
+  };
+
+  const handleStartEditEmail = (inbox: TeamEmailInbox) => {
+    const isAll = inbox.scope === "all_teams" || inbox.teamName === "All Teams (Company-Wide)";
+    setEditingEmailId(inbox.id);
+    setNewEmailScope(isAll ? "all_teams" : "specific_team");
+    setNewEmailTeamName(isAll ? "" : inbox.teamName);
+    setNewEmailAddress(inbox.emailAddress);
+    setNewEmailMemberIds(Array.isArray(inbox.memberIds) ? inbox.memberIds : []);
+    setShowAddEmailForm(true);
+  };
+
   const handleAddEmail = () => {
     const trimmedEmail = newEmailAddress.trim().toLowerCase();
     if (!trimmedEmail || !trimmedEmail.includes("@")) return;
@@ -253,24 +306,36 @@ export default function ChannelsIntegrations() {
     const pickedNames = pickedMembers
       .map((id) => salesReps.find((r) => r.id === id)?.name)
       .filter((n): n is string => Boolean(n));
-    const nextEntry: TeamEmailInbox = {
-      id: `email-${Date.now()}`,
-      emailAddress: trimmedEmail,
-      scope: newEmailScope,
-      teamName: newEmailScope === "all_teams" ? "All Teams (Company-Wide)" : newEmailTeamName.trim(),
-      memberIds: pickedMembers,
-      memberNames: pickedNames,
-      isActive: true,
-      isDefault: teamEmails.length === 0,
-    };
-    saveEmailsMutation.mutate([...teamEmails, nextEntry], {
-      onSuccess: () => {
-        setNewEmailScope("specific_team");
-        setNewEmailTeamName("");
-        setNewEmailAddress("");
-        setNewEmailMemberIds([]);
-        setShowAddEmailForm(false);
-      },
+
+    const updatedList = editingEmailId
+      ? teamEmails.map((e) =>
+          e.id === editingEmailId
+            ? {
+                ...e,
+                emailAddress: trimmedEmail,
+                scope: newEmailScope,
+                teamName: newEmailScope === "all_teams" ? "All Teams (Company-Wide)" : newEmailTeamName.trim(),
+                memberIds: pickedMembers,
+                memberNames: pickedNames,
+              }
+            : e
+        )
+      : [
+          ...teamEmails,
+          {
+            id: `email-${Date.now()}`,
+            emailAddress: trimmedEmail,
+            scope: newEmailScope,
+            teamName: newEmailScope === "all_teams" ? "All Teams (Company-Wide)" : newEmailTeamName.trim(),
+            memberIds: pickedMembers,
+            memberNames: pickedNames,
+            isActive: true,
+            isDefault: teamEmails.length === 0,
+          },
+        ];
+
+    saveEmailsMutation.mutate(updatedList, {
+      onSuccess: () => resetEmailForm(),
     });
   };
 
@@ -485,7 +550,14 @@ export default function ChannelsIntegrations() {
               {isAdmin && (
                 <button
                   type="button"
-                  onClick={() => setShowAddTeamForm((v) => !v)}
+                  onClick={() => {
+                    if (showAddTeamForm && !editingTeamId) {
+                      resetTeamForm();
+                    } else {
+                      resetTeamForm();
+                      setShowAddTeamForm(true);
+                    }
+                  }}
                   className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -494,11 +566,13 @@ export default function ChannelsIntegrations() {
               )}
             </div>
 
-            {/* Add New Team Number Inline Form */}
+            {/* Add / Edit Team Number Inline Form */}
             {showAddTeamForm && (
               <div className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <p className="font-black text-emerald-950 text-[11px] uppercase tracking-wider">New WhatsApp Number</p>
+                  <p className="font-black text-emerald-950 text-[11px] uppercase tracking-wider">
+                    {editingTeamId ? "Edit WhatsApp Number & Members" : "New WhatsApp Number"}
+                  </p>
                   <div className="inline-flex items-center bg-white p-0.5 rounded-lg border border-emerald-200">
                     <button
                       type="button"
@@ -563,7 +637,7 @@ export default function ChannelsIntegrations() {
                         <p className="text-[10px] font-bold text-emerald-900/80 uppercase tracking-wider">
                           Team Members (leads route round-robin only to selected reps)
                         </p>
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1">
                           {salesReps.map((rep) => {
                             const selected = newTeamMemberIds.includes(rep.id);
                             return (
@@ -591,7 +665,7 @@ export default function ChannelsIntegrations() {
                 <div className="flex items-center justify-end gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setShowAddTeamForm(false)}
+                    onClick={resetTeamForm}
                     className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold text-xs cursor-pointer"
                   >
                     Cancel
@@ -606,7 +680,7 @@ export default function ChannelsIntegrations() {
                     }
                     className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs cursor-pointer"
                   >
-                    Save
+                    {editingTeamId ? "Save Changes" : "Save"}
                   </button>
                 </div>
               </div>
@@ -658,7 +732,7 @@ export default function ChannelsIntegrations() {
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => handleToggleTeamActive(team.id)}
@@ -670,6 +744,16 @@ export default function ChannelsIntegrations() {
                       >
                         {team.isActive ? "Active" : "Paused"}
                       </button>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditTeam(team)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+                          title="Edit team & members"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       {isAdmin && teamNumbers.length > 1 && (
                         <button
                           type="button"
@@ -745,7 +829,14 @@ export default function ChannelsIntegrations() {
                   {isAdmin && (
                     <button
                       type="button"
-                      onClick={() => setShowAddEmailForm((v) => !v)}
+                      onClick={() => {
+                        if (showAddEmailForm && !editingEmailId) {
+                          resetEmailForm();
+                        } else {
+                          resetEmailForm();
+                          setShowAddEmailForm(true);
+                        }
+                      }}
                       className="px-3 py-1.5 rounded-xl bg-[#2B5BA8] hover:bg-[#234b8c] text-white text-xs font-bold flex items-center gap-1 cursor-pointer shadow-2xs"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -755,11 +846,13 @@ export default function ChannelsIntegrations() {
                 </div>
               </div>
 
-              {/* Add New Team Email Inline Form */}
+              {/* Add / Edit Team Email Inline Form */}
               {showAddEmailForm && (
                 <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2.5 text-xs">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <p className="font-black text-slate-900 text-[11px] uppercase tracking-wider">New Email Inbox</p>
+                    <p className="font-black text-slate-900 text-[11px] uppercase tracking-wider">
+                      {editingEmailId ? "Edit Email Inbox & Members" : "New Email Inbox"}
+                    </p>
                     <div className="inline-flex items-center bg-white p-0.5 rounded-lg border border-blue-200">
                       <button
                         type="button"
@@ -824,7 +917,7 @@ export default function ChannelsIntegrations() {
                           <p className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">
                             Team Members (leads route round-robin only to selected reps)
                           </p>
-                          <div className="flex flex-wrap gap-1.5">
+                          <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1">
                             {salesReps.map((rep) => {
                               const selected = newEmailMemberIds.includes(rep.id);
                               return (
@@ -852,7 +945,7 @@ export default function ChannelsIntegrations() {
                   <div className="flex items-center justify-end gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setShowAddEmailForm(false)}
+                      onClick={resetEmailForm}
                       className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold text-xs cursor-pointer"
                     >
                       Cancel
@@ -867,7 +960,7 @@ export default function ChannelsIntegrations() {
                       }
                       className="px-3.5 py-1.5 rounded-lg bg-[#2B5BA8] hover:bg-[#234b8c] disabled:opacity-50 text-white font-bold text-xs cursor-pointer"
                     >
-                      Save
+                      {editingEmailId ? "Save Changes" : "Save"}
                     </button>
                   </div>
                 </div>
@@ -920,7 +1013,7 @@ export default function ChannelsIntegrations() {
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
                             onClick={() => handleToggleEmailActive(inbox.id)}
@@ -932,6 +1025,16 @@ export default function ChannelsIntegrations() {
                           >
                             {inbox.isActive ? "Active" : "Paused"}
                           </button>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => handleStartEditEmail(inbox)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-[#2B5BA8] hover:bg-blue-50 cursor-pointer"
+                              title="Edit email & members"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           {isAdmin && (
                             <button
                               type="button"
