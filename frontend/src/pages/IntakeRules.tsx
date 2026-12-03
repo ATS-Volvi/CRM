@@ -69,8 +69,8 @@ export default function IntakeRules() {
   const { data, isLoading } = useQuery({
     queryKey: ["aiIntakeSettings"],
     queryFn: async () => {
-      const res = await apiClient.get("/whatsapp/intake-settings");
-      return (res.data?.settings || DEFAULT_SETTINGS) as IntakeSettings;
+      const res = await apiClient.get("/api/v1/whatsapp/intake-settings");
+      return (res?.settings || DEFAULT_SETTINGS) as IntakeSettings;
     },
   });
 
@@ -80,8 +80,9 @@ export default function IntakeRules() {
 
   const saveMutation = useMutation({
     mutationFn: async (payload: IntakeSettings) => {
-      const res = await apiClient.put("/whatsapp/intake-settings", payload);
-      return res.data?.settings as IntakeSettings;
+      const res = await apiClient.put("/api/v1/whatsapp/intake-settings", payload);
+      if (!res?.settings) throw new Error("Failed to save intake settings.");
+      return res.settings as IntakeSettings;
     },
     onSuccess: (saved) => {
       if (saved) setForm(saved);
@@ -90,14 +91,13 @@ export default function IntakeRules() {
       showToast("success", "AI Intake Rules saved and applied live.");
     },
     onError: (err: any) => {
-      showToast("error", err?.response?.data?.error || err?.message || "Failed to save intake settings.");
+      showToast("error", err?.message || "Failed to save intake settings.");
     },
   });
 
   const sweepMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiClient.post("/whatsapp/intake-sessions/sweep");
-      return res.data;
+      return await apiClient.post("/api/v1/whatsapp/intake-sessions/sweep");
     },
     onSuccess: (res) => {
       showToast(

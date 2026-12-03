@@ -24,7 +24,6 @@ import { MasterDataNav } from "../components/MasterDataNav";
 import { WhatsAppDiagnosticsModal } from "../components/WhatsAppDiagnosticsModal";
 import { DealAssignmentSettingsCard } from "../components/DealAssignmentSettingsCard";
 import { CommissionSplitAndTiersCard } from "../components/CommissionSplitAndTiersCard";
-import { apiClient } from "../lib/apiClient";
 
 type ChannelScope = "all_teams" | "specific_team";
 
@@ -85,23 +84,39 @@ export default function ChannelsIntegrations() {
   const { data: teamNumbers = [] } = useQuery<TeamWhatsAppNumber[]>({
     queryKey: ["whatsappTeamNumbers"],
     queryFn: async () => {
-      const res = await apiClient.get("/whatsapp/team-numbers");
-      return Array.isArray(res.data?.teams) ? res.data.teams : [];
+      const res = await fetch("/api/v1/whatsapp/team-numbers", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data?.teams) ? data.teams : [];
     },
     enabled: Boolean(token),
   });
 
   const saveTeamsMutation = useMutation({
     mutationFn: async (nextTeams: TeamWhatsAppNumber[]) => {
-      const res = await apiClient.put("/whatsapp/team-numbers", { teams: nextTeams });
-      return (res.data?.teams || nextTeams) as TeamWhatsAppNumber[];
+      const res = await fetch("/api/v1/whatsapp/team-numbers", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ teams: nextTeams }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.error || "Failed to update team numbers.");
+      }
+      const data = await res.json();
+      return (data?.teams || nextTeams) as TeamWhatsAppNumber[];
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["whatsappTeamNumbers"] });
       showToast("Team WhatsApp numbers updated.");
     },
     onError: (err: any) => {
-      showToast(err?.response?.data?.error || err?.message || "Failed to update team numbers.");
+      showToast(err?.message || "Failed to update team numbers.");
     },
   });
 
@@ -146,23 +161,39 @@ export default function ChannelsIntegrations() {
   const { data: teamEmails = [] } = useQuery<TeamEmailInbox[]>({
     queryKey: ["teamEmailInboxes"],
     queryFn: async () => {
-      const res = await apiClient.get("/whatsapp/team-emails");
-      return Array.isArray(res.data?.emails) ? res.data.emails : [];
+      const res = await fetch("/api/v1/whatsapp/team-emails", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data?.emails) ? data.emails : [];
     },
     enabled: Boolean(token),
   });
 
   const saveEmailsMutation = useMutation({
     mutationFn: async (nextEmails: TeamEmailInbox[]) => {
-      const res = await apiClient.put("/whatsapp/team-emails", { emails: nextEmails });
-      return (res.data?.emails || nextEmails) as TeamEmailInbox[];
+      const res = await fetch("/api/v1/whatsapp/team-emails", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ emails: nextEmails }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.error || "Failed to update team email inboxes.");
+      }
+      const data = await res.json();
+      return (data?.emails || nextEmails) as TeamEmailInbox[];
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["teamEmailInboxes"] });
       showToast("Team email inboxes updated.");
     },
     onError: (err: any) => {
-      showToast(err?.response?.data?.error || err?.message || "Failed to update team email inboxes.");
+      showToast(err?.message || "Failed to update team email inboxes.");
     },
   });
 
@@ -217,8 +248,12 @@ export default function ChannelsIntegrations() {
   const { data: intakeSettings } = useQuery({
     queryKey: ["aiIntakeSettings"],
     queryFn: async () => {
-      const res = await apiClient.get("/whatsapp/intake-settings");
-      return res.data?.settings || null;
+      const res = await fetch("/api/v1/whatsapp/intake-settings", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data?.settings || null;
     },
     enabled: Boolean(token),
   });

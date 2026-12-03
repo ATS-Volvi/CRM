@@ -213,8 +213,7 @@ export default function HeldEmails() {
 
   const sweepWaMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiClient.post("/whatsapp/intake-sessions/sweep");
-      return res.data;
+      return await apiClient.post("/api/v1/whatsapp/intake-sessions/sweep");
     },
     onSuccess: (res) => {
       showNotification(
