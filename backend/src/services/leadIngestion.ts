@@ -396,29 +396,11 @@ export async function processGmailConnector() {
   
   try {
     const config = await GmailConfig.findOne();
-    if (config) {
-      console.log(`[CONNECTOR] Gmail Ingest running via real API connected to ${config.connectedEmail}`);
-      const decrypted = decryptToken(config.encryptedRefreshToken);
-      const emails = await fetchUnreadEmails(decrypted);
-      
-      let lastIngestedId = null;
-      for (const email of emails) {
-        lastIngestedId = await ingestLead({
-          firstName: email.senderName.split(" ")[0] || "Unknown",
-          lastName: email.senderName.split(" ").slice(1).join(" ") || "Sender",
-          email: email.senderEmail,
-          phone: email.phone,
-          company: email.senderName + " Org",
-          source: "Gmail Connector",
-          sourceDetail: `Email Subject: ${email.subject}`,
-          message: email.body,
-          rawPayload: email.rawPayload
-        });
-      }
-      
-      config.lastSyncedAt = new Date();
-      await config.save();
-      return lastIngestedId;
+    if (config && !String(config.encryptedRefreshToken || "").includes("mock_")) {
+      console.log(`[CONNECTOR] Delegating real Gmail ingest for ${config.connectedEmail} to AI-gated Gmail sync`);
+      const { runGmailSyncForActiveConfig } = require("../controllers/gmailController");
+      await runGmailSyncForActiveConfig({ isBackground: true });
+      return null;
     }
   } catch (err) {
     console.error("[CONNECTOR] Real Gmail API ingest failed:", err);

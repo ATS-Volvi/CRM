@@ -1,10 +1,9 @@
-import { processGmailConnector, processMetaConnector, processLinkedInConnector } from "./leadIngestion";
+import { processMetaConnector, processLinkedInConnector } from "./leadIngestion";
 
 export async function runPolledConnectors() {
   try {
     console.log("[CONNECTOR SCHEDULER] Running polled connectors...");
     await Promise.allSettled([
-      processGmailConnector(),
       processMetaConnector(),
       processLinkedInConnector()
     ]);
