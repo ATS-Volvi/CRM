@@ -43,7 +43,7 @@ const getOAuthClient = () => {
   const client = new google.auth.OAuth2(
     process.env.GMAIL_CLIENT_ID || "MOCK_CLIENT_ID",
     process.env.GMAIL_CLIENT_SECRET || "MOCK_CLIENT_SECRET",
-    process.env.GMAIL_REDIRECT_URI || "http://localhost:5173/settings"
+    process.env.GMAIL_REDIRECT_URI || "http://localhost:5173/master-data/channels"
   );
   return client;
 };

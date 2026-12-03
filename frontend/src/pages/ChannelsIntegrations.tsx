@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   MessageCircle,
@@ -61,6 +61,8 @@ interface SalesRepOption {
 export default function ChannelsIntegrations() {
   const { token, user } = useAuth();
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const handledOAuthCodeRef = useRef<string | null>(null);
   const [activeSubTab, setActiveSubTab] = useState<"channels" | "routing">("channels");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
@@ -447,6 +449,21 @@ export default function ChannelsIntegrations() {
     },
   });
 
+  // Auto-complete Google OAuth when redirected back with ?code=...
+  useEffect(() => {
+    const code = searchParams.get("code");
+    if (code && token && handledOAuthCodeRef.current !== code) {
+      handledOAuthCodeRef.current = code;
+      connectGmailMutation.mutate(code);
+      const next = new URLSearchParams(searchParams);
+      next.delete("code");
+      next.delete("scope");
+      next.delete("authuser");
+      next.delete("prompt");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, token]);
+
   const handleStartGmailAuth = async () => {
     try {
       const res = await fetch("/api/v1/gmail/auth", {
@@ -454,8 +471,7 @@ export default function ChannelsIntegrations() {
       });
       const data = await res.json();
       if (data.url && data.url.includes("google.com") && !data.url.includes("MOCK_CLIENT_ID")) {
-        window.open(data.url, "_blank", "width=600,height=700");
-        setShowCodeInput(true);
+        window.location.href = data.url;
       } else {
         connectGmailMutation.mutate(`mock_code_${Date.now()}`);
       }
