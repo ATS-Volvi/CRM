@@ -1317,22 +1317,6 @@ export default function LeadDetail() {
       </div>
 
       {/* Missing Customer Info Approval Prompt */}
-      {requestDetailsSuccess && (
-        <div className="mb-4 px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center justify-between gap-3 text-xs font-semibold shadow-2xs">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>{requestDetailsSuccess}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setRequestDetailsSuccess(null)}
-            className="p-1 rounded-lg hover:bg-emerald-100 text-emerald-700 cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
       {missingInfo &&
         !missingInfo.isComplete &&
         Array.isArray(missingInfo.missing) &&
