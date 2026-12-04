@@ -147,6 +147,7 @@ import {
   uploadCampaignAsset,
   serveCampaignAsset,
   sendTestCampaignEmail,
+  generateCampaignPosterHandler,
   getWhatsAppTemplatesHandler
 } from "../controllers/campaignMessageController";
 
@@ -1042,6 +1043,12 @@ router.post(
   authMiddleware,
   requireAdminOrManager,
   sendTestCampaignEmail
+);
+router.post(
+  "/campaigns/:id/messages/generate-poster",
+  authMiddleware,
+  requireAdminOrManager,
+  generateCampaignPosterHandler
 );
 router.get("/campaigns/:id/messages/whatsapp-templates", authMiddleware, requireAdminOrManager, getWhatsAppTemplatesHandler);
 router.get("/campaigns/:id/messages/:messageId", authMiddleware, requireAdminOrManager, getCampaignMessageById);

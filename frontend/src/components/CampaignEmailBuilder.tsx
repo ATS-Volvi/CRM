@@ -375,6 +375,13 @@ export function CampaignEmailBuilder({
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
+  // ElevenLabs AI Poster Generator state
+  const [aiOpenBlockId, setAiOpenBlockId] = useState<string | null>(null);
+  const [aiPrompt, setAiPrompt] = useState<string>("");
+  const [aiStyle, setAiStyle] = useState<"dark_promo" | "clean_corporate" | "festival_sale" | "product_showcase">("dark_promo");
+  const [aiAspectRatio, setAiAspectRatio] = useState<"3:4" | "1:1" | "16:9" | "4:5">("3:4");
+  const [isGeneratingAi, setIsGeneratingAi] = useState<boolean>(false);
+
   // Send Test Email state
   const [testEmail, setTestEmail] = useState(defaultTestEmail || "");
   const [isSendingTest, setIsSendingTest] = useState(false);
@@ -446,6 +453,35 @@ export function CampaignEmailBuilder({
       setUploadError(err?.message || "Failed to upload poster image");
     } finally {
       setUploadingBlockId(null);
+    }
+  };
+
+  const handleGenerateAiPoster = async (blockId: string) => {
+    if (!aiPrompt.trim()) {
+      setUploadError("Describe the poster you want ElevenLabs to create (e.g. Black Friday Sale — 20% Off Porta Cabins).");
+      return;
+    }
+    setIsGeneratingAi(true);
+    setUploadError(null);
+    setUploadNotice(null);
+    try {
+      const res = await campaignsApi.generateCampaignPoster(campaignId, {
+        prompt: aiPrompt.trim(),
+        style: aiStyle,
+        aspectRatio: aiAspectRatio,
+        brandName: builderState.brandName || "FACE"
+      });
+      updateBlock(blockId, { imageUrl: res.url });
+      setAiOpenBlockId(null);
+      if (res.isLocalhost) {
+        setUploadNotice(
+          "Poster generated via ElevenLabs! Note: Localhost images preview here and load publicly in Gmail once deployed on Render."
+        );
+      }
+    } catch (err: any) {
+      setUploadError(err?.message || "Failed to generate poster with ElevenLabs");
+    } finally {
+      setIsGeneratingAi(false);
     }
   };
 
@@ -662,7 +698,7 @@ export function CampaignEmailBuilder({
                     {/* Poster Block Controls */}
                     {block.type === "poster" && (
                       <div className="space-y-2">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
                           <input
                             ref={(el) => {
                               fileInputRefs.current[block.id] = el;
@@ -687,7 +723,21 @@ export function CampaignEmailBuilder({
                             ) : (
                               <Upload className="w-3.5 h-3.5" />
                             )}
-                            <span>Upload Poster</span>
+                            <span>Upload</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAiOpenBlockId((prev) => (prev === block.id ? null : block.id))
+                            }
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold text-xs shrink-0 cursor-pointer border transition-all ${
+                              aiOpenBlockId === block.id
+                                ? "bg-slate-900 text-white border-slate-900 dark:bg-emerald-600 dark:border-emerald-600"
+                                : "bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800"
+                            }`}
+                          >
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span>AI Poster</span>
                           </button>
                           <input
                             type="text"
@@ -697,6 +747,90 @@ export function CampaignEmailBuilder({
                             className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100"
                           />
                         </div>
+
+                        {/* Inline ElevenLabs AI Poster Generator Drawer */}
+                        {aiOpenBlockId === block.id && (
+                          <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/80 space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[11px] font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
+                                <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                                Generate Poster with ElevenLabs AI
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setAiOpenBlockId(null)}
+                                className="text-[10px] font-semibold text-slate-500 hover:text-slate-700 cursor-pointer"
+                              >
+                                Close
+                              </button>
+                            </div>
+                            <textarea
+                              rows={2}
+                              value={aiPrompt}
+                              onChange={(e) => setAiPrompt(e.target.value)}
+                              placeholder="Describe your poster (e.g. Black Friday Sale on Modular Office Cabins — Flat 20% Off, Ends Sunday, dark luxury style)"
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                            />
+                            <div className="flex items-center justify-between flex-wrap gap-2">
+                              <div className="flex items-center gap-1 flex-wrap">
+                                {[
+                                  { id: "dark_promo" as const, label: "Dark Promo" },
+                                  { id: "clean_corporate" as const, label: "Corporate" },
+                                  { id: "festival_sale" as const, label: "Festival" },
+                                  { id: "product_showcase" as const, label: "Product" }
+                                ].map((s) => (
+                                  <button
+                                    key={s.id}
+                                    type="button"
+                                    onClick={() => setAiStyle(s.id)}
+                                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border cursor-pointer ${
+                                      aiStyle === s.id
+                                        ? "bg-slate-900 text-white border-slate-900"
+                                        : "bg-white text-slate-600 border-slate-200"
+                                    }`}
+                                  >
+                                    {s.label}
+                                  </button>
+                                ))}
+                              </div>
+                              <div className="flex items-center gap-1">
+                                {(["3:4", "1:1", "16:9"] as const).map((ratio) => (
+                                  <button
+                                    key={ratio}
+                                    type="button"
+                                    onClick={() => setAiAspectRatio(ratio)}
+                                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border cursor-pointer ${
+                                      aiAspectRatio === ratio
+                                        ? "bg-emerald-700 text-white border-emerald-700"
+                                        : "bg-white text-slate-600 border-slate-200"
+                                    }`}
+                                  >
+                                    {ratio}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={isGeneratingAi || !aiPrompt.trim()}
+                              onClick={() => handleGenerateAiPoster(block.id)}
+                              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs cursor-pointer"
+                            >
+                              {isGeneratingAi ? (
+                                <>
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  <span>Generating poster with ElevenLabs (10–25s)...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                  <span>Generate Poster</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        )}
+
                         <div className="flex items-center gap-2">
                           <Link2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <input

@@ -452,6 +452,37 @@ export const campaignsApi = {
       throw new Error(errorText);
     }
     return res.json();
+  },
+
+  generateCampaignPoster: async (
+    campaignId: string,
+    payload: {
+      prompt: string;
+      style?: "dark_promo" | "clean_corporate" | "festival_sale" | "product_showcase";
+      aspectRatio?: "3:4" | "1:1" | "16:9" | "4:5";
+      brandName?: string;
+    }
+  ): Promise<{
+    filename: string;
+    url: string;
+    relativeUrl: string;
+    isLocalhost: boolean;
+    modelId: string;
+    generationId: string;
+  }> => {
+    const res = await apiClient(`/api/v1/campaigns/${campaignId}/messages/generate-poster`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      let errorText = `Failed to generate poster (${res.status})`;
+      try {
+        const err = await res.json();
+        if (err?.error || err?.message) errorText = err.error || err.message;
+      } catch {}
+      throw new Error(errorText);
+    }
+    return res.json();
   }
 };
 

@@ -21,6 +21,7 @@ import {
 } from "../services/campaignMessageService";
 import { sendEmail } from "../services/emailService";
 import { getFileStorage } from "../services/fileStorage";
+import { generateElevenLabsPoster } from "../services/elevenLabsPosterService";
 import { listWhatsAppTemplates } from "../services/whatsappTemplateService";
 
 const validateAudienceFilterCampaigns = async (
@@ -831,6 +832,41 @@ export const sendTestCampaignEmail = async (req: Request, res: Response) => {
   } catch (error: any) {
     console.error("[sendTestCampaignEmail] Error:", error?.message || error);
     return res.status(500).json({ error: error?.message || "Failed to send test email" });
+  }
+};
+
+export const generateCampaignPosterHandler = async (req: Request, res: Response) => {
+  try {
+    const { prompt, style, aspectRatio, brandName } = req.body || {};
+    const result = await generateElevenLabsPoster({
+      prompt: String(prompt || ""),
+      style,
+      aspectRatio,
+      brandName: brandName ? String(brandName) : "FACE"
+    });
+
+    const reqProto = (req.headers["x-forwarded-proto"] as string)?.split(",")[0]?.trim() || req.protocol || "http";
+    const reqHost = (req.headers["x-forwarded-host"] as string)?.split(",")[0]?.trim() || req.get("host") || "localhost:5506";
+    const configuredBase = (process.env.BASE_URL || "").trim().replace(/\/+$/, "");
+    const publicBase = configuredBase || `${reqProto}://${reqHost}`;
+    const fullUrl = `${publicBase}${result.relativeUrl}`;
+    const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(fullUrl);
+
+    return res.status(201).json({
+      filename: result.filename,
+      url: fullUrl,
+      relativeUrl: result.relativeUrl,
+      isLocalhost,
+      modelId: result.modelId,
+      generationId: result.generationId,
+      contentType: result.contentType,
+      size: result.size
+    });
+  } catch (error: any) {
+    const msg = error?.message || "Failed to generate poster with ElevenLabs";
+    const status = msg.includes("ELEVENLABS_API_KEY") || msg.includes("short description") ? 400 : 502;
+    console.error("[generateCampaignPosterHandler] Error:", msg);
+    return res.status(status).json({ error: msg });
   }
 };
 
