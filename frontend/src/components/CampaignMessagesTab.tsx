@@ -228,9 +228,7 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
     setFormTemplateSid("");
     setFormTemplateVariables([{ key: "1", value: "" }]);
     setFormSubject("");
-    setFormBodyHtml(
-      `<p>Hi {{firstName}},</p>\n<p>We're excited to reach out regarding our latest offerings for {{company}}.</p>\n<p>Let us know if you have a few minutes for a quick chat.</p>\n<p>Best regards,<br/>The Team</p>`
-    );
+    setFormBodyHtml("");
     setFormStatuses(["NEW", "CONTACTED", "QUALIFIED"]);
     setFormMinScore("");
     setFormMaxScore("");
