@@ -1518,7 +1518,7 @@ export default function CampaignDetail() {
 
       {/* ── 8. TAB 6: MESSAGES & BROADCASTS ── */}
       {activeTab === "messages" && id && (
-        <CampaignMessagesTab campaignId={id} campaignName={campaign.name} />
+        <CampaignMessagesTab campaignId={id} campaignName={campaign.name} campaignCode={campaign.code} />
       )}
 
       {/* ── CREATE / EDIT CAMPAIGN AD MODAL ── */}

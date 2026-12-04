@@ -4,6 +4,7 @@ import {
   renderEmailForLead,
   rewriteLinksForClickTracking,
   handleClickTracking,
+  buildPersonalizedRedirectUrl,
   getCampaignEmailLogoAttachments
 } from "../../src/services/campaignMessageService";
 
@@ -111,5 +112,48 @@ describe("Visual Poster Campaigns & Click Tracking", () => {
       if (prevBase === undefined) delete process.env.BASE_URL;
       else process.env.BASE_URL = prevBase;
     }
+  });
+
+  it("preserves per-slice interest tags in rewriteLinksForClickTracking and prefills quote/WhatsApp redirect URLs cleanly", () => {
+    const html = `<a href="https://face-website-fawn.vercel.app/quote.html" data-nexus-tag="Porta Cabins"><img src="slice1.png" /></a>`;
+    const rewritten = rewriteLinksForClickTracking(html, "rcpt-slice-1", "https://crm-k8g4.onrender.com");
+    assert.ok(
+      rewritten.includes("/api/v1/campaign-messages/click/rcpt-slice-1?url=https%3A%2F%2Fface-website-fawn.vercel.app%2Fquote.html&tag=Porta%20Cabins"),
+      "Should attach slice tag to click tracking URL"
+    );
+
+    const quoteRedirect = buildPersonalizedRedirectUrl(
+      "https://face-website-fawn.vercel.app/quote.html",
+      { firstName: "Lester", lastName: "Hoax", email: "lester@org.com", phone: "9632217484", company: "Lester Org" },
+      { email: "lester@org.com" },
+      { code: "BF-2026", name: "Black Friday" },
+      "Porta Cabins"
+    );
+    const parsedQuote = new URL(quoteRedirect);
+    assert.equal(parsedQuote.searchParams.get("firstName"), "Lester");
+    assert.equal(parsedQuote.searchParams.get("email"), "lester@org.com");
+    assert.equal(parsedQuote.searchParams.get("company"), "Lester Org");
+    assert.equal(parsedQuote.searchParams.get("interest"), "Porta Cabins");
+    assert.equal(parsedQuote.searchParams.get("utm_campaign"), "BF-2026");
+    assert.equal(parsedQuote.searchParams.get("utm_source"), "email");
+
+    const waRedirect = buildPersonalizedRedirectUrl(
+      "https://wa.me/919999999999",
+      { firstName: "Lester", company: "Lester Org" },
+      null,
+      { name: "Black Friday" },
+      "Modular Kitchen"
+    );
+    const parsedWa = new URL(waRedirect);
+    assert.ok(parsedWa.searchParams.get("text")?.includes("Modular Kitchen"));
+    assert.ok(parsedWa.searchParams.get("text")?.includes("Lester Org"));
+
+    const pdfRedirect = buildPersonalizedRedirectUrl(
+      "https://example.com/catalog.pdf",
+      { firstName: "Lester", email: "lester@org.com" },
+      null,
+      { code: "BF-2026" }
+    );
+    assert.equal(pdfRedirect, "https://example.com/catalog.pdf", "Should not modify direct media/PDF links");
   });
 });

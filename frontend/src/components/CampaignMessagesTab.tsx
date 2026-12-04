@@ -47,6 +47,7 @@ import { CampaignEmailBuilder } from "./CampaignEmailBuilder";
 interface CampaignMessagesTabProps {
   campaignId: string;
   campaignName: string;
+  campaignCode?: string;
 }
 
 const AVAILABLE_STATUSES = [
@@ -66,7 +67,7 @@ const PLACEHOLDERS = [
   { tag: "{{campaignName}}", label: "Campaign Name" }
 ];
 
-export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessagesTabProps) {
+export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: CampaignMessagesTabProps) {
   const queryClient = useQueryClient();
   const { user, token } = useAuth();
   const userRole = (user?.role || "").toLowerCase();
@@ -1111,10 +1112,12 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
                     key={editingMessage?.id || "new-email-builder"}
                     campaignId={campaignId}
                     campaignName={campaignName}
+                    campaignCode={campaignCode}
                     subject={formSubject}
                     bodyHtml={formBodyHtml}
                     onChangeBodyHtml={setFormBodyHtml}
                     defaultTestEmail={user?.email || ""}
+                    whatsappNumber={sendModeData?.whatsapp?.businessNumber}
                     token={token}
                   />
                 </div>

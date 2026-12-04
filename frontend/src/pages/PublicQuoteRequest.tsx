@@ -4,15 +4,28 @@ import { CheckCircle2 } from "lucide-react";
 
 export default function PublicQuoteRequest() {
   const [searchParams] = useSearchParams();
-  const sourceParam = searchParams.get("source") || "website";
-  
+  const sourceParam = searchParams.get("source") || searchParams.get("utm_source") || "website";
+  const rawFullName = (searchParams.get("name") || "").trim();
+  const [derivedFirst, ...derivedRest] = rawFullName ? rawFullName.split(/\s+/) : [""];
+  const initialFirstName = searchParams.get("firstName") || derivedFirst || "";
+  const initialLastName = searchParams.get("lastName") || derivedRest.join(" ") || "";
+  const initialEmail = searchParams.get("email") || "";
+  const initialPhone = searchParams.get("phone") || "";
+  const initialCompany = searchParams.get("company") || "";
+  const interestParam = searchParams.get("interest") || "";
+  const utmCampaign = searchParams.get("utm_campaign") || searchParams.get("campaign") || "";
+  const utmMedium = searchParams.get("utm_medium") || "";
+  const initialMessage = interestParam
+    ? `Interested in ${interestParam}${utmCampaign ? ` (Campaign: ${utmCampaign})` : ""}.`
+    : "";
+
   const [formData, setFormData] = useState({
-    firstName: "",
-    lastName: "",
-    email: "",
-    phone: "",
-    company: "",
-    message: "",
+    firstName: initialFirstName,
+    lastName: initialLastName,
+    email: initialEmail,
+    phone: initialPhone,
+    company: initialCompany,
+    message: initialMessage,
     source: sourceParam
   });
   
@@ -36,7 +49,12 @@ export default function PublicQuoteRequest() {
         headers: {
           "Content-Type": "application/json"
         },
-        body: JSON.stringify(formData)
+        body: JSON.stringify({
+          ...formData,
+          ...(utmCampaign ? { utm_campaign: utmCampaign, campaign: utmCampaign } : {}),
+          ...(sourceParam ? { utm_source: sourceParam } : {}),
+          ...(utmMedium ? { utm_medium: utmMedium } : {})
+        })
       });
 
       if (!response.ok) {

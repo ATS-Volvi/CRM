@@ -321,6 +321,7 @@ export interface CampaignSendModeChannelConfig {
   allowlistActive: boolean;
   allowlistCount: number;
   maxRecipients: number;
+  businessNumber?: string;
 }
 
 export interface CampaignSendModeResponse {

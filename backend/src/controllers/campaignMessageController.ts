@@ -116,12 +116,14 @@ export const getCampaignSendModeHandler = async (req: Request, res: Response) =>
     const emailConfig = await getEffectiveEmailMessageConfig();
     const whatsappConfig = getCampaignWhatsAppConfig();
 
+    const waDigits = String(process.env.TWILIO_WHATSAPP_NUMBER || "").replace(/\D/g, "");
     res.json({
       whatsapp: {
         dryRun: Boolean(whatsappConfig.dryRun),
         allowlistActive: Boolean(whatsappConfig.allowlistActive),
         allowlistCount: Number(whatsappConfig.allowlist?.length || 0),
-        maxRecipients: Number(whatsappConfig.maxRecipients)
+        maxRecipients: Number(whatsappConfig.maxRecipients),
+        businessNumber: waDigits || undefined
       },
       email: {
         dryRun: Boolean(emailConfig.dryRun),
@@ -675,7 +677,8 @@ export const trackClick = async (req: Request, res: Response) => {
   try {
     const recipientId = req.params.recipientId ? String(req.params.recipientId) : "";
     const targetUrl = typeof req.query.url === "string" ? req.query.url : "";
-    const { redirectUrl } = await handleClickTracking(recipientId, targetUrl);
+    const rawTag = typeof req.query.tag === "string" ? req.query.tag : "";
+    const { redirectUrl } = await handleClickTracking(recipientId, targetUrl, rawTag);
     if (!redirectUrl) {
       return res.status(400).send("Invalid destination URL");
     }

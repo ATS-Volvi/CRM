@@ -309,7 +309,13 @@ export const rewriteLinksForClickTracking = (
       ) {
         return fullMatch;
       }
-      const trackedUrl = `${cleanBase}/api/v1/campaign-messages/click/${encodeURIComponent(recipientId)}?url=${encodeURIComponent(hrefUrl)}`;
+      const combinedAttrs = `${beforeHref} ${afterHref}`;
+      const tagMatch = combinedAttrs.match(/data-nexus-tag=(["'])([^"']+)\1/i);
+      const tagSuffix =
+        tagMatch && tagMatch[2] && tagMatch[2].trim()
+          ? `&tag=${encodeURIComponent(tagMatch[2].trim())}`
+          : "";
+      const trackedUrl = `${cleanBase}/api/v1/campaign-messages/click/${encodeURIComponent(recipientId)}?url=${encodeURIComponent(hrefUrl)}${tagSuffix}`;
       return `<a${beforeHref}href=${quote}${trackedUrl}${quote}${afterHref}>`;
     }
   );
@@ -892,9 +898,89 @@ export const handleTrackingPixel = async (recipientId: string): Promise<boolean>
   return true;
 };
 
+export const buildPersonalizedRedirectUrl = (
+  rawSafeUrl: string,
+  lead?: any,
+  recipient?: any,
+  campaign?: any,
+  interestTag?: string
+): string => {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawSafeUrl);
+  } catch {
+    return rawSafeUrl;
+  }
+
+  const hostLower = parsed.hostname.toLowerCase();
+  const pathLower = parsed.pathname.toLowerCase();
+  const isMediaFile = /\.(pdf|jpg|jpeg|png|webp|gif|svg|mp4|zip)$/i.test(pathLower);
+
+  // WhatsApp click-to-chat enrichment
+  if (hostLower === "wa.me" || hostLower.endsWith("whatsapp.com")) {
+    if (!parsed.searchParams.has("text")) {
+      const parts: string[] = ["Hi FACE team,"];
+      if (interestTag) parts.push(`I'm interested in ${interestTag}`);
+      else if (campaign?.name) parts.push(`I saw your ${campaign.name} campaign`);
+      else parts.push("I saw your email campaign");
+      if (lead?.company) parts.push(`(${lead.company})`);
+      parts.push("and would like a quote.");
+      parsed.searchParams.set("text", parts.join(" "));
+    }
+    return parsed.toString();
+  }
+
+  if (isMediaFile) {
+    return parsed.toString();
+  }
+
+  // 1. Auto-UTM tags for attribution
+  const campaignSlug = (campaign?.code || campaign?.name || "").trim();
+  if (campaignSlug && !parsed.searchParams.has("utm_campaign")) {
+    parsed.searchParams.set("utm_campaign", campaignSlug);
+  }
+  if (!parsed.searchParams.has("utm_source")) {
+    parsed.searchParams.set("utm_source", "email");
+  }
+  if (!parsed.searchParams.has("utm_medium")) {
+    parsed.searchParams.set("utm_medium", "newsletter");
+  }
+  if (interestTag && !parsed.searchParams.has("interest")) {
+    parsed.searchParams.set("interest", interestTag);
+  }
+
+  // 2. Smart Form Pre-fill for quote/landing/lead pages
+  const looksLikeQuoteOrForm =
+    hostLower.includes("face-website") ||
+    pathLower.includes("quote") ||
+    pathLower.includes("contact") ||
+    pathLower.includes("enquir") ||
+    pathLower.includes("inquir") ||
+    pathLower.includes("lead");
+
+  if (looksLikeQuoteOrForm && (lead || recipient)) {
+    const first = String(lead?.firstName || "").trim();
+    const last = String(lead?.lastName || "").trim();
+    const fullName = [first, last].filter(Boolean).join(" ").trim();
+    const email = String(lead?.email || recipient?.email || "").trim();
+    const phone = String(lead?.phone || recipient?.phone || "").trim();
+    const company = String(lead?.company || "").trim();
+
+    if (first && !parsed.searchParams.has("firstName")) parsed.searchParams.set("firstName", first);
+    if (last && !parsed.searchParams.has("lastName")) parsed.searchParams.set("lastName", last);
+    if (fullName && !parsed.searchParams.has("name")) parsed.searchParams.set("name", fullName);
+    if (email && !parsed.searchParams.has("email")) parsed.searchParams.set("email", email);
+    if (phone && !parsed.searchParams.has("phone")) parsed.searchParams.set("phone", phone);
+    if (company && !parsed.searchParams.has("company")) parsed.searchParams.set("company", company);
+  }
+
+  return parsed.toString();
+};
+
 export const handleClickTracking = async (
   recipientId: string,
-  rawTargetUrl: string
+  rawTargetUrl: string,
+  rawTag?: string
 ): Promise<{ redirectUrl: string | null }> => {
   let safeUrl: string | null = null;
   try {
@@ -910,50 +996,130 @@ export const handleClickTracking = async (
     return { redirectUrl: null };
   }
 
-  if (recipientId) {
-    const recipient = (await sequelize.models.CampaignRecipient.findByPk(recipientId, {
-      include: [{ model: sequelize.models.CampaignMessage, as: "message" }]
-    })) as any;
+  const cleanTag = String(rawTag || "").trim().slice(0, 80);
 
-    if (recipient) {
-      const now = new Date();
-      let changed = false;
-      if (!recipient.openedAt) {
-        recipient.openedAt = now;
-        changed = true;
-      }
-      if (!recipient.clickedAt) {
-        recipient.clickedAt = now;
-        changed = true;
-      }
-      if (changed) {
-        await recipient.save();
-      }
+  if (!recipientId) {
+    return { redirectUrl: safeUrl };
+  }
 
-      const campaignId = recipient.message?.campaignId || null;
-      await sequelize.models.AttributionEvent.create({
+  const recipient = (await sequelize.models.CampaignRecipient.findByPk(recipientId, {
+    include: [{ model: sequelize.models.CampaignMessage, as: "message" }]
+  })) as any;
+
+  if (!recipient) {
+    return { redirectUrl: safeUrl };
+  }
+
+  const now = new Date();
+  const wasAlreadyClicked = Boolean(recipient.clickedAt);
+  let changed = false;
+  if (!recipient.openedAt) {
+    recipient.openedAt = now;
+    changed = true;
+  }
+  if (!recipient.clickedAt) {
+    recipient.clickedAt = now;
+    changed = true;
+  }
+  if (changed) {
+    await recipient.save();
+  }
+
+  const campaignId = recipient.message?.campaignId || null;
+  const campaign = campaignId && sequelize.models.Campaign
+    ? ((await sequelize.models.Campaign.findByPk(campaignId)) as any)
+    : null;
+  const lead = recipient.leadId && sequelize.models.Lead
+    ? ((await sequelize.models.Lead.findByPk(recipient.leadId)) as any)
+    : null;
+
+  const campaignName = campaign?.name || recipient.message?.name || "Email Campaign";
+
+  await sequelize.models.AttributionEvent.create({
+    id: crypto.randomUUID(),
+    leadId: recipient.leadId || null,
+    opportunityId: null,
+    channel: "EMAIL",
+    sourceType: "CAMPAIGN_MESSAGE",
+    sourceName: recipient.message?.name || "Email Campaign",
+    campaignId,
+    adId: null,
+    timestamp: now,
+    metadata: JSON.stringify({
+      event: "EMAIL_CLICKED",
+      messageId: recipient.campaignMessageId,
+      recipientId,
+      url: safeUrl,
+      ...(cleanTag ? { tag: cleanTag } : {})
+    })
+  }).catch((err: any) => {
+    console.warn("[CampaignMessageService] Click attribution log warn:", err?.message || err);
+  });
+
+  // Hot Intent Trigger + Activity + Sales Rep Alert for Lead recipients
+  if (lead) {
+    const leadDisplayName =
+      [lead.firstName, lead.lastName].filter(Boolean).join(" ").trim() ||
+      lead.company ||
+      lead.email ||
+      "Lead";
+    const clickTargetLabel = cleanTag || "Campaign Poster";
+
+    if (sequelize.models.Activity) {
+      await sequelize.models.Activity.create({
         id: crypto.randomUUID(),
-        leadId: recipient.leadId || null,
-        opportunityId: null,
-        channel: "EMAIL",
-        sourceType: "CAMPAIGN_MESSAGE",
-        sourceName: recipient.message?.name || "Email Campaign",
-        campaignId,
-        adId: null,
-        timestamp: now,
-        metadata: JSON.stringify({
-          event: "EMAIL_CLICKED",
-          messageId: recipient.campaignMessageId,
-          recipientId,
-          url: safeUrl
-        })
-      }).catch((err: any) => {
-        console.warn("[CampaignMessageService] Click attribution log warn:", err?.message || err);
+        leadId: lead.id,
+        type: "EMAIL_CLICKED",
+        title: `Clicked "${clickTargetLabel}" in ${campaignName}`,
+        notes: `Tapped campaign link (${clickTargetLabel}): ${safeUrl}`,
+        direction: "inbound",
+        isCompleted: true,
+        createdById: lead.assignedToId || null
+      } as any).catch((err: any) => {
+        console.warn("[CampaignMessageService] Click activity log warn:", err?.message || err);
       });
+    }
+
+    if (!wasAlreadyClicked) {
+      const currentScore = Number(lead.leadScore) || 50;
+      lead.leadScore = Math.min(100, currentScore + 15);
+      if (!lead.temperatureOverride) {
+        lead.temperature = "Hot";
+      }
+      await lead.save().catch((err: any) => {
+        console.warn("[CampaignMessageService] Lead hot intent update warn:", err?.message || err);
+      });
+
+      if (sequelize.models.Notification && lead.assignedToId) {
+        const companySuffix = lead.company ? ` (${lead.company})` : "";
+        await sequelize.models.Notification.create({
+          id: crypto.randomUUID(),
+          userId: lead.assignedToId,
+          type: "campaign_click",
+          severity: "ACTION_REQUIRED",
+          title: `🔥 Hot Click: ${leadDisplayName} tapped ${clickTargetLabel}`,
+          message: `${leadDisplayName}${companySuffix} clicked "${clickTargetLabel}" in campaign "${campaignName}". Call now while intent is hot!`,
+          link: `/leads/${lead.id}`,
+          entityType: "Lead",
+          entityId: lead.id,
+          source: "CAMPAIGN",
+          isRead: false
+        } as any).catch((err: any) => {
+          console.warn("[CampaignMessageService] Click notification warn:", err?.message || err);
+        });
+      }
     }
   }
 
-  return { redirectUrl: safeUrl };
+  const finalRedirectUrl = buildPersonalizedRedirectUrl(
+    safeUrl,
+    lead,
+    recipient,
+    campaign,
+    cleanTag || undefined
+  );
+
+  return { redirectUrl: finalRedirectUrl };
 };
 
 export const getMessageStats = async (messageId: string) => {
