@@ -156,4 +156,36 @@ describe("Visual Poster Campaigns & Click Tracking", () => {
     );
     assert.equal(pdfRedirect, "https://example.com/catalog.pdf", "Should not modify direct media/PDF links");
   });
+
+  it("strips empty poster placeholder rows and CID-embeds existing local campaign-assets on localhost", () => {
+    const fs = require("fs");
+    const path = require("path");
+    const { getUploadRoot } = require("../../src/services/fileStorage");
+    const assetDir = path.join(getUploadRoot(), "campaign-assets");
+    fs.mkdirSync(assetDir, { recursive: true });
+    const dummyName = "11111111-1111-1111-1111-111111111111.png";
+    const dummyPath = path.join(assetDir, dummyName);
+    fs.writeFileSync(dummyPath, Buffer.from("fake-png-bytes"));
+
+    try {
+      const html = `<html data-nexus-visual="true"><body><table>
+        <!-- NEXUS_EMPTY_POSTER_START -->
+        <tr><td>Upload a Canva poster or paste an image URL to preview it here</td></tr>
+        <!-- NEXUS_EMPTY_POSTER_END -->
+        <tr><td><img src="http://localhost:5506/api/v1/campaign-assets/${dummyName}" /></td></tr>
+      </table></body></html>`;
+
+      const rendered = renderEmailForLead(html, { id: "lead-1", firstName: "Lester" }, "Promo", "");
+      assert.ok(!rendered.includes("Upload a Canva poster"), "Should strip empty poster placeholder row before send");
+      assert.ok(rendered.includes(`src="cid:asset-${dummyName}@nexus"`), "Should convert localhost campaign-asset image to CID");
+
+      const attachments = getCampaignEmailLogoAttachments(rendered);
+      assert.ok(
+        attachments && attachments.some((a) => a.cid === `asset-${dummyName}@nexus` && a.filename === dummyName),
+        "Should attach local campaign asset file via CID"
+      );
+    } finally {
+      if (fs.existsSync(dummyPath)) fs.unlinkSync(dummyPath);
+    }
+  });
 });

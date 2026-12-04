@@ -227,12 +227,13 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
       if (block.type === "poster") {
         const imgSrc = String(block.imageUrl || "").trim();
         if (!imgSrc) {
-          return `
+          return `<!-- NEXUS_EMPTY_POSTER_START -->
             <tr>
               <td align="center" style="padding: 36px 24px; background-color: ${theme.cardBg}; color: ${theme.mutedColor}; font-family: Arial, Helvetica, sans-serif; font-size: 13px; border-bottom: 1px dashed ${theme.dividerColor};">
                 Upload a Canva poster or paste an image URL to preview it here
               </td>
-            </tr>`;
+            </tr>
+            <!-- NEXUS_EMPTY_POSTER_END -->`;
         }
         const safeAlt = escapeHtml(block.altText || state.brandName || "Promotional Poster");
         const safeHref = normalizeUrl(block.clickUrl);

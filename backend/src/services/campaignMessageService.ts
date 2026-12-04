@@ -4,6 +4,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { sendEmail, getBaseHtmlTemplate, EmailInlineAttachment } from "./emailService";
+import { getUploadRoot } from "./fileStorage";
 import { sendWhatsAppTemplateMessage } from "./whatsappService";
 
 export type AudienceScope = "CAMPAIGN" | "ALL_LEADS" | "SPECIFIC_LEADS" | "MANUAL_EMAILS";
@@ -338,14 +339,34 @@ const resolvePublicAssetPath = (filename: string): string | null => {
   return null;
 };
 
+const resolveCampaignAssetPath = (filename: string): string | null => {
+  if (!/^[a-f0-9-]+\.(png|jpg|jpeg|webp|gif)$/i.test(filename)) {
+    return null;
+  }
+  const candidates = [
+    path.join(getUploadRoot(), "campaign-assets", filename),
+    path.resolve(__dirname, `../../uploads/campaign-assets/${filename}`),
+    path.resolve(process.cwd(), `uploads/campaign-assets/${filename}`),
+    path.resolve(process.cwd(), `backend/uploads/campaign-assets/${filename}`)
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) {
+      return p;
+    }
+  }
+  return null;
+};
+
 export const getCampaignEmailLogoAttachments = (renderedHtml: string): EmailInlineAttachment[] | undefined => {
   if (!renderedHtml) return undefined;
   const attachments: EmailInlineAttachment[] = [];
+  const seenCids = new Set<string>();
 
   if (renderedHtml.includes(`cid:${FACE_LOGO_CID}`)) {
     const p = resolvePublicAssetPath("face-logo.png") || resolvePublicAssetPath("face-logo.jpg");
     if (p) {
       attachments.push({ filename: path.basename(p), path: p, cid: FACE_LOGO_CID });
+      seenCids.add(FACE_LOGO_CID);
     }
   }
 
@@ -353,6 +374,20 @@ export const getCampaignEmailLogoAttachments = (renderedHtml: string): EmailInli
     const p = resolvePublicAssetPath("face-logo-dark.png") || resolvePublicAssetPath("face-logo.png");
     if (p) {
       attachments.push({ filename: path.basename(p), path: p, cid: FACE_LOGO_DARK_CID });
+      seenCids.add(FACE_LOGO_DARK_CID);
+    }
+  }
+
+  const assetCidRegex = /cid:(asset-([a-f0-9-]+\.(?:png|jpg|jpeg|webp|gif))@nexus)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = assetCidRegex.exec(renderedHtml)) !== null) {
+    const fullCid = match[1];
+    const filename = match[2];
+    if (seenCids.has(fullCid)) continue;
+    const assetPath = resolveCampaignAssetPath(filename);
+    if (assetPath) {
+      attachments.push({ filename, path: assetPath, cid: fullCid });
+      seenCids.add(fullCid);
     }
   }
 
@@ -385,10 +420,23 @@ export const renderEmailForLead = (
     unsubscribeUrl
   };
 
-  // Strip embedded visual builder metadata comment before delivery
-  const cleanedSource = String(bodyHtml || "").replace(
-    /<!--\s*NEXUS_EMAIL_BUILDER_V1:[\s\S]*?-->/g,
-    ""
+  // Strip embedded visual builder metadata comment & empty poster placeholder blocks before delivery
+  let cleanedSource = String(bodyHtml || "")
+    .replace(/<!--\s*NEXUS_EMAIL_BUILDER_V1:[\s\S]*?-->/g, "")
+    .replace(/<!--\s*NEXUS_EMPTY_POSTER_START\s*-->[\s\S]*?<!--\s*NEXUS_EMPTY_POSTER_END\s*-->/g, "")
+    .replace(/<tr[^>]*>[\s\S]*?Upload a Canva poster or paste an image URL to preview it here[\s\S]*?<\/tr>/gi, "");
+
+  // When poster assets point to localhost (or relative /api/v1/campaign-assets/...), embed via inline CID
+  // so external email clients (Gmail, Outlook, Apple Mail) render the poster image cleanly instead of broken localhost URLs
+  cleanedSource = cleanedSource.replace(
+    /\bsrc=(["'])(?:https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?)?\/api\/v1\/campaign-assets\/([a-f0-9-]+\.(?:png|jpg|jpeg|webp|gif))\1/gi,
+    (fullMatch, quote, filename) => {
+      const assetPath = resolveCampaignAssetPath(filename);
+      if (assetPath) {
+        return `src=${quote}cid:asset-${filename}@nexus${quote}`;
+      }
+      return fullMatch;
+    }
   );
 
   let renderedBody = renderTemplatePlaceholders(cleanedSource, dataObj);
