@@ -129,6 +129,7 @@ import {
 import {
   getCampaignMessageConfigHandler,
   getCampaignSendModeHandler,
+  updateCampaignSendModeHandler,
   getCampaignMessages,
   getCampaignMessageById,
   getCampaignMessageStatsHandler,
@@ -1006,6 +1007,7 @@ router.get("/dashboard/win-celebrations", authMiddleware, getWinCelebrations);
 router.get("/campaigns", authMiddleware, getCampaigns);
 router.get("/campaigns/export", authMiddleware, exportCampaigns);
 router.get("/campaigns/send-mode", authMiddleware, getCampaignSendModeHandler);
+router.patch("/campaigns/send-mode", authMiddleware, requireAdminOrManager, updateCampaignSendModeHandler);
 router.get("/campaigns/:id/leads/export", authMiddleware, exportCampaignLeads);
 router.get("/campaigns/:id/timeseries", authMiddleware, getCampaignTimeseries);
 router.get("/campaigns/:id", authMiddleware, getCampaignById);

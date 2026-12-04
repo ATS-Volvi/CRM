@@ -30,6 +30,7 @@ import {
   CampaignMessage,
   CampaignRecipient,
   CampaignAudienceFilter,
+  CampaignAudienceScope,
   AudiencePreviewResponse,
   CampaignMessageConfig,
   CampaignSendModeResponse
@@ -123,12 +124,48 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
   const [formSubject, setFormSubject] = useState("");
   const [formBodyHtml, setFormBodyHtml] = useState("");
   const [formStatuses, setFormStatuses] = useState<string[]>([]);
+  const [formAudienceScope, setFormAudienceScope] = useState<CampaignAudienceScope>("ALL_LEADS");
+  const [formSelectedLeadIds, setFormSelectedLeadIds] = useState<string[]>([]);
+  const [leadPickerSearch, setLeadPickerSearch] = useState<string>("");
+  const [formManualEmailsText, setFormManualEmailsText] = useState<string>("");
   const [formMinScore, setFormMinScore] = useState<string>("");
   const [formMaxScore, setFormMaxScore] = useState<string>("");
   const [formIndustry, setFormIndustry] = useState<string>("");
   const [formCountry, setFormCountry] = useState<string>("");
   const [formIncludeCampaignIds, setFormIncludeCampaignIds] = useState<string[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
+  const [openSendAfterSave, setOpenSendAfterSave] = useState(false);
+
+  // Extract valid-looking emails from pasted text or CSV
+  const parsedManualEmails = useMemo(() => {
+    const matches = formManualEmailsText.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [];
+    return Array.from(new Set(matches.map((e) => e.trim())));
+  }, [formManualEmailsText]);
+
+  // Query: Searchable CRM leads when "Pick Specific People" is active
+  const { data: leadPickerData, isLoading: isLeadPickerLoading } = useQuery({
+    queryKey: ["campaign-lead-picker", leadPickerSearch],
+    queryFn: async () => {
+      const qs = new URLSearchParams({ limit: "50" });
+      if (leadPickerSearch.trim()) qs.set("search", leadPickerSearch.trim());
+      const res = await fetch(`/api/v1/leads?${qs.toString()}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (!res.ok) return [];
+      const json = await res.json();
+      const rows = Array.isArray(json) ? json : json?.data || json?.leads || [];
+      return rows.filter((l: any) => l && l.email);
+    },
+    enabled: isModalOpen && formChannel === "EMAIL" && formAudienceScope === "SPECIFIC_LEADS"
+  });
+
+  const toggleEmailLiveMutation = useMutation({
+    mutationFn: (live: boolean) => campaignsApi.updateCampaignSendMode(live),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["campaigns-send-mode"] });
+      queryClient.invalidateQueries({ queryKey: ["campaign-message-config", campaignId] });
+    }
+  });
 
   // Modal live preview state
   const [modalAudiencePreview, setModalAudiencePreview] = useState<AudiencePreviewResponse | null>(null);
@@ -229,6 +266,10 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
     setFormTemplateVariables([{ key: "1", value: "" }]);
     setFormSubject("");
     setFormBodyHtml("");
+    setFormAudienceScope("ALL_LEADS");
+    setFormSelectedLeadIds([]);
+    setLeadPickerSearch("");
+    setFormManualEmailsText("");
     setFormStatuses(["NEW", "CONTACTED", "QUALIFIED"]);
     setFormMinScore("");
     setFormMaxScore("");
@@ -236,6 +277,7 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
     setFormCountry("");
     setFormIncludeCampaignIds([]);
     setFormError(null);
+    setOpenSendAfterSave(false);
     setModalAudiencePreview(null);
     setIsModalOpen(true);
   };
@@ -268,6 +310,10 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
       } catch {}
     }
 
+    setFormAudienceScope(parsedFilter.audienceScope || "CAMPAIGN");
+    setFormSelectedLeadIds(parsedFilter.leadIds || []);
+    setLeadPickerSearch("");
+    setFormManualEmailsText((parsedFilter.manualEmails || []).join("\n"));
     setFormStatuses(parsedFilter.leadStatus || []);
     setFormMinScore(parsedFilter.minScore !== undefined ? String(parsedFilter.minScore) : "");
     setFormMaxScore(parsedFilter.maxScore !== undefined ? String(parsedFilter.maxScore) : "");
@@ -275,6 +321,7 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
     setFormCountry(typeof parsedFilter.country === "string" ? parsedFilter.country : (parsedFilter.country || []).join(", "));
     setFormIncludeCampaignIds(parsedFilter.includeFromCampaignIds || []);
     setFormError(null);
+    setOpenSendAfterSave(false);
     setModalAudiencePreview(null);
     setIsModalOpen(true);
   };
@@ -298,12 +345,9 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
     }
   };
 
-  // Run live audience preview in modal
-  const handleRunModalPreview = async () => {
-    setIsModalPreviewLoading(true);
-    setFormError(null);
-    try {
-      const filterObj: CampaignAudienceFilter = {
+  const buildAudienceFilterObj = (): CampaignAudienceFilter => {
+    if (formChannel === "WHATSAPP") {
+      return {
         leadStatus: formStatuses.length > 0 ? formStatuses : undefined,
         minScore: formMinScore ? Number(formMinScore) : undefined,
         maxScore: formMaxScore ? Number(formMaxScore) : undefined,
@@ -311,7 +355,42 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
         country: formCountry ? formCountry.split(",").map((s) => s.trim()).filter(Boolean) : undefined,
         includeFromCampaignIds: formIncludeCampaignIds.length > 0 ? formIncludeCampaignIds : undefined
       };
+    }
 
+    if (formAudienceScope === "SPECIFIC_LEADS") {
+      return {
+        audienceScope: "SPECIFIC_LEADS",
+        leadIds: formSelectedLeadIds
+      };
+    }
+
+    if (formAudienceScope === "MANUAL_EMAILS") {
+      return {
+        audienceScope: "MANUAL_EMAILS",
+        manualEmails: parsedManualEmails
+      };
+    }
+
+    return {
+      audienceScope: formAudienceScope,
+      leadStatus: formStatuses.length > 0 ? formStatuses : undefined,
+      minScore: formMinScore ? Number(formMinScore) : undefined,
+      maxScore: formMaxScore ? Number(formMaxScore) : undefined,
+      industry: formIndustry ? formIndustry.split(",").map((s) => s.trim()).filter(Boolean) : undefined,
+      country: formCountry ? formCountry.split(",").map((s) => s.trim()).filter(Boolean) : undefined,
+      includeFromCampaignIds:
+        formAudienceScope === "CAMPAIGN" && formIncludeCampaignIds.length > 0
+          ? formIncludeCampaignIds
+          : undefined
+    };
+  };
+
+  // Run live audience preview in modal
+  const handleRunModalPreview = async () => {
+    setIsModalPreviewLoading(true);
+    setFormError(null);
+    try {
+      const filterObj = buildAudienceFilterObj();
       const res = await campaignsApi.previewAudience(
         campaignId,
         editingMessage?.id,
@@ -329,14 +408,7 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
   // Save Message Mutation (Create / Update)
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const filterObj: CampaignAudienceFilter = {
-        leadStatus: formStatuses.length > 0 ? formStatuses : undefined,
-        minScore: formMinScore ? Number(formMinScore) : undefined,
-        maxScore: formMaxScore ? Number(formMaxScore) : undefined,
-        industry: formIndustry ? formIndustry.split(",").map((s) => s.trim()).filter(Boolean) : undefined,
-        country: formCountry ? formCountry.split(",").map((s) => s.trim()).filter(Boolean) : undefined,
-        includeFromCampaignIds: formIncludeCampaignIds.length > 0 ? formIncludeCampaignIds : undefined
-      };
+      const filterObj = buildAudienceFilterObj();
 
       const varsObj: Record<string, string> = {};
       for (const v of formTemplateVariables) {
@@ -367,9 +439,22 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
         return campaignsApi.createCampaignMessage(campaignId, payload);
       }
     },
-    onSuccess: () => {
+    onSuccess: (savedMsg: any) => {
       queryClient.invalidateQueries({ queryKey: ["campaign-messages", campaignId] });
       setIsModalOpen(false);
+      if (openSendAfterSave) {
+        setOpenSendAfterSave(false);
+        const msgObj: CampaignMessage | null = savedMsg?.campaignMessage || savedMsg?.data || savedMsg || null;
+        if (msgObj && msgObj.id) {
+          setMessageToSend(msgObj);
+          setConfirmInput("SEND");
+          setSendError(null);
+          setIsScheduling(false);
+          setScheduleDateTime("");
+          setLiveConfirmed(false);
+          setIsSendConfirmOpen(true);
+        }
+      }
     },
     onError: (err: any) => {
       setFormError(err.message || "Failed to save campaign message");
@@ -530,12 +615,34 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
   return (
     <div className="space-y-6">
       {/* ── SAFETY / DRY RUN BANNER ── */}
-      {/* ── VISIBLE SEND-MODE BANNER (TAB LEVEL) ── */}
-      <CampaignSendModeBanner
-        channel={channelFilter}
-        config={sendModeData}
-        className="mb-1"
-      />
+      {/* ── VISIBLE SEND-MODE BANNER (TAB LEVEL) + ADMIN LIVE TOGGLE ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex-1">
+          <CampaignSendModeBanner
+            channel={channelFilter}
+            config={sendModeData}
+            className="mb-0"
+          />
+        </div>
+        {canManage && channelFilter !== "WHATSAPP" && sendModeData?.email && (
+          <button
+            type="button"
+            disabled={toggleEmailLiveMutation.isPending}
+            onClick={() => toggleEmailLiveMutation.mutate(Boolean(sendModeData.email.dryRun))}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all shrink-0 cursor-pointer disabled:opacity-50 ${
+              sendModeData.email.dryRun
+                ? "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-xs"
+                : "bg-white hover:bg-slate-50 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700"
+            }`}
+          >
+            {toggleEmailLiveMutation.isPending
+              ? "Updating..."
+              : sendModeData.email.dryRun
+              ? "Enable Live Email Sending"
+              : "Switch to Test Mode (Dry Run)"}
+          </button>
+        )}
+      </div>
 
       {/* ── HEADER & ACTIONS ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
@@ -1015,10 +1122,10 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
 
               {/* Audience Filter Accordion / Box */}
               <div className="space-y-3 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between flex-wrap gap-2">
                   <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                    <Filter className="w-4 h-4 text-blue-500" />
-                    Target Audience Filter
+                    <Users className="w-4 h-4 text-blue-500" />
+                    Who Should Receive This?
                   </span>
                   <button
                     type="button"
@@ -1027,10 +1134,148 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
                     className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] cursor-pointer"
                   >
                     <RefreshCw className={`w-3 h-3 ${isModalPreviewLoading ? "animate-spin" : ""}`} />
-                    <span>Preview Audience</span>
+                    <span>Check Recipient Count</span>
                   </button>
                 </div>
 
+                {/* Simple 4-Option Audience Scope Selector (Email) */}
+                {formChannel === "EMAIL" && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {[
+                      { id: "ALL_LEADS" as CampaignAudienceScope, title: "All CRM Leads", desc: "Filter by status or industry" },
+                      { id: "SPECIFIC_LEADS" as CampaignAudienceScope, title: "Pick People", desc: "Search & tick leads" },
+                      { id: "MANUAL_EMAILS" as CampaignAudienceScope, title: "Paste Emails / CSV", desc: "Any email list" },
+                      { id: "CAMPAIGN" as CampaignAudienceScope, title: "This Campaign", desc: "Only tagged leads" }
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setFormAudienceScope(opt.id);
+                          setModalAudiencePreview(null);
+                        }}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          formAudienceScope === opt.id
+                            ? "bg-blue-50 border-blue-400 text-blue-800 dark:bg-blue-950/60 dark:border-blue-600 dark:text-blue-200 shadow-xs"
+                            : "bg-white border-slate-200 text-slate-700 hover:border-slate-300 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300"
+                        }`}
+                      >
+                        <div className="text-xs font-bold">{opt.title}</div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">{opt.desc}</div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* OPTION 2: PICK SPECIFIC LEADS */}
+                {formChannel === "EMAIL" && formAudienceScope === "SPECIFIC_LEADS" && (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                        <input
+                          type="text"
+                          value={leadPickerSearch}
+                          onChange={(e) => setLeadPickerSearch(e.target.value)}
+                          placeholder="Search CRM leads by name, company, or email..."
+                          className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                        />
+                      </div>
+                      <span className="px-2.5 py-1 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-bold text-[11px] shrink-0">
+                        {formSelectedLeadIds.length} selected
+                      </span>
+                    </div>
+
+                    <div className="max-h-44 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
+                      {isLeadPickerLoading ? (
+                        <div className="p-4 text-center text-xs text-slate-400">Loading leads...</div>
+                      ) : !leadPickerData || leadPickerData.length === 0 ? (
+                        <div className="p-4 text-center text-xs text-slate-400">No leads with email found.</div>
+                      ) : (
+                        leadPickerData.map((l: any) => {
+                          const checked = formSelectedLeadIds.includes(l.id);
+                          const displayName = [l.firstName, l.lastName].filter(Boolean).join(" ") || l.company || l.email;
+                          return (
+                            <label
+                              key={l.id}
+                              className={`flex items-center justify-between gap-2 px-3 py-2 cursor-pointer text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60 ${
+                                checked ? "bg-blue-50/50 dark:bg-blue-950/30" : ""
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => {
+                                    setFormSelectedLeadIds((prev) =>
+                                      checked ? prev.filter((id) => id !== l.id) : [...prev, l.id]
+                                    );
+                                  }}
+                                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                />
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                                    {displayName} {l.company ? `· ${l.company}` : ""}
+                                  </div>
+                                  <div className="text-[10px] text-slate-500 font-mono truncate">{l.email}</div>
+                                </div>
+                              </div>
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+                                {l.status}
+                              </span>
+                            </label>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* OPTION 3: PASTE EMAILS OR UPLOAD CSV */}
+                {formChannel === "EMAIL" && formAudienceScope === "MANUAL_EMAILS" && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                        Paste email addresses (one per line or comma-separated) or upload a CSV file:
+                      </span>
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer">
+                        <span>Upload CSV</span>
+                        <input
+                          type="file"
+                          accept=".csv,.txt"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                              const text = String(reader.result || "");
+                              setFormManualEmailsText((prev) => (prev ? `${prev}\n${text}` : text));
+                            };
+                            reader.readAsText(file);
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                    </div>
+                    <textarea
+                      rows={4}
+                      value={formManualEmailsText}
+                      onChange={(e) => setFormManualEmailsText(e.target.value)}
+                      placeholder={"lester@gmail.com\nclient@company.com"}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono"
+                    />
+                    <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                      {parsedManualEmails.length} unique email{parsedManualEmails.length === 1 ? "" : "s"} detected (opted-out contacts are still automatically skipped).
+                    </div>
+                  </div>
+                )}
+
+                {/* OPTION 1 & 4 (OR WHATSAPP): STATUS / SCORE / INDUSTRY / COUNTRY FILTERS */}
+                {(formChannel === "WHATSAPP" ||
+                  formAudienceScope === "ALL_LEADS" ||
+                  formAudienceScope === "CAMPAIGN") && (
+                  <>
                 {/* Status Checkboxes */}
                 <div className="space-y-1.5">
                   <span className="font-semibold text-slate-600 dark:text-slate-400 text-[11px]">
@@ -1112,7 +1357,7 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
                 </div>
 
                 {/* Also include leads from campaigns */}
-                {otherCampaigns.length > 0 && (
+                {(formChannel === "WHATSAPP" || formAudienceScope === "CAMPAIGN") && otherCampaigns.length > 0 && (
                   <div className="space-y-1.5 pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
                     <span className="font-semibold text-slate-600 dark:text-slate-400 text-[11px] block">
                       Also include leads from campaigns:
@@ -1147,6 +1392,8 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
                       })}
                     </div>
                   </div>
+                )}
+                  </>
                 )}
 
                 {/* Audience Live Preview Result inside modal */}
@@ -1247,10 +1494,29 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
                   !formName ||
                   (formChannel === "WHATSAPP" ? !formTemplateSid : !formSubject || !formBodyHtml)
                 }
-                onClick={() => saveMutation.mutate()}
-                className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs cursor-pointer"
+                onClick={() => {
+                  setOpenSendAfterSave(false);
+                  saveMutation.mutate();
+                }}
+                className="px-4 py-2 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 disabled:opacity-50 text-blue-700 dark:text-blue-300 text-xs font-bold cursor-pointer"
               >
-                {saveMutation.isPending ? "Saving..." : editingMessage ? "Update Message" : "Create Draft"}
+                {saveMutation.isPending && !openSendAfterSave ? "Saving..." : editingMessage ? "Save Changes" : "Save Draft"}
+              </button>
+              <button
+                type="button"
+                disabled={
+                  saveMutation.isPending ||
+                  !formName ||
+                  (formChannel === "WHATSAPP" ? !formTemplateSid : !formSubject || !formBodyHtml)
+                }
+                onClick={() => {
+                  setOpenSendAfterSave(true);
+                  saveMutation.mutate();
+                }}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{saveMutation.isPending && openSendAfterSave ? "Preparing..." : "Save & Send"}</span>
               </button>
             </div>
           </div>
@@ -1340,17 +1606,9 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
 
             <p className="text-xs text-slate-600 dark:text-slate-300">
               {isScheduling
-                ? `This will schedule the ${messageToSend.channel === "WHATSAPP" ? "WhatsApp broadcast" : "email broadcast"} to automatically execute at the specified time. Please type SEND below to confirm:`
-                : `This action will queue ${messageToSend.channel === "WHATSAPP" ? "WhatsApp messages" : "emails"} for all matching audience leads. Please type SEND below to authorize delivery:`}
+                ? `This will schedule your ${messageToSend.channel === "WHATSAPP" ? "WhatsApp broadcast" : "email campaign"} to deliver automatically at the selected time.`
+                : `Ready to queue your ${messageToSend.channel === "WHATSAPP" ? "WhatsApp messages" : "email campaign"} for all matching recipients?`}
             </p>
-
-            <input
-              type="text"
-              value={confirmInput}
-              onChange={(e) => setConfirmInput(e.target.value)}
-              placeholder="Type SEND to confirm"
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs text-center font-bold tracking-widest uppercase"
-            />
 
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
@@ -1361,13 +1619,12 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
                   setScheduleDateTime("");
                   setLiveConfirmed(false);
                 }}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 disabled={
-                  confirmInput !== "SEND" ||
                   sendMutation.isPending ||
                   (isScheduling && !scheduleDateTime) ||
                   (computeChannelSendMode(
@@ -1378,11 +1635,14 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
                     !liveConfirmed)
                 }
                 onClick={() => sendMutation.mutate(messageToSend.id)}
-                className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs cursor-pointer"
               >
-                {sendMutation.isPending
-                  ? isScheduling ? "Scheduling..." : "Starting Delivery..."
-                  : isScheduling ? "Schedule Broadcast" : "Authorize & Send"}
+                <Send className="w-3.5 h-3.5" />
+                <span>
+                  {sendMutation.isPending
+                    ? isScheduling ? "Scheduling..." : "Sending..."
+                    : isScheduling ? "Schedule Campaign" : "Send Campaign Now"}
+                </span>
               </button>
             </div>
           </div>

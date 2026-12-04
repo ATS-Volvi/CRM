@@ -229,6 +229,22 @@ export const campaignsApi = {
     return raw;
   },
 
+  updateCampaignSendMode: async (emailLive: boolean): Promise<CampaignSendModeResponse> => {
+    const res = await apiClient(`/api/v1/campaigns/send-mode`, {
+      method: "PATCH",
+      body: JSON.stringify({ emailLive })
+    });
+    if (!res.ok) {
+      let errorText = `Failed to update send mode (${res.status})`;
+      try {
+        const err = await res.json();
+        if (err?.error || err?.message) errorText = err.error || err.message;
+      } catch {}
+      throw new Error(errorText);
+    }
+    return res.json();
+  },
+
   getCampaignMessages: async (campaignId: string): Promise<CampaignMessage[]> => {
     const raw = await apiClient.get(`/api/v1/campaigns/${campaignId}/messages`);
     return Array.isArray(raw) ? raw : [];

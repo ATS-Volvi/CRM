@@ -6,6 +6,8 @@ import {
   computeAudience,
   computeWhatsAppAudience,
   getCampaignMessageConfig,
+  getEffectiveEmailMessageConfig,
+  setCampaignEmailLiveMode,
   getCampaignWhatsAppConfig,
   maskPhone,
   handleTrackingPixel,
@@ -76,7 +78,7 @@ const TRANSPARENT_GIF_BUFFER = Buffer.from(
 
 export const getCampaignMessageConfigHandler = async (req: Request, res: Response) => {
   try {
-    const emailConfig = getCampaignMessageConfig();
+    const emailConfig = await getEffectiveEmailMessageConfig();
     const whatsappConfig = getCampaignWhatsAppConfig();
     res.json({
       dryRun: emailConfig.dryRun,
@@ -110,7 +112,7 @@ export const getCampaignMessageConfigHandler = async (req: Request, res: Respons
  */
 export const getCampaignSendModeHandler = async (req: Request, res: Response) => {
   try {
-    const emailConfig = getCampaignMessageConfig();
+    const emailConfig = await getEffectiveEmailMessageConfig();
     const whatsappConfig = getCampaignWhatsAppConfig();
 
     res.json({
@@ -129,6 +131,34 @@ export const getCampaignSendModeHandler = async (req: Request, res: Response) =>
     });
   } catch (error: any) {
     res.status(500).json({ error: error.message || "Failed to retrieve campaign send mode" });
+  }
+};
+
+export const updateCampaignSendModeHandler = async (req: Request, res: Response) => {
+  try {
+    const { emailLive } = req.body || {};
+    if (typeof emailLive !== "boolean") {
+      return res.status(400).json({ error: "emailLive (boolean) is required" });
+    }
+    const userId = (req as any).user?.id;
+    const emailConfig = await setCampaignEmailLiveMode(emailLive, userId);
+    const whatsappConfig = getCampaignWhatsAppConfig();
+    return res.json({
+      whatsapp: {
+        dryRun: Boolean(whatsappConfig.dryRun),
+        allowlistActive: Boolean(whatsappConfig.allowlistActive),
+        allowlistCount: Number(whatsappConfig.allowlist?.length || 0),
+        maxRecipients: Number(whatsappConfig.maxRecipients)
+      },
+      email: {
+        dryRun: Boolean(emailConfig.dryRun),
+        allowlistActive: Boolean(emailConfig.allowlistActive),
+        allowlistCount: Number(emailConfig.allowlistCount ?? 0),
+        maxRecipients: Number(emailConfig.maxRecipients)
+      }
+    });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message || "Failed to update campaign send mode" });
   }
 };
 

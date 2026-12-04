@@ -6,7 +6,12 @@ import path from "path";
 import { sendEmail, getBaseHtmlTemplate, EmailInlineAttachment } from "./emailService";
 import { sendWhatsAppTemplateMessage } from "./whatsappService";
 
+export type AudienceScope = "CAMPAIGN" | "ALL_LEADS" | "SPECIFIC_LEADS" | "MANUAL_EMAILS";
+
 export interface AudienceFilter {
+  audienceScope?: AudienceScope;
+  leadIds?: string[];
+  manualEmails?: string[];
   leadStatus?: string[];
   minScore?: number;
   maxScore?: number;
@@ -72,6 +77,59 @@ export const getCampaignMessageConfig = (): MessageConfigResult => {
   const allowlistCount = allowlist.length;
 
   return { dryRun, maxRecipients, allowlistActive, allowlistCount };
+};
+
+export const CAMPAIGN_EMAIL_LIVE_SETTING_KEY = "campaign_email_live_mode";
+
+export const getEffectiveEmailMessageConfig = async (): Promise<MessageConfigResult> => {
+  const base = getCampaignMessageConfig();
+  try {
+    const WorkspaceSetting = sequelize.models.WorkspaceSetting as any;
+    if (WorkspaceSetting) {
+      const row = await WorkspaceSetting.findOne({
+        where: { key: CAMPAIGN_EMAIL_LIVE_SETTING_KEY }
+      });
+      if (row && typeof row.value === "string") {
+        const val = row.value.trim().toLowerCase();
+        if (val === "true") {
+          return { ...base, dryRun: false };
+        }
+        if (val === "false") {
+          return { ...base, dryRun: true };
+        }
+      }
+    }
+  } catch (err: any) {
+    console.warn("[CampaignMessageService] WorkspaceSetting read warn:", err?.message || err);
+  }
+  return base;
+};
+
+export const setCampaignEmailLiveMode = async (
+  live: boolean,
+  updatedBy?: string
+): Promise<MessageConfigResult> => {
+  const WorkspaceSetting = sequelize.models.WorkspaceSetting as any;
+  if (!WorkspaceSetting) {
+    throw new Error("Workspace settings table is not available");
+  }
+  const value = live ? "true" : "false";
+  const existing = await WorkspaceSetting.findOne({
+    where: { key: CAMPAIGN_EMAIL_LIVE_SETTING_KEY }
+  });
+  if (existing) {
+    existing.value = value;
+    if ("updatedBy" in existing) existing.updatedBy = updatedBy || null;
+    await existing.save();
+  } else {
+    await WorkspaceSetting.create({
+      id: crypto.randomUUID(),
+      key: CAMPAIGN_EMAIL_LIVE_SETTING_KEY,
+      value,
+      updatedBy: updatedBy || null
+    });
+  }
+  return getEffectiveEmailMessageConfig();
 };
 
 export const normalizePhone = (phone: string | null | undefined): string => {
@@ -462,6 +520,118 @@ export const computeAudience = async (
     parsedFilter = filter;
   }
 
+  const scope: AudienceScope = parsedFilter.audienceScope || "CAMPAIGN";
+
+  // SCOPE 1: ALL CRM LEADS (filtered by status/score/industry/country)
+  if (scope === "ALL_LEADS") {
+    const allLeads = await sequelize.models.Lead.findAll({
+      order: [["createdAt", "DESC"]]
+    });
+    return filterLeadsForAudience(allLeads, parsedFilter);
+  }
+
+  // SCOPE 2: SPECIFIC PICKED LEADS (honors opt-outs, valid emails, dedup)
+  if (scope === "SPECIFIC_LEADS") {
+    const ids = Array.isArray(parsedFilter.leadIds)
+      ? Array.from(new Set(parsedFilter.leadIds.map((id) => String(id).trim()).filter(Boolean)))
+      : [];
+    if (ids.length === 0) {
+      return {
+        eligibleLeads: [],
+        excludedCount: 0,
+        excludedByReason: { optedOut: 0, invalidEmail: 0, duplicate: 0, closedStatus: 0 }
+      };
+    }
+    const pickedLeads = await sequelize.models.Lead.findAll({
+      where: { id: { [Op.in]: ids } },
+      order: [["createdAt", "DESC"]]
+    });
+    return filterLeadsForAudience(pickedLeads, {
+      leadStatus: ["NEW", "CONTACTED", "QUALIFIED", "IN_NEGOTIATION", "WON", "CONVERTED", "CLOSED_LOST"]
+    });
+  }
+
+  // SCOPE 3: MANUAL / CSV EMAIL LIST (dedup + opt-out check + CRM lead enrichment)
+  if (scope === "MANUAL_EMAILS") {
+    const rawList = Array.isArray(parsedFilter.manualEmails) ? parsedFilter.manualEmails : [];
+    const excludedByReason: ExcludedBreakdown = {
+      optedOut: 0,
+      invalidEmail: 0,
+      duplicate: 0,
+      closedStatus: 0
+    };
+    const seen = new Set<string>();
+    const validNormalized: string[] = [];
+
+    for (const raw of rawList) {
+      const cleaned = String(raw || "").trim();
+      if (!cleaned) continue;
+      if (!isValidEmail(cleaned)) {
+        excludedByReason.invalidEmail++;
+        continue;
+      }
+      const lower = cleaned.toLowerCase();
+      if (seen.has(lower)) {
+        excludedByReason.duplicate++;
+        continue;
+      }
+      seen.add(lower);
+      validNormalized.push(cleaned);
+    }
+
+    if (validNormalized.length === 0) {
+      return {
+        eligibleLeads: [],
+        excludedCount: excludedByReason.invalidEmail + excludedByReason.duplicate,
+        excludedByReason
+      };
+    }
+
+    const allLeadsWithEmail = (await sequelize.models.Lead.findAll({
+      attributes: ["id", "firstName", "lastName", "company", "email", "status", "optedOutEmail"]
+    })) as any[];
+    const leadByEmail = new Map<string, any>();
+    for (const l of allLeadsWithEmail) {
+      const em = String(l.email || "").trim().toLowerCase();
+      if (em && !leadByEmail.has(em)) {
+        leadByEmail.set(em, l);
+      }
+    }
+
+    const eligibleLeads: any[] = [];
+    for (const email of validNormalized) {
+      const matched = leadByEmail.get(email.toLowerCase());
+      if (matched && matched.optedOutEmail) {
+        excludedByReason.optedOut++;
+        continue;
+      }
+      if (matched) {
+        eligibleLeads.push(matched);
+      } else {
+        eligibleLeads.push({
+          id: null,
+          firstName: "",
+          lastName: "",
+          company: "",
+          email,
+          status: "MANUAL",
+          optedOutEmail: false
+        });
+      }
+    }
+
+    return {
+      eligibleLeads,
+      excludedCount:
+        excludedByReason.optedOut +
+        excludedByReason.invalidEmail +
+        excludedByReason.duplicate +
+        excludedByReason.closedStatus,
+      excludedByReason
+    };
+  }
+
+  // SCOPE 4 (DEFAULT / LEGACY): THIS CAMPAIGN (+ optional includeFromCampaignIds)
   const targetCampaignIds = [campaignId];
   if (Array.isArray(parsedFilter.includeFromCampaignIds)) {
     for (const cId of parsedFilter.includeFromCampaignIds) {
@@ -1137,7 +1307,7 @@ export const processAsyncDelivery = async (
   messageId: string,
   campaignName: string
 ) => {
-  const config = getCampaignMessageConfig();
+  const config = await getEffectiveEmailMessageConfig();
   const allowlist = (process.env.CAMPAIGN_EMAIL_TEST_ALLOWLIST || "")
     .split(",")
     .map((e) => e.trim().toLowerCase())
@@ -1194,16 +1364,33 @@ export const processAsyncDelivery = async (
         }
 
         // Re-check at delivery time: reload lead from DB immediately before sending
-        const lead = recipient.leadId
+        let lead = recipient.leadId
           ? ((await sequelize.models.Lead.findByPk(recipient.leadId)) as any)
           : null;
 
-        // Skip if lead does not exist or has opted out
-        if (!lead || lead.optedOutEmail) {
-          recipient.status = "SKIPPED";
-          recipient.skipReason = "unsubscribed";
-          await recipient.save();
-          return;
+        if (recipient.leadId) {
+          // CRM Lead recipient: skip if deleted or opted out
+          if (!lead || lead.optedOutEmail) {
+            recipient.status = "SKIPPED";
+            recipient.skipReason = "unsubscribed";
+            await recipient.save();
+            return;
+          }
+        } else {
+          // Manual/CSV email recipient: still check if any lead with this email opted out
+          const manualEmail = (recipient.email || "").trim();
+          const optedOutMatch = manualEmail
+            ? ((await sequelize.models.Lead.findOne({
+                where: { email: manualEmail, optedOutEmail: true }
+              })) as any)
+            : null;
+          if (optedOutMatch) {
+            recipient.status = "SKIPPED";
+            recipient.skipReason = "unsubscribed";
+            await recipient.save();
+            return;
+          }
+          lead = { id: null, email: manualEmail, firstName: "", lastName: "", company: "" };
         }
 
         const email = (recipient.email || lead.email || "").trim();

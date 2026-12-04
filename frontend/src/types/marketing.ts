@@ -200,7 +200,12 @@ export type CampaignMessageStatus = "DRAFT" | "SCHEDULED" | "SENDING" | "SENT" |
 export type CampaignRecipientStatus = "QUEUED" | "SENT" | "FAILED" | "SKIPPED";
 
 
+export type CampaignAudienceScope = "CAMPAIGN" | "ALL_LEADS" | "SPECIFIC_LEADS" | "MANUAL_EMAILS";
+
 export interface CampaignAudienceFilter {
+  audienceScope?: CampaignAudienceScope;
+  leadIds?: string[];
+  manualEmails?: string[];
   leadStatus?: string[];
   minScore?: number;
   maxScore?: number;
