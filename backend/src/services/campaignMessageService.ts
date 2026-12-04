@@ -316,22 +316,41 @@ export const rewriteLinksForClickTracking = (
 };
 
 export const FACE_LOGO_CID = "face-logo@nexus";
+export const FACE_LOGO_DARK_CID = "face-logo-dark@nexus";
 
-export const getCampaignEmailLogoAttachments = (renderedHtml: string): EmailInlineAttachment[] | undefined => {
-  if (!renderedHtml || !renderedHtml.includes(`cid:${FACE_LOGO_CID}`)) {
-    return undefined;
-  }
+const resolvePublicAssetPath = (filename: string): string | null => {
   const candidates = [
-    path.resolve(__dirname, "../../public/face-logo.jpg"),
-    path.resolve(process.cwd(), "public/face-logo.jpg"),
-    path.resolve(process.cwd(), "backend/public/face-logo.jpg")
+    path.resolve(__dirname, `../../public/${filename}`),
+    path.resolve(process.cwd(), `public/${filename}`),
+    path.resolve(process.cwd(), `backend/public/${filename}`)
   ];
   for (const p of candidates) {
     if (fs.existsSync(p)) {
-      return [{ filename: "face-logo.jpg", path: p, cid: FACE_LOGO_CID }];
+      return p;
     }
   }
-  return undefined;
+  return null;
+};
+
+export const getCampaignEmailLogoAttachments = (renderedHtml: string): EmailInlineAttachment[] | undefined => {
+  if (!renderedHtml) return undefined;
+  const attachments: EmailInlineAttachment[] = [];
+
+  if (renderedHtml.includes(`cid:${FACE_LOGO_CID}`)) {
+    const p = resolvePublicAssetPath("face-logo.png") || resolvePublicAssetPath("face-logo.jpg");
+    if (p) {
+      attachments.push({ filename: path.basename(p), path: p, cid: FACE_LOGO_CID });
+    }
+  }
+
+  if (renderedHtml.includes(`cid:${FACE_LOGO_DARK_CID}`)) {
+    const p = resolvePublicAssetPath("face-logo-dark.png") || resolvePublicAssetPath("face-logo.png");
+    if (p) {
+      attachments.push({ filename: path.basename(p), path: p, cid: FACE_LOGO_DARK_CID });
+    }
+  }
+
+  return attachments.length > 0 ? attachments : undefined;
 };
 
 export const renderEmailForLead = (
@@ -343,7 +362,8 @@ export const renderEmailForLead = (
   const rawBaseUrl = process.env.BASE_URL || "http://localhost:5506";
   const baseUrl = rawBaseUrl.replace(/\/+$/, "");
   const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(baseUrl);
-  const faceLogoUrl = isLocalhost ? `cid:${FACE_LOGO_CID}` : `${baseUrl}/static/face-logo.jpg`;
+  const faceLogoLightUrl = isLocalhost ? `cid:${FACE_LOGO_CID}` : `${baseUrl}/static/face-logo.png`;
+  const faceLogoDarkUrl = isLocalhost ? `cid:${FACE_LOGO_DARK_CID}` : `${baseUrl}/static/face-logo-dark.png`;
   const unsubscribeUrl = lead?.id
     ? `${baseUrl}/api/v1/leads/unsubscribe/${encodeURIComponent(String(lead.id))}`
     : `${baseUrl}/api/v1/leads/unsubscribe/preview`;
@@ -353,7 +373,9 @@ export const renderEmailForLead = (
     lastName: escapeHtml(lead?.lastName || ""),
     company: escapeHtml(lead?.company || ""),
     campaignName: escapeHtml(campaignName || ""),
-    faceLogoUrl,
+    faceLogoUrl: faceLogoLightUrl,
+    faceLogoLightUrl,
+    faceLogoDarkUrl,
     unsubscribeUrl
   };
 

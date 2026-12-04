@@ -60,10 +60,13 @@ export type EmailBuilderBlock =
   | EmailButtonBlock
   | EmailDividerBlock;
 
+export type LogoPlacement = "top" | "footer" | "none";
+
 export interface EmailBuilderState {
   theme: BuilderThemeId;
   brandName: string;
   showBrandLogo?: boolean;
+  logoPlacement?: LogoPlacement;
   footerText: string;
   blocks: EmailBuilderBlock[];
 }
@@ -279,15 +282,28 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
 
   const safeBrand = escapeHtml(state.brandName || "FACE");
   const safeFooter = escapeHtml(state.footerText || "You are receiving this promotional update from our team.");
-  const showLogo = state.showBrandLogo !== false;
-  const logoHeaderRow = showLogo
-    ? `
+  const placement: LogoPlacement =
+    state.logoPlacement || (state.showBrandLogo === false ? "none" : "top");
+  const isDarkTheme = state.theme === "dark_promo";
+  const logoToken = isDarkTheme ? "{{faceLogoDarkUrl}}" : "{{faceLogoLightUrl}}";
+
+  const logoHeaderRow =
+    placement === "top"
+      ? `
           <tr>
-            <td align="center" style="padding: 14px 24px; background-color: #ffffff; border-bottom: 1px solid #e2e8f0;">
-              <img src="{{faceLogoUrl}}" alt="${safeBrand}" height="36" style="display:inline-block;height:36px;width:auto;max-width:200px;border:0;outline:none;text-decoration:none;" />
+            <td align="center" style="padding: 18px 24px 14px 24px; background-color: ${theme.cardBg};">
+              <img src="${logoToken}" alt="${safeBrand}" height="26" style="display:inline-block;height:26px;width:auto;max-width:150px;border:0;outline:none;text-decoration:none;" />
             </td>
           </tr>`
-    : "";
+      : "";
+
+  const footerLogoHtml =
+    placement === "footer"
+      ? `<div style="margin: 0 0 12px 0;"><img src="${logoToken}" alt="${safeBrand}" height="22" style="display:inline-block;height:22px;width:auto;max-width:130px;border:0;opacity:0.9;" /></div>`
+      : `<p style="margin: 0 0 6px 0; font-weight: 600; color: ${theme.mutedColor};">${safeBrand}</p>`;
+
+  const outerPadding = isDarkTheme ? "0" : "16px 8px";
+  const cardRadius = isDarkTheme ? "0" : "12px";
 
   return `<!DOCTYPE html>
 <html lang="en" data-nexus-visual="true">
@@ -300,13 +316,13 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
   <!-- NEXUS_EMAIL_BUILDER_V1:${encoded} -->
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${theme.outerBg};margin:0;padding:0;">
     <tr>
-      <td align="center" style="padding: 16px 8px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background-color:${theme.cardBg};border-radius:12px;overflow:hidden;">
+      <td align="center" style="padding: ${outerPadding};">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background-color:${theme.cardBg};border-radius:${cardRadius};overflow:hidden;">
           ${logoHeaderRow}
           ${blockRows}
           <tr>
             <td align="center" style="padding: 20px 24px; background-color: ${theme.footerBg}; border-top: 1px solid ${theme.dividerColor}; font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.5; color: ${theme.footerText};">
-              <p style="margin: 0 0 6px 0; font-weight: 600; color: ${theme.mutedColor};">${safeBrand}</p>
+              ${footerLogoHtml}
               <p style="margin: 0 0 10px 0;">${safeFooter}</p>
               <p style="margin: 0;">
                 Don't want these emails?
@@ -326,6 +342,7 @@ const createDefaultBuilderState = (campaignName: string): EmailBuilderState => (
   theme: "dark_promo",
   brandName: "FACE",
   showBrandLogo: true,
+  logoPlacement: "top",
   footerText: `Sent by FACE — ${campaignName || "Promotional Campaign"}.`,
   blocks: [
     {
@@ -519,7 +536,9 @@ export function CampaignEmailBuilder({
       .replace(/{{\s*lastName\s*}}/gi, "Morgan")
       .replace(/{{\s*company\s*}}/gi, "Acme Corp")
       .replace(/{{\s*campaignName\s*}}/gi, campaignName || "Campaign")
-      .replace(/{{\s*faceLogoUrl\s*}}/gi, "/face-logo.jpg")
+      .replace(/{{\s*faceLogoDarkUrl\s*}}/gi, "/face-logo-dark.png")
+      .replace(/{{\s*faceLogoLightUrl\s*}}/gi, "/face-logo.png")
+      .replace(/{{\s*faceLogoUrl\s*}}/gi, "/face-logo.png")
       .replace(/{{\s*unsubscribeUrl\s*}}/gi, "#unsubscribe-preview");
   }, [mode, builderState, bodyHtml, campaignName]);
 
@@ -614,17 +633,39 @@ export function CampaignEmailBuilder({
                     </button>
                   ))}
                 </div>
-                <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={builderState.showBrandLogo !== false}
-                    onChange={(e) =>
-                      setBuilderState((prev) => ({ ...prev, showBrandLogo: e.target.checked }))
-                    }
-                    className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                  />
-                  <span>FACE Logo Header</span>
-                </label>
+                <div className="flex items-center gap-1">
+                  <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mr-0.5">Logo:</span>
+                  {(
+                    [
+                      { id: "top" as LogoPlacement, label: "Top" },
+                      { id: "footer" as LogoPlacement, label: "Footer" },
+                      { id: "none" as LogoPlacement, label: "Off" }
+                    ]
+                  ).map((lp) => {
+                    const activePlacement: LogoPlacement =
+                      builderState.logoPlacement || (builderState.showBrandLogo === false ? "none" : "top");
+                    return (
+                      <button
+                        key={lp.id}
+                        type="button"
+                        onClick={() =>
+                          setBuilderState((prev) => ({
+                            ...prev,
+                            logoPlacement: lp.id,
+                            showBrandLogo: lp.id !== "none"
+                          }))
+                        }
+                        className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
+                          activePlacement === lp.id
+                            ? "bg-emerald-600 text-white border-emerald-600"
+                            : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                        }`}
+                      >
+                        {lp.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {uploadError && (

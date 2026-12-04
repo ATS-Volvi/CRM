@@ -76,29 +76,37 @@ describe("Visual Poster Campaigns & Click Tracking", () => {
     assert.equal(res.redirectUrl, "https://thesouledstore.com/men-topwear?ref=bf");
   });
 
-  it("resolves {{faceLogoUrl}} to CID attachment on localhost and public URL on production", () => {
+  it("resolves {{faceLogoLightUrl}} and {{faceLogoDarkUrl}} to CID attachments on localhost and transparent PNG URLs on production", () => {
     const prevBase = process.env.BASE_URL;
     try {
       process.env.BASE_URL = "http://localhost:5506";
       const localHtml = renderEmailForLead(
-        `<html data-nexus-visual="true"><body><img src="{{faceLogoUrl}}" /></body></html>`,
+        `<html data-nexus-visual="true"><body><img src="{{faceLogoLightUrl}}" /><img src="{{faceLogoDarkUrl}}" /></body></html>`,
         { id: "lead-1", firstName: "Alex" },
         "Promo",
         ""
       );
-      assert.ok(localHtml.includes('src="cid:face-logo@nexus"'), "Localhost should use CID inline logo");
+      assert.ok(localHtml.includes('src="cid:face-logo@nexus"'), "Localhost should use CID inline light logo");
+      assert.ok(localHtml.includes('src="cid:face-logo-dark@nexus"'), "Localhost should use CID inline dark logo");
       const attachments = getCampaignEmailLogoAttachments(localHtml);
-      assert.ok(attachments && attachments.length === 1 && attachments[0].cid === "face-logo@nexus", "Should resolve face-logo.jpg on disk");
+      assert.ok(
+        attachments &&
+          attachments.length === 2 &&
+          attachments[0].cid === "face-logo@nexus" &&
+          attachments[1].cid === "face-logo-dark@nexus",
+        "Should resolve both face-logo.png and face-logo-dark.png on disk"
+      );
 
       process.env.BASE_URL = "https://crm-k8g4.onrender.com";
       const prodHtml = renderEmailForLead(
-        `<html data-nexus-visual="true"><body><img src="{{faceLogoUrl}}" /></body></html>`,
+        `<html data-nexus-visual="true"><body><img src="{{faceLogoLightUrl}}" /><img src="{{faceLogoDarkUrl}}" /></body></html>`,
         { id: "lead-1", firstName: "Alex" },
         "Promo",
         ""
       );
-      assert.ok(prodHtml.includes('src="https://crm-k8g4.onrender.com/static/face-logo.jpg"'), "Production should use public static URL");
-      assert.equal(getCampaignEmailLogoAttachments(prodHtml), undefined, "Production should not attach redundant CID file");
+      assert.ok(prodHtml.includes('src="https://crm-k8g4.onrender.com/static/face-logo.png"'), "Production should use public transparent light PNG URL");
+      assert.ok(prodHtml.includes('src="https://crm-k8g4.onrender.com/static/face-logo-dark.png"'), "Production should use public transparent dark PNG URL");
+      assert.equal(getCampaignEmailLogoAttachments(prodHtml), undefined, "Production should not attach redundant CID files");
     } finally {
       if (prevBase === undefined) delete process.env.BASE_URL;
       else process.env.BASE_URL = prevBase;
