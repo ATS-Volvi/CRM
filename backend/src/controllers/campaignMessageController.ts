@@ -9,10 +9,15 @@ import {
   getCampaignWhatsAppConfig,
   maskPhone,
   handleTrackingPixel,
+  handleClickTracking,
+  renderEmailForLead,
+  renderEmailSubjectForLead,
   getMessageStats,
   executeMessageSend,
   cancelMessage
 } from "../services/campaignMessageService";
+import { sendEmail } from "../services/emailService";
+import { getFileStorage } from "../services/fileStorage";
 import { listWhatsAppTemplates } from "../services/whatsappTemplateService";
 
 const validateAudienceFilterCampaigns = async (
@@ -631,6 +636,162 @@ export const trackPixel = async (req: Request, res: Response) => {
     res.setHeader("Pragma", "no-cache");
     res.setHeader("Expires", "0");
     res.status(200).send(TRANSPARENT_GIF_BUFFER);
+  }
+};
+
+export const trackClick = async (req: Request, res: Response) => {
+  try {
+    const recipientId = req.params.recipientId ? String(req.params.recipientId) : "";
+    const targetUrl = typeof req.query.url === "string" ? req.query.url : "";
+    const { redirectUrl } = await handleClickTracking(recipientId, targetUrl);
+    if (!redirectUrl) {
+      return res.status(400).send("Invalid destination URL");
+    }
+    return res.redirect(302, redirectUrl);
+  } catch (error) {
+    console.error("[CampaignMessageController] Error handling click tracking:", error);
+    const fallbackUrl = typeof req.query.url === "string" ? req.query.url : "";
+    if (/^https?:\/\//i.test(fallbackUrl)) {
+      return res.redirect(302, fallbackUrl);
+    }
+    return res.status(400).send("Invalid destination URL");
+  }
+};
+
+const ALLOWED_ASSET_MIMES: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif"
+};
+
+const EXT_TO_MIME: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif"
+};
+
+export const uploadCampaignAsset = async (req: Request, res: Response) => {
+  try {
+    const file = (req as any).file;
+    if (!file || !file.buffer) {
+      return res.status(400).json({ error: "No image file provided" });
+    }
+    const mime = String(file.mimetype || "").toLowerCase();
+    const ext = ALLOWED_ASSET_MIMES[mime];
+    if (!ext) {
+      return res.status(400).json({ error: "Only PNG, JPG, WEBP, and GIF images are supported" });
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      return res.status(400).json({ error: "Image must be 5 MB or smaller" });
+    }
+
+    const filename = `${crypto.randomUUID()}.${ext}`;
+    const storageKey = `campaign-assets/${filename}`;
+    const storage = getFileStorage();
+    await storage.putObject(storageKey, file.buffer, { contentType: mime });
+
+    const reqProto = (req.headers["x-forwarded-proto"] as string)?.split(",")[0]?.trim() || req.protocol || "http";
+    const reqHost = (req.headers["x-forwarded-host"] as string)?.split(",")[0]?.trim() || req.get("host") || "localhost:5506";
+    const configuredBase = (process.env.BASE_URL || "").trim().replace(/\/+$/, "");
+    const publicBase = configuredBase || `${reqProto}://${reqHost}`;
+    const relativeUrl = `/api/v1/campaign-assets/${filename}`;
+    const fullUrl = `${publicBase}${relativeUrl}`;
+    const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(fullUrl);
+
+    return res.status(201).json({
+      filename,
+      url: fullUrl,
+      relativeUrl,
+      isLocalhost,
+      size: file.size,
+      contentType: mime
+    });
+  } catch (error: any) {
+    console.error("[uploadCampaignAsset] Error:", error?.message || error);
+    return res.status(500).json({ error: error?.message || "Failed to upload campaign image" });
+  }
+};
+
+export const serveCampaignAsset = async (req: Request, res: Response) => {
+  try {
+    const filename = String(req.params.filename || "").trim();
+    if (!/^[a-f0-9-]+\.(png|jpg|jpeg|webp|gif)$/i.test(filename)) {
+      return res.status(400).json({ error: "Invalid asset filename" });
+    }
+    const ext = filename.split(".").pop()?.toLowerCase() || "png";
+    const contentType = EXT_TO_MIME[ext] || "application/octet-stream";
+    const storageKey = `campaign-assets/${filename}`;
+    const storage = getFileStorage();
+
+    if (typeof storage.createReadStream === "function") {
+      try {
+        const stream = storage.createReadStream(storageKey);
+        res.setHeader("Content-Type", contentType);
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+        stream.on("error", () => {
+          if (!res.headersSent) res.status(404).end();
+        });
+        return stream.pipe(res);
+      } catch {
+        return res.status(404).json({ error: "Asset not found" });
+      }
+    }
+
+    const signedUrl = await storage.getSignedDownloadUrl(storageKey, { expiresInSeconds: 3600 });
+    return res.redirect(302, signedUrl);
+  } catch (error: any) {
+    return res.status(404).json({ error: "Asset not found" });
+  }
+};
+
+export const sendTestCampaignEmail = async (req: Request, res: Response) => {
+  try {
+    const campaignId = String(req.params.id);
+    const { toEmail, subject, bodyHtml } = req.body || {};
+    const cleanEmail = String(toEmail || "").trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ error: "Please enter a valid test email address" });
+    }
+    if (!subject || !String(subject).trim()) {
+      return res.status(400).json({ error: "Subject line is required to send a test email" });
+    }
+    if (!bodyHtml || !String(bodyHtml).trim()) {
+      return res.status(400).json({ error: "Email body is required to send a test email" });
+    }
+
+    const campaign = (await sequelize.models.Campaign.findByPk(campaignId)) as any;
+    const campaignName = campaign?.name || "Campaign Preview";
+    const sampleLead = {
+      id: "preview",
+      firstName: "Alex",
+      lastName: "Morgan",
+      company: "Acme Corp"
+    };
+
+    const renderedSubject = `[TEST] ${renderEmailSubjectForLead(String(subject), sampleLead, campaignName)}`;
+    const renderedHtml = renderEmailForLead(String(bodyHtml), sampleLead, campaignName, "");
+    const rawBaseUrl = (process.env.BASE_URL || "http://localhost:5506").replace(/\/+$/, "");
+    const unsubscribeUrl = `${rawBaseUrl}/api/v1/leads/unsubscribe/preview`;
+
+    const result = await sendEmail(cleanEmail, renderedSubject, renderedHtml, undefined, {
+      "List-Unsubscribe": `<${unsubscribeUrl}>`,
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
+    });
+
+    return res.json({
+      success: true,
+      toEmail: cleanEmail,
+      subject: renderedSubject,
+      provider: (result as any)?.provider || "smtp"
+    });
+  } catch (error: any) {
+    console.error("[sendTestCampaignEmail] Error:", error?.message || error);
+    return res.status(500).json({ error: error?.message || "Failed to send test email" });
   }
 };
 

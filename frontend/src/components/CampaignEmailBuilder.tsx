@@ -1,0 +1,960 @@
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import {
+  Image as ImageIcon,
+  Type,
+  MousePointerClick,
+  Minus,
+  Upload,
+  Link2,
+  Trash2,
+  ArrowUp,
+  ArrowDown,
+  Smartphone,
+  Monitor,
+  Code2,
+  LayoutTemplate,
+  Send,
+  CheckCircle2,
+  AlertTriangle,
+  Loader2,
+  Sparkles
+} from "lucide-react";
+import { campaignsApi } from "../api/marketing";
+
+export type BuilderThemeId = "dark_promo" | "clean_corporate" | "brand_emerald";
+
+export interface EmailPosterBlock {
+  id: string;
+  type: "poster";
+  imageUrl: string;
+  clickUrl: string;
+  altText: string;
+  fullBleed?: boolean;
+}
+
+export interface EmailTextBlock {
+  id: string;
+  type: "text";
+  heading: string;
+  body: string;
+  align: "center" | "left";
+}
+
+export interface EmailButtonBlock {
+  id: string;
+  type: "button";
+  label: string;
+  url: string;
+  bgColor: string;
+  textColor: string;
+}
+
+export interface EmailDividerBlock {
+  id: string;
+  type: "divider";
+}
+
+export type EmailBuilderBlock =
+  | EmailPosterBlock
+  | EmailTextBlock
+  | EmailButtonBlock
+  | EmailDividerBlock;
+
+export interface EmailBuilderState {
+  theme: BuilderThemeId;
+  brandName: string;
+  footerText: string;
+  blocks: EmailBuilderBlock[];
+}
+
+interface CampaignEmailBuilderProps {
+  campaignId: string;
+  campaignName: string;
+  subject: string;
+  bodyHtml: string;
+  onChangeBodyHtml: (html: string) => void;
+  defaultTestEmail?: string;
+  token?: string | null;
+}
+
+const BUILDER_MARKER_REGEX = /<!--\s*NEXUS_EMAIL_BUILDER_V1:([A-Za-z0-9+/=]+)\s*-->/;
+
+const THEME_CONFIG: Record<
+  BuilderThemeId,
+  {
+    label: string;
+    outerBg: string;
+    cardBg: string;
+    textColor: string;
+    mutedColor: string;
+    headingColor: string;
+    dividerColor: string;
+    footerBg: string;
+    footerText: string;
+    accentColor: string;
+  }
+> = {
+  dark_promo: {
+    label: "Dark Promo Poster",
+    outerBg: "#050608",
+    cardBg: "#0d0f14",
+    textColor: "#e2e8f0",
+    mutedColor: "#94a3b8",
+    headingColor: "#ffffff",
+    dividerColor: "#1e293b",
+    footerBg: "#090b0f",
+    footerText: "#64748b",
+    accentColor: "#ef4444"
+  },
+  clean_corporate: {
+    label: "Clean White",
+    outerBg: "#f1f5f9",
+    cardBg: "#ffffff",
+    textColor: "#334155",
+    mutedColor: "#64748b",
+    headingColor: "#0f172a",
+    dividerColor: "#e2e8f0",
+    footerBg: "#f8fafc",
+    footerText: "#64748b",
+    accentColor: "#2563eb"
+  },
+  brand_emerald: {
+    label: "Brand Emerald",
+    outerBg: "#ecfdf5",
+    cardBg: "#ffffff",
+    textColor: "#1f2937",
+    mutedColor: "#4b5563",
+    headingColor: "#064e3b",
+    dividerColor: "#d1fae5",
+    footerBg: "#f0fdf4",
+    footerText: "#6b7280",
+    accentColor: "#059669"
+  }
+};
+
+const BUTTON_PRESETS = [
+  { label: "Red", bg: "#ef4444", text: "#ffffff" },
+  { label: "Emerald", bg: "#059669", text: "#ffffff" },
+  { label: "Blue", bg: "#2563eb", text: "#ffffff" },
+  { label: "Amber", bg: "#f59e0b", text: "#111827" },
+  { label: "White", bg: "#ffffff", text: "#0f172a" },
+  { label: "Dark", bg: "#0f172a", text: "#ffffff" }
+];
+
+const PLACEHOLDERS = [
+  { tag: "{{firstName}}", label: "First Name" },
+  { tag: "{{company}}", label: "Company" },
+  { tag: "{{campaignName}}", label: "Campaign" }
+];
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+
+const escapeHtml = (str: string): string =>
+  String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+const encodeState = (state: EmailBuilderState): string => {
+  try {
+    const json = JSON.stringify(state);
+    const bytes = new TextEncoder().encode(json);
+    let binary = "";
+    bytes.forEach((b) => {
+      binary += String.fromCharCode(b);
+    });
+    return btoa(binary);
+  } catch {
+    return "";
+  }
+};
+
+const decodeState = (html: string): EmailBuilderState | null => {
+  const match = String(html || "").match(BUILDER_MARKER_REGEX);
+  if (!match || !match[1]) return null;
+  try {
+    const binary = atob(match[1]);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const json = new TextDecoder().decode(bytes);
+    const parsed = JSON.parse(json);
+    if (parsed && Array.isArray(parsed.blocks)) {
+      return parsed as EmailBuilderState;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
+const normalizeUrl = (url: string): string => {
+  const trimmed = String(url || "").trim();
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+};
+
+export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
+  const theme = THEME_CONFIG[state.theme] || THEME_CONFIG.dark_promo;
+  const encoded = encodeState(state);
+
+  const blockRows = state.blocks
+    .map((block) => {
+      if (block.type === "poster") {
+        const imgSrc = String(block.imageUrl || "").trim();
+        if (!imgSrc) {
+          return `
+            <tr>
+              <td align="center" style="padding: 36px 24px; background-color: ${theme.cardBg}; color: ${theme.mutedColor}; font-family: Arial, Helvetica, sans-serif; font-size: 13px; border-bottom: 1px dashed ${theme.dividerColor};">
+                Upload a Canva poster or paste an image URL to preview it here
+              </td>
+            </tr>`;
+        }
+        const safeAlt = escapeHtml(block.altText || state.brandName || "Promotional Poster");
+        const safeHref = normalizeUrl(block.clickUrl);
+        const imgTag = `<img src="${escapeHtml(imgSrc)}" alt="${safeAlt}" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0;outline:none;text-decoration:none;" />`;
+        const content = safeHref
+          ? `<a href="${escapeHtml(safeHref)}" target="_blank" style="display:block;text-decoration:none;border:0;">${imgTag}</a>`
+          : imgTag;
+        return `
+          <tr>
+            <td align="center" style="padding: 0; margin: 0; line-height: 0; font-size: 0;">
+              ${content}
+            </td>
+          </tr>`;
+      }
+
+      if (block.type === "text") {
+        const headingHtml = block.heading.trim()
+          ? `<h2 style="margin: 0 0 12px 0; font-family: Arial, Helvetica, sans-serif; font-size: 22px; line-height: 1.3; font-weight: 700; color: ${theme.headingColor}; text-align: ${block.align};">${escapeHtml(block.heading)}</h2>`
+          : "";
+        const bodyHtml = block.body.trim()
+          ? `<p style="margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.6; color: ${theme.textColor}; text-align: ${block.align};">${escapeHtml(block.body).replace(/\n/g, "<br/>")}</p>`
+          : "";
+        return `
+          <tr>
+            <td style="padding: 24px 28px; background-color: ${theme.cardBg};">
+              ${headingHtml}
+              ${bodyHtml}
+            </td>
+          </tr>`;
+      }
+
+      if (block.type === "button") {
+        const safeHref = normalizeUrl(block.url) || "#";
+        const safeLabel = escapeHtml(block.label || "Learn More");
+        return `
+          <tr>
+            <td align="center" style="padding: 12px 28px 28px 28px; background-color: ${theme.cardBg};">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="center" style="border-radius: 8px; background-color: ${escapeHtml(block.bgColor || theme.accentColor)};">
+                    <a href="${escapeHtml(safeHref)}" target="_blank" style="display: inline-block; padding: 14px 32px; font-family: Arial, Helvetica, sans-serif; font-size: 15px; font-weight: 700; color: ${escapeHtml(block.textColor || "#ffffff")}; text-decoration: none; border-radius: 8px; letter-spacing: 0.3px;">
+                      ${safeLabel}
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>`;
+      }
+
+      if (block.type === "divider") {
+        return `
+          <tr>
+            <td style="padding: 8px 28px; background-color: ${theme.cardBg};">
+              <div style="height: 1px; background-color: ${theme.dividerColor}; line-height: 1px; font-size: 1px;">&nbsp;</div>
+            </td>
+          </tr>`;
+      }
+
+      return "";
+    })
+    .join("\n");
+
+  const safeBrand = escapeHtml(state.brandName || "Nexus CRM");
+  const safeFooter = escapeHtml(state.footerText || "You are receiving this promotional update from our team.");
+
+  return `<!DOCTYPE html>
+<html lang="en" data-nexus-visual="true">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${safeBrand}</title>
+</head>
+<body style="margin:0;padding:0;background-color:${theme.outerBg};-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
+  <!-- NEXUS_EMAIL_BUILDER_V1:${encoded} -->
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${theme.outerBg};margin:0;padding:0;">
+    <tr>
+      <td align="center" style="padding: 16px 8px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background-color:${theme.cardBg};border-radius:12px;overflow:hidden;">
+          ${blockRows}
+          <tr>
+            <td align="center" style="padding: 20px 24px; background-color: ${theme.footerBg}; border-top: 1px solid ${theme.dividerColor}; font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.5; color: ${theme.footerText};">
+              <p style="margin: 0 0 6px 0; font-weight: 600; color: ${theme.mutedColor};">${safeBrand}</p>
+              <p style="margin: 0 0 10px 0;">${safeFooter}</p>
+              <p style="margin: 0;">
+                Don't want these emails?
+                <a href="{{unsubscribeUrl}}" style="color: ${theme.mutedColor}; text-decoration: underline;">Unsubscribe</a>
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+};
+
+const createDefaultBuilderState = (campaignName: string): EmailBuilderState => ({
+  theme: "dark_promo",
+  brandName: "Nexus CRM",
+  footerText: `Sent via ${campaignName || "our promotional campaign"}.`,
+  blocks: [
+    {
+      id: uid(),
+      type: "poster",
+      imageUrl: "",
+      clickUrl: "",
+      altText: `${campaignName || "Promotional"} Offer Poster`,
+      fullBleed: true
+    },
+    {
+      id: uid(),
+      type: "text",
+      heading: "Hi {{firstName}}, don't miss this exclusive offer!",
+      body: "Tap the poster above or click below to view details for {{company}}.",
+      align: "center"
+    },
+    {
+      id: uid(),
+      type: "button",
+      label: "Explore Offer",
+      url: "https://",
+      bgColor: "#ef4444",
+      textColor: "#ffffff"
+    }
+  ]
+});
+
+export function CampaignEmailBuilder({
+  campaignId,
+  campaignName,
+  subject,
+  bodyHtml,
+  onChangeBodyHtml,
+  defaultTestEmail,
+  token
+}: CampaignEmailBuilderProps) {
+  const initialDecoded = useMemo(() => decodeState(bodyHtml), []);
+  const isLegacyRawHtml = Boolean(bodyHtml && bodyHtml.trim() && !initialDecoded);
+
+  const [mode, setMode] = useState<"VISUAL" | "HTML">(isLegacyRawHtml ? "HTML" : "VISUAL");
+  const [builderState, setBuilderState] = useState<EmailBuilderState>(
+    () => initialDecoded || createDefaultBuilderState(campaignName)
+  );
+  const [previewDevice, setPreviewDevice] = useState<"mobile" | "desktop">("mobile");
+  const [uploadingBlockId, setUploadingBlockId] = useState<string | null>(null);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  // Send Test Email state
+  const [testEmail, setTestEmail] = useState(defaultTestEmail || "");
+  const [isSendingTest, setIsSendingTest] = useState(false);
+  const [testResult, setTestResult] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+
+  // Keep parent bodyHtml synced whenever builderState changes in VISUAL mode
+  useEffect(() => {
+    if (mode === "VISUAL") {
+      const compiled = compileVisualEmailHtml(builderState);
+      if (compiled !== bodyHtml) {
+        onChangeBodyHtml(compiled);
+      }
+    }
+  }, [builderState, mode]);
+
+  const updateBlock = (id: string, patch: Partial<EmailBuilderBlock>) => {
+    setBuilderState((prev) => ({
+      ...prev,
+      blocks: prev.blocks.map((b) => (b.id === id ? ({ ...b, ...patch } as EmailBuilderBlock) : b))
+    }));
+  };
+
+  const addBlock = (type: EmailBuilderBlock["type"]) => {
+    const themeAccent = THEME_CONFIG[builderState.theme].accentColor;
+    let newBlock: EmailBuilderBlock;
+    if (type === "poster") {
+      newBlock = { id: uid(), type: "poster", imageUrl: "", clickUrl: "", altText: "Campaign Poster", fullBleed: true };
+    } else if (type === "text") {
+      newBlock = { id: uid(), type: "text", heading: "", body: "Add your offer details here...", align: "center" };
+    } else if (type === "button") {
+      newBlock = { id: uid(), type: "button", label: "Shop / Request Quote", url: "https://", bgColor: themeAccent, textColor: "#ffffff" };
+    } else {
+      newBlock = { id: uid(), type: "divider" };
+    }
+    setBuilderState((prev) => ({ ...prev, blocks: [...prev.blocks, newBlock] }));
+  };
+
+  const removeBlock = (id: string) => {
+    setBuilderState((prev) => ({ ...prev, blocks: prev.blocks.filter((b) => b.id !== id) }));
+  };
+
+  const moveBlock = (index: number, dir: -1 | 1) => {
+    setBuilderState((prev) => {
+      const target = index + dir;
+      if (target < 0 || target >= prev.blocks.length) return prev;
+      const copy = [...prev.blocks];
+      const [item] = copy.splice(index, 1);
+      copy.splice(target, 0, item);
+      return { ...prev, blocks: copy };
+    });
+  };
+
+  const handlePosterFileSelect = async (blockId: string, file: File | null) => {
+    if (!file) return;
+    setUploadingBlockId(blockId);
+    setUploadError(null);
+    setUploadNotice(null);
+    try {
+      const res = await campaignsApi.uploadCampaignAsset(campaignId, file, token);
+      updateBlock(blockId, { imageUrl: res.url });
+      if (res.isLocalhost) {
+        setUploadNotice(
+          "Poster uploaded! Note: Since you are on localhost, external Gmail apps won't load localhost images — in production (Render) or with a public image URL they load everywhere."
+        );
+      }
+    } catch (err: any) {
+      setUploadError(err?.message || "Failed to upload poster image");
+    } finally {
+      setUploadingBlockId(null);
+    }
+  };
+
+  const handleSendTest = async () => {
+    setTestResult(null);
+    if (!testEmail.trim()) {
+      setTestResult({ type: "err", text: "Enter your email address to receive a test preview." });
+      return;
+    }
+    if (!subject.trim()) {
+      setTestResult({ type: "err", text: "Add an Email Subject Line first." });
+      return;
+    }
+    setIsSendingTest(true);
+    try {
+      const htmlToSend = mode === "VISUAL" ? compileVisualEmailHtml(builderState) : bodyHtml;
+      await campaignsApi.sendTestCampaignEmail(campaignId, {
+        toEmail: testEmail.trim(),
+        subject: subject.trim(),
+        bodyHtml: htmlToSend
+      });
+      setTestResult({ type: "ok", text: `Test email sent to ${testEmail.trim()}! Check your inbox.` });
+    } catch (err: any) {
+      setTestResult({ type: "err", text: err?.message || "Failed to send test email" });
+    } finally {
+      setIsSendingTest(false);
+    }
+  };
+
+  // Sample-personalized HTML for live iframe preview
+  const livePreviewHtml = useMemo(() => {
+    const raw = mode === "VISUAL" ? compileVisualEmailHtml(builderState) : bodyHtml || "";
+    return raw
+      .replace(/{{\s*firstName\s*}}/gi, "Alex")
+      .replace(/{{\s*lastName\s*}}/gi, "Morgan")
+      .replace(/{{\s*company\s*}}/gi, "Acme Corp")
+      .replace(/{{\s*campaignName\s*}}/gi, campaignName || "Campaign")
+      .replace(/{{\s*unsubscribeUrl\s*}}/gi, "#unsubscribe-preview");
+  }, [mode, builderState, bodyHtml, campaignName]);
+
+  const previewSubject = useMemo(() => {
+    return (subject || "(No subject yet)")
+      .replace(/{{\s*firstName\s*}}/gi, "Alex")
+      .replace(/{{\s*company\s*}}/gi, "Acme Corp")
+      .replace(/{{\s*campaignName\s*}}/gi, campaignName || "Campaign");
+  }, [subject, campaignName]);
+
+  return (
+    <div className="space-y-4">
+      {/* Mode Switcher */}
+      <div className="flex items-center justify-between flex-wrap gap-2 bg-slate-50 dark:bg-slate-800/60 p-2 rounded-xl border border-slate-200 dark:border-slate-700">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setMode("VISUAL")}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              mode === "VISUAL"
+                ? "bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-sm border border-blue-200 dark:border-blue-800"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+            }`}
+          >
+            <LayoutTemplate className="w-3.5 h-3.5" />
+            <span>Visual Poster Builder</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("HTML")}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              mode === "HTML"
+                ? "bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-sm border border-blue-200 dark:border-blue-800"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+            }`}
+          >
+            <Code2 className="w-3.5 h-3.5" />
+            <span>Raw HTML</span>
+          </button>
+        </div>
+
+        <span className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 px-1">
+          <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
+          Auto click-tracking + Gmail one-click Unsubscribe included
+        </span>
+      </div>
+
+      {/* Main Split: Editor (Left) + Live Inbox Preview (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* LEFT COLUMN: Editor */}
+        <div className="lg:col-span-7 space-y-3">
+          {mode === "HTML" ? (
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {PLACEHOLDERS.map((p) => (
+                  <button
+                    key={p.tag}
+                    type="button"
+                    onClick={() => onChangeBodyHtml(`${bodyHtml}${p.tag}`)}
+                    className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-mono text-[11px] hover:bg-blue-100 cursor-pointer"
+                  >
+                    {p.tag}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                rows={12}
+                value={bodyHtml}
+                onChange={(e) => onChangeBodyHtml(e.target.value)}
+                placeholder="<p>Hi {{firstName}}, ...</p>"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-xs"
+              />
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {/* Theme Picker */}
+              <div className="flex items-center justify-between flex-wrap gap-2 p-2.5 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">Theme:</span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {(Object.keys(THEME_CONFIG) as BuilderThemeId[]).map((tId) => (
+                    <button
+                      key={tId}
+                      type="button"
+                      onClick={() => setBuilderState((prev) => ({ ...prev, theme: tId }))}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                        builderState.theme === tId
+                          ? "bg-slate-900 text-white border-slate-900 dark:bg-blue-600 dark:border-blue-600"
+                          : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      {THEME_CONFIG[tId].label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {uploadError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{uploadError}</span>
+                </div>
+              )}
+
+              {uploadNotice && (
+                <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-[11px] flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{uploadNotice}</span>
+                </div>
+              )}
+
+              {/* Blocks Stack */}
+              <div className="space-y-2.5">
+                {builderState.blocks.map((block, idx) => (
+                  <div
+                    key={block.id}
+                    className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/70 space-y-2.5 shadow-sm"
+                  >
+                    {/* Block Header */}
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        {block.type === "poster" && <ImageIcon className="w-3.5 h-3.5 text-purple-500" />}
+                        {block.type === "text" && <Type className="w-3.5 h-3.5 text-blue-500" />}
+                        {block.type === "button" && <MousePointerClick className="w-3.5 h-3.5 text-emerald-500" />}
+                        {block.type === "divider" && <Minus className="w-3.5 h-3.5 text-slate-400" />}
+                        <span>
+                          {block.type === "poster"
+                            ? "Clickable Poster Image"
+                            : block.type === "text"
+                            ? "Headline & Text"
+                            : block.type === "button"
+                            ? "Call-to-Action Button"
+                            : "Divider"}
+                        </span>
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => moveBlock(idx, -1)}
+                          disabled={idx === 0}
+                          title="Move Up"
+                          className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveBlock(idx, 1)}
+                          disabled={idx === builderState.blocks.length - 1}
+                          title="Move Down"
+                          className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeBlock(block.id)}
+                          title="Remove Block"
+                          className="p-1 rounded hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Poster Block Controls */}
+                    {block.type === "poster" && (
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2">
+                          <input
+                            ref={(el) => {
+                              fileInputRefs.current[block.id] = el;
+                            }}
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0] || null;
+                              handlePosterFileSelect(block.id, f);
+                              e.target.value = "";
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => fileInputRefs.current[block.id]?.click()}
+                            disabled={uploadingBlockId === block.id}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shrink-0 cursor-pointer disabled:opacity-50"
+                          >
+                            {uploadingBlockId === block.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Upload className="w-3.5 h-3.5" />
+                            )}
+                            <span>Upload Poster</span>
+                          </button>
+                          <input
+                            type="text"
+                            value={block.imageUrl}
+                            onChange={(e) => updateBlock(block.id, { imageUrl: e.target.value })}
+                            placeholder="or paste public image URL (https://...)"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100"
+                          />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Link2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <input
+                            type="text"
+                            value={block.clickUrl}
+                            onChange={(e) => updateBlock(block.id, { clickUrl: e.target.value })}
+                            placeholder="When customer taps poster, open URL (e.g. https://yourwebsite.com/offer)"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Text Block Controls */}
+                    {block.type === "text" && (
+                      <div className="space-y-2">
+                        <input
+                          type="text"
+                          value={block.heading}
+                          onChange={(e) => updateBlock(block.id, { heading: e.target.value })}
+                          placeholder="Optional Headline (e.g. Ends Tomorrow — Flat 20% Off)"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-900 dark:text-white"
+                        />
+                        <textarea
+                          rows={2}
+                          value={block.body}
+                          onChange={(e) => updateBlock(block.id, { body: e.target.value })}
+                          placeholder="Short offer message... Use {{firstName}} or {{company}}"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100"
+                        />
+                        <div className="flex items-center justify-between flex-wrap gap-1.5">
+                          <div className="flex items-center gap-1">
+                            {PLACEHOLDERS.map((p) => (
+                              <button
+                                key={p.tag}
+                                type="button"
+                                onClick={() => updateBlock(block.id, { body: `${block.body} ${p.tag}`.trim() })}
+                                className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-mono text-[10px] hover:bg-blue-100 cursor-pointer"
+                              >
+                                +{p.label}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex items-center gap-1 text-[10px]">
+                            <button
+                              type="button"
+                              onClick={() => updateBlock(block.id, { align: "center" })}
+                              className={`px-2 py-0.5 rounded border cursor-pointer ${
+                                block.align === "center"
+                                  ? "bg-slate-900 text-white border-slate-900"
+                                  : "bg-white text-slate-600 border-slate-200"
+                              }`}
+                            >
+                              Center
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateBlock(block.id, { align: "left" })}
+                              className={`px-2 py-0.5 rounded border cursor-pointer ${
+                                block.align === "left"
+                                  ? "bg-slate-900 text-white border-slate-900"
+                                  : "bg-white text-slate-600 border-slate-200"
+                              }`}
+                            >
+                              Left
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Button Block Controls */}
+                    {block.type === "button" && (
+                      <div className="space-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={block.label}
+                            onChange={(e) => updateBlock(block.id, { label: e.target.value })}
+                            placeholder="Button text (e.g. Grab Offer)"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-900 dark:text-white"
+                          />
+                          <input
+                            type="text"
+                            value={block.url}
+                            onChange={(e) => updateBlock(block.id, { url: e.target.value })}
+                            placeholder="Button link (https://...)"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100"
+                          />
+                        </div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[10px] font-bold text-slate-500">Color:</span>
+                          {BUTTON_PRESETS.map((preset) => (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              onClick={() =>
+                                updateBlock(block.id, { bgColor: preset.bg, textColor: preset.text })
+                              }
+                              style={{ backgroundColor: preset.bg, color: preset.text }}
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                                block.bgColor === preset.bg
+                                  ? "ring-2 ring-blue-500 ring-offset-1 border-transparent"
+                                  : "border-slate-300"
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Add Block Toolbar */}
+              <div className="flex items-center gap-2 flex-wrap pt-1">
+                <button
+                  type="button"
+                  onClick={() => addBlock("poster")}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 text-xs font-bold hover:bg-purple-100 cursor-pointer"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  <span>+ Poster Image</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addBlock("text")}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 text-xs font-bold hover:bg-blue-100 cursor-pointer"
+                >
+                  <Type className="w-3.5 h-3.5" />
+                  <span>+ Text</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addBlock("button")}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-100 cursor-pointer"
+                >
+                  <MousePointerClick className="w-3.5 h-3.5" />
+                  <span>+ CTA Button</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addBlock("divider")}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-slate-100 cursor-pointer"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                  <span>+ Divider</span>
+                </button>
+              </div>
+
+              {/* Brand / Footer settings */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2.5 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+                <input
+                  type="text"
+                  value={builderState.brandName}
+                  onChange={(e) => setBuilderState((prev) => ({ ...prev, brandName: e.target.value }))}
+                  placeholder="Brand / Sender Name"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium"
+                />
+                <input
+                  type="text"
+                  value={builderState.footerText}
+                  onChange={(e) => setBuilderState((prev) => ({ ...prev, footerText: e.target.value }))}
+                  placeholder="Footer line (e.g. Company address or note)"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* RIGHT COLUMN: Live Gmail Preview + Send Test Email */}
+        <div className="lg:col-span-5 space-y-3">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 overflow-hidden">
+            {/* Preview Toolbar */}
+            <div className="flex items-center justify-between px-3 py-2 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                Live Gmail Preview
+              </span>
+              <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setPreviewDevice("mobile")}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-bold cursor-pointer ${
+                    previewDevice === "mobile"
+                      ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm"
+                      : "text-slate-500"
+                  }`}
+                >
+                  <Smartphone className="w-3 h-3" />
+                  <span>Phone</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewDevice("desktop")}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-bold cursor-pointer ${
+                    previewDevice === "desktop"
+                      ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm"
+                      : "text-slate-500"
+                  }`}
+                >
+                  <Monitor className="w-3 h-3" />
+                  <span>Desktop</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Simulated Gmail Header + Frame */}
+            <div className="p-3 flex justify-center">
+              <div
+                className={`bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-md overflow-hidden transition-all ${
+                  previewDevice === "mobile" ? "w-[320px]" : "w-full"
+                }`}
+              >
+                {/* Gmail-style header bar */}
+                <div className="px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 space-y-1">
+                  <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                    {previewSubject}
+                  </div>
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-slate-700 dark:text-slate-300 truncate">
+                      {builderState.brandName || "Nexus CRM"}
+                    </span>
+                    <span className="text-blue-600 dark:text-blue-400 font-medium shrink-0">
+                      Unsubscribe
+                    </span>
+                  </div>
+                </div>
+                <iframe
+                  title="Campaign Email Preview"
+                  srcDoc={livePreviewHtml}
+                  sandbox="allow-popups allow-popups-to-escape-sandbox"
+                  className="w-full h-[380px] border-0 bg-white"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Send Test Email to Myself */}
+          <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 space-y-2">
+            <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 block">
+              Send Test Email to Your Inbox
+            </span>
+            <div className="flex items-center gap-2">
+              <input
+                type="email"
+                value={testEmail}
+                onChange={(e) => setTestEmail(e.target.value)}
+                placeholder="your.email@gmail.com"
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+              <button
+                type="button"
+                onClick={handleSendTest}
+                disabled={isSendingTest}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-700 text-white font-bold text-xs shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                {isSendingTest ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                <span>Test</span>
+              </button>
+            </div>
+            {testResult && (
+              <div
+                className={`text-[11px] flex items-center gap-1.5 ${
+                  testResult.type === "ok"
+                    ? "text-emerald-700 dark:text-emerald-400"
+                    : "text-rose-600 dark:text-rose-400"
+                }`}
+              >
+                {testResult.type === "ok" ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>{testResult.text}</span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

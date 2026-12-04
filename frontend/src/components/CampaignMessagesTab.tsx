@@ -41,6 +41,7 @@ import {
   computeChannelSendMode
 } from "./CampaignSendModeBanner";
 import { WhatsAppTemplatePicker } from "./WhatsAppTemplatePicker";
+import { CampaignEmailBuilder } from "./CampaignEmailBuilder";
 
 interface CampaignMessagesTabProps {
   campaignId: string;
@@ -731,7 +732,7 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl text-center">
+                  <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl text-center">
                     <div>
                       <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Target</span>
                       <span className="text-sm font-black text-slate-800 dark:text-slate-200">{stats.total}</span>
@@ -744,6 +745,12 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
                       <span className="text-[10px] uppercase font-bold text-slate-400 block">Opened</span>
                       <span className="text-sm font-black text-blue-600 dark:text-blue-400">
                         {stats.opened} ({stats.openRatePct}%)
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Clicked</span>
+                      <span className="text-sm font-black text-purple-600 dark:text-purple-400">
+                        {stats.clicked ?? 0} ({stats.clickRatePct ?? 0}%)
                       </span>
                     </div>
                     <div>
@@ -871,7 +878,11 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
       {/* ── CREATE / EDIT MESSAGE MODAL ── */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-5">
+          <div
+            className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full ${
+              formChannel === "EMAIL" ? "max-w-5xl" : "max-w-3xl"
+            } max-h-[92vh] overflow-y-auto shadow-2xl p-6 space-y-5`}
+          >
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -985,43 +996,22 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
                       type="text"
                       value={formSubject}
                       onChange={(e) => setFormSubject(e.target.value)}
-                      placeholder="e.g. Exclusive CRM Demo for {{company}}"
+                      placeholder="e.g. Black Friday Sale — Ends Tomorrow for {{company}}"
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium"
                     />
                   </div>
 
-                  {/* Placeholder Helper Pills */}
-                  <div className="space-y-1.5 bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
-                    <span className="font-bold text-[11px] text-slate-600 dark:text-slate-300 block">
-                      Click to insert dynamic placeholder:
-                    </span>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {PLACEHOLDERS.map((p) => (
-                        <button
-                          key={p.tag}
-                          type="button"
-                          onClick={() => handleInsertTag(p.tag)}
-                          className="px-2.5 py-1 rounded-md bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-mono text-[11px] hover:bg-blue-100 transition-colors cursor-pointer"
-                        >
-                          {p.tag} <span className="text-slate-400 text-[10px]">({p.label})</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* HTML Body */}
-                  <div className="space-y-1">
-                    <label className="font-bold text-slate-700 dark:text-slate-300">Body HTML Template *</label>
-                    <textarea
-                      rows={6}
-                      value={formBodyHtml}
-                      onChange={(e) => setFormBodyHtml(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-xs"
-                    />
-                    <span className="text-[11px] text-slate-400 block">
-                      Template is automatically wrapped with responsive company layout and compliant unsubscribe link.
-                    </span>
-                  </div>
+                  {/* Visual Poster & Block Builder + Live Gmail Preview + Send Test */}
+                  <CampaignEmailBuilder
+                    key={editingMessage?.id || "new-email-builder"}
+                    campaignId={campaignId}
+                    campaignName={campaignName}
+                    subject={formSubject}
+                    bodyHtml={formBodyHtml}
+                    onChangeBodyHtml={setFormBodyHtml}
+                    defaultTestEmail={user?.email || ""}
+                    token={token}
+                  />
                 </div>
               )}
 
@@ -1610,6 +1600,7 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
                       ) : (
                         <>
                           <th className="p-2.5">Opened</th>
+                          <th className="p-2.5">Clicked</th>
                           <th className="p-2.5">Unsubscribed</th>
                         </>
                       )}
@@ -1664,6 +1655,15 @@ export function CampaignMessagesTab({ campaignId, campaignName }: CampaignMessag
                                 {r.openedAt ? (
                                   <span className="text-emerald-600 font-bold">
                                     Yes ({new Date(r.openedAt).toLocaleTimeString()})
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400">No</span>
+                                )}
+                              </td>
+                              <td className="p-2.5 text-[11px]">
+                                {r.clickedAt ? (
+                                  <span className="text-purple-600 font-bold">
+                                    Yes ({new Date(r.clickedAt).toLocaleTimeString()})
                                   </span>
                                 ) : (
                                   <span className="text-slate-400">No</span>

@@ -175,6 +175,14 @@ export const sendEmail = async (
   if (smtpTransporter) {
     const rawFrom = process.env.SMTP_FROM || `"Nexus CRM" <${cleanEnv("SMTP_USER", "sheiksaud671@gmail.com")}>`;
     const from = buildFromHeader(rawFrom);
+    const customHeaders: Record<string, string> = {};
+    if (replyToOrHeaders && typeof replyToOrHeaders === "object") {
+      for (const [k, v] of Object.entries(replyToOrHeaders)) {
+        if (k.toLowerCase() !== "reply-to" && typeof v === "string" && v.trim()) {
+          customHeaders[k] = v.trim();
+        }
+      }
+    }
     try {
       const info = await smtpTransporter.sendMail({
         from,
@@ -182,7 +190,8 @@ export const sendEmail = async (
         subject,
         html: htmlContent,
         cc: cc && cc.length > 0 ? cc : undefined,
-        replyTo: replyTo || undefined
+        replyTo: replyTo || undefined,
+        headers: Object.keys(customHeaders).length > 0 ? customHeaders : undefined
       });
       console.log(`[Email Service - SMTP] Delivered email to ${to}: messageId=${info.messageId}`);
       return {

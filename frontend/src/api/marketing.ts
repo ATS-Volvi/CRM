@@ -389,6 +389,53 @@ export const campaignsApi = {
       throw new Error(errorText);
     }
     return res.json();
+  },
+
+  uploadCampaignAsset: async (
+    campaignId: string,
+    file: File,
+    token?: string | null
+  ): Promise<{ filename: string; url: string; relativeUrl: string; isLocalhost: boolean; size: number; contentType: string }> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const headers: Record<string, string> = {};
+    const authToken = token || localStorage.getItem("token") || localStorage.getItem("nexus_token");
+    if (authToken) {
+      headers["Authorization"] = `Bearer ${authToken}`;
+    }
+    const res = await fetch(`/api/v1/campaigns/${campaignId}/messages/upload-asset`, {
+      method: "POST",
+      headers,
+      body: formData
+    });
+    if (!res.ok) {
+      let errorText = `Failed to upload image (${res.status})`;
+      try {
+        const err = await res.json();
+        if (err?.error || err?.message) errorText = err.error || err.message;
+      } catch {}
+      throw new Error(errorText);
+    }
+    return res.json();
+  },
+
+  sendTestCampaignEmail: async (
+    campaignId: string,
+    payload: { toEmail: string; subject: string; bodyHtml: string }
+  ): Promise<{ success: boolean; toEmail: string; subject: string; provider: string }> => {
+    const res = await apiClient(`/api/v1/campaigns/${campaignId}/messages/send-test`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      let errorText = `Failed to send test email (${res.status})`;
+      try {
+        const err = await res.json();
+        if (err?.error || err?.message) errorText = err.error || err.message;
+      } catch {}
+      throw new Error(errorText);
+    }
+    return res.json();
   }
 };
 

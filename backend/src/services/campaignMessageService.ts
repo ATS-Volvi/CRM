@@ -231,32 +231,81 @@ export const renderEmailSubjectForLead = (
   return rendered;
 };
 
+export const rewriteLinksForClickTracking = (
+  html: string,
+  recipientId: string,
+  baseUrl: string
+): string => {
+  if (!recipientId || !html) return html;
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  return html.replace(
+    /<a\b([^>]*?)\bhref=(["'])(https?:\/\/[^"']+)\2([^>]*)>/gi,
+    (fullMatch, beforeHref, quote, hrefUrl, afterHref) => {
+      const lower = hrefUrl.toLowerCase();
+      // Never wrap unsubscribe or already-tracked redirect links
+      if (
+        lower.includes("/leads/unsubscribe/") ||
+        lower.includes("/campaign-messages/click/")
+      ) {
+        return fullMatch;
+      }
+      const trackedUrl = `${cleanBase}/api/v1/campaign-messages/click/${encodeURIComponent(recipientId)}?url=${encodeURIComponent(hrefUrl)}`;
+      return `<a${beforeHref}href=${quote}${trackedUrl}${quote}${afterHref}>`;
+    }
+  );
+};
+
 export const renderEmailForLead = (
   bodyHtml: string,
   lead: any,
   campaignName: string,
   recipientId: string
 ): string => {
+  const rawBaseUrl = process.env.BASE_URL || "http://localhost:5506";
+  const baseUrl = rawBaseUrl.replace(/\/+$/, "");
+  const unsubscribeUrl = lead?.id
+    ? `${baseUrl}/api/v1/leads/unsubscribe/${encodeURIComponent(String(lead.id))}`
+    : `${baseUrl}/api/v1/leads/unsubscribe/preview`;
+
   const dataObj = {
     firstName: escapeHtml(lead?.firstName || ""),
     lastName: escapeHtml(lead?.lastName || ""),
     company: escapeHtml(lead?.company || ""),
-    campaignName: escapeHtml(campaignName || "")
+    campaignName: escapeHtml(campaignName || ""),
+    unsubscribeUrl
   };
 
-  let renderedBody = renderTemplatePlaceholders(bodyHtml, dataObj);
+  // Strip embedded visual builder metadata comment before delivery
+  const cleanedSource = String(bodyHtml || "").replace(
+    /<!--\s*NEXUS_EMAIL_BUILDER_V1:[\s\S]*?-->/g,
+    ""
+  );
+
+  let renderedBody = renderTemplatePlaceholders(cleanedSource, dataObj);
   // Clean up unknown placeholders in body as well to ensure no leftover braces
   renderedBody = renderedBody.replace(/{{\s*[^}]*\s*}}/g, "");
-  const baseHtml = getBaseHtmlTemplate(renderedBody, lead?.id);
 
-  const rawBaseUrl = process.env.BASE_URL || "http://localhost:5506";
-  const baseUrl = rawBaseUrl.replace(/\/+$/, "");
-  const trackingPixel = `<img src="${baseUrl}/api/v1/campaign-messages/track/${recipientId}" width="1" height="1" alt="" style="display:none;" />`;
+  // Full-bleed visual builder HTML renders directly without legacy white-card wrapper
+  const isFullVisualDocument =
+    /data-nexus-visual=["']true["']/i.test(renderedBody) ||
+    /^\s*<!doctype\s+html/i.test(renderedBody);
 
-  if (baseHtml.includes("</body>")) {
-    return baseHtml.replace("</body>", `${trackingPixel}</body>`);
+  let finalHtml = isFullVisualDocument
+    ? renderedBody
+    : getBaseHtmlTemplate(renderedBody, lead?.id);
+
+  // Rewrite clickable poster & button links for click tracking
+  if (recipientId) {
+    finalHtml = rewriteLinksForClickTracking(finalHtml, recipientId, baseUrl);
+    const trackingPixel = `<img src="${baseUrl}/api/v1/campaign-messages/track/${recipientId}" width="1" height="1" alt="" style="display:none;" />`;
+    if (finalHtml.includes("</body>")) {
+      finalHtml = finalHtml.replace("</body>", `${trackingPixel}</body>`);
+    } else {
+      finalHtml = finalHtml + trackingPixel;
+    }
   }
-  return baseHtml + trackingPixel;
+
+  return finalHtml;
 };
 
 export const filterLeadsForAudience = (
@@ -627,6 +676,70 @@ export const handleTrackingPixel = async (recipientId: string): Promise<boolean>
   return true;
 };
 
+export const handleClickTracking = async (
+  recipientId: string,
+  rawTargetUrl: string
+): Promise<{ redirectUrl: string | null }> => {
+  let safeUrl: string | null = null;
+  try {
+    const parsed = new URL(String(rawTargetUrl || "").trim());
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      safeUrl = parsed.toString();
+    }
+  } catch {
+    safeUrl = null;
+  }
+
+  if (!safeUrl) {
+    return { redirectUrl: null };
+  }
+
+  if (recipientId) {
+    const recipient = (await sequelize.models.CampaignRecipient.findByPk(recipientId, {
+      include: [{ model: sequelize.models.CampaignMessage, as: "message" }]
+    })) as any;
+
+    if (recipient) {
+      const now = new Date();
+      let changed = false;
+      if (!recipient.openedAt) {
+        recipient.openedAt = now;
+        changed = true;
+      }
+      if (!recipient.clickedAt) {
+        recipient.clickedAt = now;
+        changed = true;
+      }
+      if (changed) {
+        await recipient.save();
+      }
+
+      const campaignId = recipient.message?.campaignId || null;
+      await sequelize.models.AttributionEvent.create({
+        id: crypto.randomUUID(),
+        leadId: recipient.leadId || null,
+        opportunityId: null,
+        channel: "EMAIL",
+        sourceType: "CAMPAIGN_MESSAGE",
+        sourceName: recipient.message?.name || "Email Campaign",
+        campaignId,
+        adId: null,
+        timestamp: now,
+        metadata: JSON.stringify({
+          event: "EMAIL_CLICKED",
+          messageId: recipient.campaignMessageId,
+          recipientId,
+          url: safeUrl
+        })
+      }).catch((err: any) => {
+        console.warn("[CampaignMessageService] Click attribution log warn:", err?.message || err);
+      });
+    }
+  }
+
+  return { redirectUrl: safeUrl };
+};
+
 export const getMessageStats = async (messageId: string) => {
   const recipients = (await sequelize.models.CampaignRecipient.findAll({
     where: { campaignMessageId: messageId }
@@ -637,6 +750,7 @@ export const getMessageStats = async (messageId: string) => {
   let failed = 0;
   let skipped = 0;
   let opened = 0;
+  let clicked = 0;
   let unsubscribed = 0;
   let delivered = 0;
   let read = 0;
@@ -647,6 +761,7 @@ export const getMessageStats = async (messageId: string) => {
     if (r.status === "FAILED") failed++;
     if (r.status === "SKIPPED") skipped++;
     if (r.openedAt) opened++;
+    if (r.clickedAt) clicked++;
     if (r.unsubscribedAt) unsubscribed++;
     if (r.deliveredAt) delivered++;
     if (r.readAt) read++;
@@ -654,6 +769,7 @@ export const getMessageStats = async (messageId: string) => {
 
   const total = recipients.length;
   const openRatePct = sent > 0 ? Number(((opened / sent) * 100).toFixed(1)) : 0;
+  const clickRatePct = sent > 0 ? Number(((clicked / sent) * 100).toFixed(1)) : 0;
   const deliveryRatePct = sent > 0 ? Number(((delivered / sent) * 100).toFixed(1)) : 0;
   const readRatePct = sent > 0 ? Number(((read / sent) * 100).toFixed(1)) : 0;
 
@@ -664,10 +780,12 @@ export const getMessageStats = async (messageId: string) => {
     failed,
     skipped,
     opened,
+    clicked,
     unsubscribed,
     delivered,
     read,
     openRatePct,
+    clickRatePct,
     deliveryRatePct,
     readRatePct
   };
@@ -1095,7 +1213,18 @@ export const processAsyncDelivery = async (
         }
 
         try {
-          await sendEmail(recipient.email, renderedSubject, renderedHtml);
+          const rawBaseUrl = process.env.BASE_URL || "http://localhost:5506";
+          const baseUrl = rawBaseUrl.replace(/\/+$/, "");
+          const unsubscribeUrl = lead?.id
+            ? `${baseUrl}/api/v1/leads/unsubscribe/${encodeURIComponent(String(lead.id))}`
+            : "";
+          const headers: Record<string, string> | undefined = unsubscribeUrl
+            ? {
+                "List-Unsubscribe": `<${unsubscribeUrl}>`,
+                "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
+              }
+            : undefined;
+          await sendEmail(recipient.email, renderedSubject, renderedHtml, undefined, headers);
           recipient.status = "SENT";
           recipient.sentAt = new Date();
           await recipient.save();

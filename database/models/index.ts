@@ -2830,6 +2830,7 @@ export class CampaignRecipient extends Model {
   public deliveredAt!: Date | null;
   public readAt!: Date | null;
   public openedAt!: Date | null;
+  public clickedAt!: Date | null;
   public unsubscribedAt!: Date | null;
   public error!: string | null;
   public createdAt!: Date;
@@ -2849,6 +2850,7 @@ CampaignRecipient.init(
     deliveredAt: { type: DataTypes.DATE, allowNull: true },
     readAt: { type: DataTypes.DATE, allowNull: true },
     openedAt: { type: DataTypes.DATE, allowNull: true },
+    clickedAt: { type: DataTypes.DATE, allowNull: true },
     unsubscribedAt: { type: DataTypes.DATE, allowNull: true },
     error: { type: DataTypes.TEXT, allowNull: true }
   },

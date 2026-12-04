@@ -142,6 +142,10 @@ import {
   cancelCampaignMessageHandler,
   unscheduleCampaignMessageHandler,
   trackPixel,
+  trackClick,
+  uploadCampaignAsset,
+  serveCampaignAsset,
+  sendTestCampaignEmail,
   getWhatsAppTemplatesHandler
 } from "../controllers/campaignMessageController";
 
@@ -346,6 +350,8 @@ router.post("/leads/unsubscribe/:id", rateLimiter, handleUnsubscribe);
 import { trackEmailOpen, getAbTestStats, declareWinner } from "../controllers/messageTemplateController";
 router.get("/message-templates/track/:id", trackEmailOpen);
 router.get("/campaign-messages/track/:recipientId", trackPixel);
+router.get("/campaign-messages/click/:recipientId", trackClick);
+router.get("/campaign-assets/:filename", serveCampaignAsset);
 
 // Special KPI endpoints for dashboard mock (Public for preview)
 router.get("/kpis/salesperson", async (req, res) => {
@@ -1018,6 +1024,23 @@ router.get("/campaigns/:id/messages/config", authMiddleware, requireAdminOrManag
 router.get("/campaigns/:id/messages", authMiddleware, requireAdminOrManager, getCampaignMessages);
 router.post("/campaigns/:id/messages", authMiddleware, requireAdminOrManager, createCampaignMessage);
 router.post("/campaigns/:id/messages/preview-audience", authMiddleware, requireAdminOrManager, previewAudience);
+const campaignAssetUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 }
+});
+router.post(
+  "/campaigns/:id/messages/upload-asset",
+  authMiddleware,
+  requireAdminOrManager,
+  campaignAssetUpload.single("file"),
+  uploadCampaignAsset
+);
+router.post(
+  "/campaigns/:id/messages/send-test",
+  authMiddleware,
+  requireAdminOrManager,
+  sendTestCampaignEmail
+);
 router.get("/campaigns/:id/messages/whatsapp-templates", authMiddleware, requireAdminOrManager, getWhatsAppTemplatesHandler);
 router.get("/campaigns/:id/messages/:messageId", authMiddleware, requireAdminOrManager, getCampaignMessageById);
 router.get("/campaigns/:id/messages/:messageId/stats", authMiddleware, requireAdminOrManager, getCampaignMessageStatsHandler);

@@ -217,10 +217,12 @@ export interface CampaignMessageStats {
   failed: number;
   skipped: number;
   opened: number;
+  clicked?: number;
   unsubscribed: number;
   delivered?: number;
   read?: number;
   openRatePct: number;
+  clickRatePct?: number;
   deliveryRatePct?: number;
   readRatePct?: number;
 }
@@ -257,6 +259,7 @@ export interface CampaignRecipient {
   deliveredAt?: string | null;
   readAt?: string | null;
   openedAt?: string | null;
+  clickedAt?: string | null;
   unsubscribedAt?: string | null;
   error?: string | null;
   createdAt: string;

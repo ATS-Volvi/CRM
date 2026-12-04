@@ -57,6 +57,8 @@ const startServer = async () => {
     await sequelize.query("ALTER TABLE Deals ADD COLUMN originalOwnerId TEXT;").catch(() => {});
     await sequelize.query('ALTER TABLE "Users" ADD COLUMN IF NOT EXISTS "teamType" VARCHAR(255);').catch(() => {});
     await sequelize.query('ALTER TABLE Users ADD COLUMN teamType TEXT;').catch(() => {});
+    await sequelize.query('ALTER TABLE "CampaignRecipients" ADD COLUMN IF NOT EXISTS "clickedAt" TIMESTAMP;').catch(() => {});
+    await sequelize.query('ALTER TABLE CampaignRecipients ADD COLUMN clickedAt DATETIME;').catch(() => {});
 
     // Safely ensure FlaggedLeads has all AI Intent Filter columns (SQLite + PostgreSQL idempotent)
     if (sequelize.models.FlaggedLead) {
