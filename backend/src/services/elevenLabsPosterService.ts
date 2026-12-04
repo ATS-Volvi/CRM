@@ -279,6 +279,63 @@ export const generateGeminiPoster = async (
   throw new Error(lastError);
 };
 
+const buildFluxDirectorPrompt = async (
+  rawPrompt: string,
+  style: PosterStylePreset,
+  brandName: string
+): Promise<string> => {
+  const cleanPrompt = String(rawPrompt || "").trim();
+  const styleDesc =
+    style === "clean_corporate"
+      ? "clean modern corporate photography, bright professional architectural lighting, crisp blue and emerald accents"
+      : style === "festival_sale"
+      ? "vibrant celebratory commercial photography, warm golden and magenta bokeh lighting, festive luxury mood"
+      : style === "product_showcase"
+      ? "sleek commercial product photography, dramatic studio rim lighting, clean modern composition"
+      : "cinematic dark commercial advertising photography, dramatic moody studio spotlights, rich contrast";
+
+  const apiKey = (process.env.GEMINI_API_KEY || "").trim().replace(/^["']|["']$/g, "");
+  if (apiKey) {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                {
+                  text: `Convert this user poster request into an optimal FLUX.1 image generation prompt.
+Rules:
+1. Describe the exact visual scene, people, objects, setting, and lighting the user asked for in vivid photographic detail (${styleDesc}).
+2. Extract ONLY ONE short punchy 2-to-5 word headline (fix any typos, e.g. "times running out" -> "TIME IS RUNNING OUT") and specify it in quotes like: bold glowing headline text reading "HEADLINE HERE" centered. If the user didn't mention any slogan/offer text, omit headline text completely.
+3. End with: "full-bleed edge-to-edge composition, no white border, no frame, no small subtext, no gibberish letters, ultra sharp 8k commercial poster".
+4. Return ONLY the final prompt string (no markdown, no explanation).
+
+User request: "${cleanPrompt}"`
+                }
+              ]
+            }
+          ],
+          generationConfig: { temperature: 0.5 }
+        })
+      });
+      if (res.ok) {
+        const json: any = await res.json();
+        const text = String(json?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
+        if (text.length > 20) {
+          return text;
+        }
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+
+  return `${styleDesc}, ${cleanPrompt}, full-bleed edge-to-edge commercial poster composition, no white border, no small subtext, ultra sharp 8k`;
+};
+
 export const generateCloudflareFluxPoster = async (
   input: GenerateElevenLabsPosterInput
 ): Promise<GenerateElevenLabsPosterResult> => {
@@ -289,7 +346,10 @@ export const generateCloudflareFluxPoster = async (
   }
 
   const style: PosterStylePreset = input.style || "dark_promo";
-  const enhancedPrompt = buildPosterPrompt(input.prompt, style, input.brandName || "FACE");
+  const aspectRatio: PosterAspectRatio = ALLOWED_ASPECT_RATIOS.has(input.aspectRatio as PosterAspectRatio)
+    ? (input.aspectRatio as PosterAspectRatio)
+    : "3:4";
+  const directorPrompt = await buildFluxDirectorPrompt(input.prompt, style, input.brandName || "FACE");
   const modelId = "@cf/black-forest-labs/flux-1-schnell";
   const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${modelId}`;
 
@@ -299,7 +359,7 @@ export const generateCloudflareFluxPoster = async (
       Authorization: `Bearer ${apiToken}`,
       "Content-Type": "application/json"
     },
-    body: JSON.stringify({ prompt: enhancedPrompt, num_steps: 4 })
+    body: JSON.stringify({ prompt: directorPrompt, steps: 8 })
   });
 
   if (!res.ok) {
@@ -307,13 +367,36 @@ export const generateCloudflareFluxPoster = async (
     throw new Error(`Cloudflare Workers AI error (${res.status}): ${errText.slice(0, 180)}`);
   }
 
-  const data: any = await res.json();
-  const b64 = data?.result?.image;
-  if (!b64) {
-    throw new Error("Cloudflare Workers AI did not return an image.");
+  const respType = (res.headers.get("content-type") || "").toLowerCase();
+  let rawBuffer: Buffer;
+
+  if (respType.startsWith("image/")) {
+    const ab = await res.arrayBuffer();
+    rawBuffer = Buffer.from(ab);
+  } else {
+    const data: any = await res.json();
+    const b64 = data?.result?.image;
+    if (!b64) {
+      throw new Error("Cloudflare Workers AI did not return an image.");
+    }
+    rawBuffer = Buffer.from(b64, "base64");
   }
 
-  const buffer = Buffer.from(b64, "base64");
+  // Trim any stray outer border and resize cleanly to requested poster aspect ratio
+  const targetDims =
+    aspectRatio === "16:9"
+      ? { w: 1024, h: 576 }
+      : aspectRatio === "1:1"
+      ? { w: 1024, h: 1024 }
+      : { w: 768, h: 1024 };
+
+  const buffer = await sharp(rawBuffer)
+    .trim({ threshold: 12 })
+    .resize(targetDims.w, targetDims.h, { fit: "cover", position: "attention" })
+    .jpeg({ quality: 90 })
+    .toBuffer()
+    .catch(() => rawBuffer);
+
   const filename = `${crypto.randomUUID()}.jpg`;
   const storageKey = `campaign-assets/${filename}`;
   const storage = getFileStorage();
