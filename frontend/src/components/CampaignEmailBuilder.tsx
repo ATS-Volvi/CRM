@@ -754,7 +754,7 @@ export function CampaignEmailBuilder({
                             <div className="flex items-center justify-between">
                               <span className="text-[11px] font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
                                 <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                                Generate Poster with ElevenLabs AI
+                                Generate Poster with AI (Gemini)
                               </span>
                               <button
                                 type="button"
@@ -819,7 +819,7 @@ export function CampaignEmailBuilder({
                               {isGeneratingAi ? (
                                 <>
                                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  <span>Generating poster with ElevenLabs (10–25s)...</span>
+                                  <span>Generating poster with AI (~5–15s)...</span>
                                 </>
                               ) : (
                                 <>

@@ -21,7 +21,7 @@ import {
 } from "../services/campaignMessageService";
 import { sendEmail } from "../services/emailService";
 import { getFileStorage } from "../services/fileStorage";
-import { generateElevenLabsPoster } from "../services/elevenLabsPosterService";
+import { generateAiCampaignPoster } from "../services/elevenLabsPosterService";
 import { listWhatsAppTemplates } from "../services/whatsappTemplateService";
 
 const validateAudienceFilterCampaigns = async (
@@ -837,12 +837,13 @@ export const sendTestCampaignEmail = async (req: Request, res: Response) => {
 
 export const generateCampaignPosterHandler = async (req: Request, res: Response) => {
   try {
-    const { prompt, style, aspectRatio, brandName } = req.body || {};
-    const result = await generateElevenLabsPoster({
+    const { prompt, style, aspectRatio, brandName, provider } = req.body || {};
+    const result = await generateAiCampaignPoster({
       prompt: String(prompt || ""),
       style,
       aspectRatio,
-      brandName: brandName ? String(brandName) : "FACE"
+      brandName: brandName ? String(brandName) : "FACE",
+      provider: provider === "elevenlabs" || provider === "gemini" ? provider : "auto"
     });
 
     const reqProto = (req.headers["x-forwarded-proto"] as string)?.split(",")[0]?.trim() || req.protocol || "http";

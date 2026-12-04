@@ -10,7 +10,11 @@ export type PosterStylePreset =
 export type PosterAspectRatio = "3:4" | "1:1" | "16:9" | "4:5";
 
 const ELEVENLABS_API_BASE = "https://api.elevenlabs.io/v1/flows/image";
-const DEFAULT_MODEL_ID = "gemini-3-pro-image";
+const DEFAULT_ELEVENLABS_MODEL_ID = "gemini-3-pro-image";
+const DEFAULT_GEMINI_IMAGE_MODELS = [
+  "gemini-2.5-flash-image",
+  "gemini-2.0-flash-exp-image-generation"
+];
 const ALLOWED_ASPECT_RATIOS = new Set<PosterAspectRatio>(["3:4", "1:1", "16:9", "4:5"]);
 
 const STYLE_DIRECTIVES: Record<PosterStylePreset, string> = {
@@ -86,8 +90,8 @@ export const generateElevenLabsPoster = async (
     ? (input.aspectRatio as PosterAspectRatio)
     : "3:4";
   const modelId =
-    (input.modelId || process.env.ELEVENLABS_IMAGE_MODEL || DEFAULT_MODEL_ID).trim() ||
-    DEFAULT_MODEL_ID;
+    (input.modelId || process.env.ELEVENLABS_IMAGE_MODEL || DEFAULT_ELEVENLABS_MODEL_ID).trim() ||
+    DEFAULT_ELEVENLABS_MODEL_ID;
 
   const enhancedPrompt = buildPosterPrompt(rawPrompt, style, input.brandName || "FACE");
 
@@ -182,4 +186,111 @@ export const generateElevenLabsPoster = async (
     contentType,
     size: buffer.length
   };
+};
+
+export const generateGeminiPoster = async (
+  input: GenerateElevenLabsPosterInput
+): Promise<GenerateElevenLabsPosterResult> => {
+  const apiKey = (process.env.GEMINI_API_KEY || "").trim().replace(/^["']|["']$/g, "");
+  if (!apiKey) {
+    throw new Error(
+      "GEMINI_API_KEY is not configured. Add your Google Gemini API key to backend/.env to generate posters."
+    );
+  }
+
+  const rawPrompt = String(input.prompt || "").trim();
+  if (!rawPrompt || rawPrompt.length < 3) {
+    throw new Error("Please enter a short description for your poster.");
+  }
+
+  const style: PosterStylePreset = input.style || "dark_promo";
+  const aspectRatio: PosterAspectRatio = ALLOWED_ASPECT_RATIOS.has(input.aspectRatio as PosterAspectRatio)
+    ? (input.aspectRatio as PosterAspectRatio)
+    : "3:4";
+  const enhancedPrompt = buildPosterPrompt(rawPrompt, style, input.brandName || "FACE");
+
+  const configuredModel = (input.modelId || process.env.GEMINI_IMAGE_MODEL || "").trim();
+  const modelsToTry = configuredModel
+    ? [configuredModel, ...DEFAULT_GEMINI_IMAGE_MODELS.filter((m) => m !== configuredModel)]
+    : DEFAULT_GEMINI_IMAGE_MODELS;
+
+  let lastError = "Gemini image generation failed.";
+
+  for (const modelId of modelsToTry) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const bodyPayload: any = {
+      contents: [{ parts: [{ text: `${enhancedPrompt} Aspect ratio: ${aspectRatio}.` }] }],
+      generationConfig: {
+        responseModalities: ["TEXT", "IMAGE"]
+      }
+    };
+
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(bodyPayload)
+    });
+
+    if (!res.ok) {
+      let detail = `Gemini API error (${res.status})`;
+      try {
+        const errJson: any = await res.json();
+        detail = errJson?.error?.message || detail;
+      } catch {}
+      lastError = detail;
+      // If model not found (404), try next candidate model
+      if (res.status === 404) {
+        continue;
+      }
+      throw new Error(detail);
+    }
+
+    const data: any = await res.json();
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const imagePart = parts.find((p: any) => p?.inlineData?.data || p?.inline_data?.data);
+    const inline = imagePart?.inlineData || imagePart?.inline_data;
+
+    if (!inline?.data) {
+      lastError = "Gemini did not return an image for this prompt. Try describing the visual scene more clearly.";
+      continue;
+    }
+
+    const contentType = String(inline.mimeType || inline.mime_type || "image/png");
+    const buffer = Buffer.from(inline.data, "base64");
+    const ext = mimeToExt(contentType);
+    const filename = `${crypto.randomUUID()}.${ext}`;
+    const storageKey = `campaign-assets/${filename}`;
+
+    const storage = getFileStorage();
+    await storage.putObject(storageKey, buffer, { contentType });
+
+    return {
+      filename,
+      relativeUrl: `/api/v1/campaign-assets/${filename}`,
+      sourceUrl: "",
+      modelId,
+      generationId: `gemini-${filename.slice(0, 8)}`,
+      contentType,
+      size: buffer.length
+    };
+  }
+
+  throw new Error(lastError);
+};
+
+export const generateAiCampaignPoster = async (
+  input: GenerateElevenLabsPosterInput & { provider?: "gemini" | "elevenlabs" | "auto" }
+): Promise<GenerateElevenLabsPosterResult> => {
+  const provider = input.provider || "auto";
+  if (provider === "elevenlabs") {
+    return generateElevenLabsPoster(input);
+  }
+  if (provider === "gemini") {
+    return generateGeminiPoster(input);
+  }
+  // Auto: prefer Gemini (uses existing GEMINI_API_KEY, no $99/mo Pro lock-in), fallback to ElevenLabs
+  if ((process.env.GEMINI_API_KEY || "").trim()) {
+    return generateGeminiPoster(input);
+  }
+  return generateElevenLabsPoster(input);
 };
