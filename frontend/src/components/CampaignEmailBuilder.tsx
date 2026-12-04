@@ -475,7 +475,7 @@ export function CampaignEmailBuilder({
       setAiOpenBlockId(null);
       if (res.isLocalhost) {
         setUploadNotice(
-          "Poster generated via ElevenLabs! Note: Localhost images preview here and load publicly in Gmail once deployed on Render."
+          "Poster generated! Note: Localhost images preview here and load publicly in Gmail once deployed on Render."
         );
       }
     } catch (err: any) {

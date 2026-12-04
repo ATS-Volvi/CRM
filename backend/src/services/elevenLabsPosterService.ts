@@ -330,6 +330,8 @@ export const generateCloudflareFluxPoster = async (
   };
 };
 
+type VisualMotif = "clock" | "discount" | "building" | "sparkle" | "fire" | "none";
+
 interface GraphicPosterCopy {
   eyebrow: string;
   headlineLine1: string;
@@ -337,6 +339,7 @@ interface GraphicPosterCopy {
   badgeText: string;
   subheadline: string;
   ctaText: string;
+  visualMotif: VisualMotif;
 }
 
 const escapeXml = (str: string): string =>
@@ -347,66 +350,163 @@ const escapeXml = (str: string): string =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&apos;");
 
+const detectVisualMotif = (prompt: string): VisualMotif => {
+  const lower = String(prompt || "").toLowerCase();
+  if (/(clock|time|timer|countdown|hurry|running out|ending|ends|last chance|midnight|deadline|hour)/i.test(lower)) {
+    return "clock";
+  }
+  if (/(cabin|office|building|site|modular|container|porta|industrial|factory|warehouse|steel)/i.test(lower)) {
+    return "building";
+  }
+  if (/(fire|hot|flash|mega|black friday|boom|deal)/i.test(lower)) {
+    return "fire";
+  }
+  if (/(%|off|discount|sale|offer|save|price|deal)/i.test(lower)) {
+    return "discount";
+  }
+  if (/(festiv|diwali|eid|christmas|new year|celebrat|launch|grand|gift)/i.test(lower)) {
+    return "sparkle";
+  }
+  return "sparkle";
+};
+
+const stripPromptInstructions = (rawPrompt: string): string => {
+  return String(rawPrompt || "")
+    // Remove parenthetical stage directions like "(in the poster show time clock)"
+    .replace(/\([^)]*\)/g, " ")
+    // Remove trailing visual instructions like "in the poster show ...", "show a clock...", "make it ..."
+    .replace(/\b(in the poster|on the poster|poster should|show a|show an|show me|add a|add an|make it|with a|create a poster|generate a poster|design a poster)[\s\S]*$/i, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+};
+
 const synthesizePosterCopy = async (
   rawPrompt: string,
   brandName: string
 ): Promise<GraphicPosterCopy> => {
   const cleanPrompt = String(rawPrompt || "").trim();
+  const detectedMotif = detectVisualMotif(cleanPrompt);
   const apiKey = (process.env.GEMINI_API_KEY || "").trim().replace(/^["']|["']$/g, "");
 
   if (apiKey) {
-    try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                {
-                  text: `Turn this marketing poster request for brand "${brandName}" into punchy short poster copy. Return ONLY valid JSON with keys: eyebrow (max 28 chars, uppercase), headlineLine1 (max 16 chars, uppercase), headlineLine2 (max 16 chars, uppercase), badgeText (max 22 chars, uppercase), subheadline (max 56 chars), ctaText (max 20 chars, uppercase). Request: "${cleanPrompt}"`
-                }
-              ]
-            }
-          ],
-          generationConfig: { responseMimeType: "application/json", temperature: 0.7 }
-        })
-      });
-      if (res.ok) {
-        const json: any = await res.json();
-        const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-        const parsed = JSON.parse(text);
-        if (parsed && (parsed.headlineLine1 || parsed.subheadline)) {
-          return {
-            eyebrow: String(parsed.eyebrow || `${brandName} EXCLUSIVE OFFER`).toUpperCase().slice(0, 32),
-            headlineLine1: String(parsed.headlineLine1 || "SPECIAL").toUpperCase().slice(0, 18),
-            headlineLine2: String(parsed.headlineLine2 || "OFFER").toUpperCase().slice(0, 18),
-            badgeText: String(parsed.badgeText || "LIMITED TIME").toUpperCase().slice(0, 26),
-            subheadline: String(parsed.subheadline || cleanPrompt).slice(0, 64),
-            ctaText: String(parsed.ctaText || "EXPLORE NOW").toUpperCase().slice(0, 22)
-          };
+    for (const textModel of ["gemini-2.5-flash", "gemini-2.0-flash"]) {
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${textModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  {
+                    text: `You are an expert ad copywriter for brand "${brandName}". Read the user's brief and generate ONLY clean, polished customer-facing poster copy.
+CRITICAL RULE: NEVER include the user's design instructions, visual directions, or parenthetical notes (e.g., "show a clock", "in the poster", "make it dark", "add neon") in any text field! Understand what they want visually and put that in "visualMotif" instead.
+Return ONLY valid JSON with keys:
+- eyebrow (max 26 chars, uppercase, e.g. "FINAL HOURS")
+- headlineLine1 (max 15 chars, uppercase, e.g. "HURRY UP")
+- headlineLine2 (max 15 chars, uppercase, e.g. "TIME'S UP SOON")
+- badgeText (max 22 chars, uppercase, e.g. "LIMITED TIME OFFER")
+- subheadline (max 52 chars, polished customer-facing offer line — NEVER raw prompt instructions!)
+- ctaText (max 18 chars, uppercase, e.g. "CLAIM OFFER NOW")
+- visualMotif (one of: "clock", "discount", "building", "fire", "sparkle", "none")
+
+User brief: "${cleanPrompt}"`
+                  }
+                ]
+              }
+            ],
+            generationConfig: { responseMimeType: "application/json", temperature: 0.6 }
+          })
+        });
+        if (res.ok) {
+          const json: any = await res.json();
+          const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+          const parsed = JSON.parse(text);
+          if (parsed && parsed.headlineLine1) {
+            const validMotifs: VisualMotif[] = ["clock", "discount", "building", "fire", "sparkle", "none"];
+            const motif: VisualMotif = validMotifs.includes(parsed.visualMotif)
+              ? parsed.visualMotif
+              : detectedMotif;
+            return {
+              eyebrow: String(parsed.eyebrow || `${brandName} EXCLUSIVE`).toUpperCase().slice(0, 28),
+              headlineLine1: String(parsed.headlineLine1 || "SPECIAL").toUpperCase().slice(0, 16),
+              headlineLine2: String(parsed.headlineLine2 || "OFFER").toUpperCase().slice(0, 16),
+              badgeText: String(parsed.badgeText || "LIMITED TIME").toUpperCase().slice(0, 24),
+              subheadline: String(parsed.subheadline || "Don't miss out on this exclusive offer.").slice(0, 58),
+              ctaText: String(parsed.ctaText || "EXPLORE NOW").toUpperCase().slice(0, 20),
+              visualMotif: motif
+            };
+          }
         }
+      } catch {
+        // Try next model or deterministic fallback
       }
-    } catch {
-      // Fall back to deterministic copy extraction below
     }
   }
 
-  // Deterministic smart fallback if AI text is unavailable
-  const words = cleanPrompt.replace(/[^\w\s%₹$€£&!-]/g, " ").split(/\s+/).filter(Boolean);
-  const line1 = words.slice(0, 2).join(" ").toUpperCase().slice(0, 16) || "EXCLUSIVE";
-  const line2 = words.slice(2, 4).join(" ").toUpperCase().slice(0, 16) || "OFFER";
+  // Deterministic clean fallback (strips all design/visual instructions!)
+  const stripped = stripPromptInstructions(cleanPrompt);
+  const words = stripped.replace(/[^\w\s%₹$€£&!'-]/g, " ").split(/\s+/).filter(Boolean);
+  const line1 = words.slice(0, 2).join(" ").toUpperCase().slice(0, 15) || "HURRY UP";
+  const line2 = words.slice(2, 4).join(" ").toUpperCase().slice(0, 15) || (detectedMotif === "clock" ? "ENDING SOON" : "SPECIAL OFFER");
   const pctMatch = cleanPrompt.match(/(\d+\s*%\s*off|flat\s*\d+%|save\s*\d+%)/i);
 
+  const cleanSub =
+    detectedMotif === "clock"
+      ? "Final chance to grab this exclusive offer before it ends."
+      : stripped.length > 8
+      ? stripped.slice(0, 56)
+      : `Exclusive limited-time offer from ${brandName}.`;
+
   return {
-    eyebrow: `${brandName.toUpperCase()} SPECIAL CAMPAIGN`,
+    eyebrow: detectedMotif === "clock" ? "FINAL HOURS — ACT FAST" : `${brandName.toUpperCase()} EXCLUSIVE`,
     headlineLine1: line1,
     headlineLine2: line2,
     badgeText: pctMatch ? pctMatch[0].toUpperCase() : "LIMITED TIME OFFER",
-    subheadline: cleanPrompt.slice(0, 62),
-    ctaText: "TAP TO EXPLORE"
+    subheadline: cleanSub,
+    ctaText: "CLAIM OFFER NOW",
+    visualMotif: detectedMotif
   };
+};
+
+const renderMotifSvg = (motif: VisualMotif, cx: number, cy: number, accent: string, accent2: string): string => {
+  if (motif === "clock") {
+    return `
+    <g opacity="0.22">
+      <circle cx="${cx}" cy="${cy}" r="165" fill="none" stroke="${accent}" stroke-width="5" />
+      <circle cx="${cx}" cy="${cy}" r="145" fill="none" stroke="${accent2}" stroke-width="2" stroke-dasharray="6 10" />
+      <line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - 92}" stroke="${accent}" stroke-width="7" stroke-linecap="round" />
+      <line x1="${cx}" y1="${cy}" x2="${cx + 68}" y2="${cy + 36}" stroke="${accent2}" stroke-width="6" stroke-linecap="round" />
+      <circle cx="${cx}" cy="${cy}" r="10" fill="${accent}" />
+      <line x1="${cx}" y1="${cy - 165}" x2="${cx}" y2="${cy - 188}" stroke="${accent}" stroke-width="8" stroke-linecap="round" />
+      <line x1="${cx - 28}" y1="${cy - 190}" x2="${cx + 28}" y2="${cy - 190}" stroke="${accent}" stroke-width="8" stroke-linecap="round" />
+    </g>`;
+  }
+  if (motif === "building") {
+    return `
+    <g opacity="0.18" stroke="${accent}" fill="none" stroke-width="3">
+      <rect x="${cx - 170}" y="${cy - 80}" width="110" height="190" rx="6" />
+      <rect x="${cx - 45}" y="${cy - 135}" width="120" height="245" rx="6" stroke="${accent2}" />
+      <rect x="${cx + 90}" y="${cy - 50}" width="85" height="160" rx="6" />
+      <line x1="${cx - 210}" y1="${cy + 110}" x2="${cx + 210}" y2="${cy + 110}" stroke-width="4" />
+    </g>`;
+  }
+  if (motif === "fire" || motif === "discount") {
+    return `
+    <g opacity="0.16">
+      <circle cx="${cx}" cy="${cy}" r="175" fill="none" stroke="${accent}" stroke-width="3" stroke-dasharray="14 10" />
+      <circle cx="${cx}" cy="${cy}" r="130" fill="none" stroke="${accent2}" stroke-width="2" />
+    </g>`;
+  }
+  if (motif === "sparkle") {
+    return `
+    <g opacity="0.22" fill="${accent2}">
+      <polygon points="${cx - 260},${cy - 160} ${cx - 252},${cy - 136} ${cx - 228},${cy - 128} ${cx - 252},${cy - 120} ${cx - 260},${cy - 96} ${cx - 268},${cy - 120} ${cx - 292},${cy - 128} ${cx - 268},${cy - 136}" />
+      <polygon points="${cx + 250},${cy - 120} ${cx + 256},${cy - 102} ${cx + 274},${cy - 96} ${cx + 256},${cy - 90} ${cx + 250},${cy - 72} ${cx + 244},${cy - 90} ${cx + 226},${cy - 96} ${cx + 244},${cy - 102}" />
+    </g>`;
+  }
+  return "";
 };
 
 const GRAPHIC_PALETTES: Record<
@@ -552,6 +652,9 @@ export const generateInstantGraphicPoster = async (
 
   <!-- Subtle architectural frame -->
   <rect x="36" y="36" width="${dims.w - 72}" height="${dims.h - 72}" rx="28" fill="none" stroke="${p.border}" stroke-opacity="0.45" stroke-width="2" />
+
+  <!-- Visual Motif Illustration -->
+  ${renderMotifSvg(copy.visualMotif, cx, Math.round(dims.h * 0.42), p.glow1, p.glow2)}
 
   <!-- Eyebrow -->
   <text x="${cx}" y="${yEyebrow}" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="24" font-weight="800" letter-spacing="5" fill="${p.eyebrow}">
