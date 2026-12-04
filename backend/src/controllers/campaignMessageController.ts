@@ -12,6 +12,7 @@ import {
   handleClickTracking,
   renderEmailForLead,
   renderEmailSubjectForLead,
+  getCampaignEmailLogoAttachments,
   getMessageStats,
   executeMessageSend,
   cancelMessage
@@ -778,10 +779,18 @@ export const sendTestCampaignEmail = async (req: Request, res: Response) => {
     const rawBaseUrl = (process.env.BASE_URL || "http://localhost:5506").replace(/\/+$/, "");
     const unsubscribeUrl = `${rawBaseUrl}/api/v1/leads/unsubscribe/preview`;
 
-    const result = await sendEmail(cleanEmail, renderedSubject, renderedHtml, undefined, {
-      "List-Unsubscribe": `<${unsubscribeUrl}>`,
-      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
-    });
+    const attachments = getCampaignEmailLogoAttachments(renderedHtml);
+    const result = await sendEmail(
+      cleanEmail,
+      renderedSubject,
+      renderedHtml,
+      undefined,
+      {
+        "List-Unsubscribe": `<${unsubscribeUrl}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
+      },
+      attachments
+    );
 
     return res.json({
       success: true,

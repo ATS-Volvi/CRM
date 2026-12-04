@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   renderEmailForLead,
   rewriteLinksForClickTracking,
-  handleClickTracking
+  handleClickTracking,
+  getCampaignEmailLogoAttachments
 } from "../../src/services/campaignMessageService";
 
 describe("Visual Poster Campaigns & Click Tracking", () => {
@@ -73,5 +74,34 @@ describe("Visual Poster Campaigns & Click Tracking", () => {
   it("allows valid https destination URLs in handleClickTracking", async () => {
     const res = await handleClickTracking("", "https://thesouledstore.com/men-topwear?ref=bf");
     assert.equal(res.redirectUrl, "https://thesouledstore.com/men-topwear?ref=bf");
+  });
+
+  it("resolves {{faceLogoUrl}} to CID attachment on localhost and public URL on production", () => {
+    const prevBase = process.env.BASE_URL;
+    try {
+      process.env.BASE_URL = "http://localhost:5506";
+      const localHtml = renderEmailForLead(
+        `<html data-nexus-visual="true"><body><img src="{{faceLogoUrl}}" /></body></html>`,
+        { id: "lead-1", firstName: "Alex" },
+        "Promo",
+        ""
+      );
+      assert.ok(localHtml.includes('src="cid:face-logo@nexus"'), "Localhost should use CID inline logo");
+      const attachments = getCampaignEmailLogoAttachments(localHtml);
+      assert.ok(attachments && attachments.length === 1 && attachments[0].cid === "face-logo@nexus", "Should resolve face-logo.jpg on disk");
+
+      process.env.BASE_URL = "https://crm-k8g4.onrender.com";
+      const prodHtml = renderEmailForLead(
+        `<html data-nexus-visual="true"><body><img src="{{faceLogoUrl}}" /></body></html>`,
+        { id: "lead-1", firstName: "Alex" },
+        "Promo",
+        ""
+      );
+      assert.ok(prodHtml.includes('src="https://crm-k8g4.onrender.com/static/face-logo.jpg"'), "Production should use public static URL");
+      assert.equal(getCampaignEmailLogoAttachments(prodHtml), undefined, "Production should not attach redundant CID file");
+    } finally {
+      if (prevBase === undefined) delete process.env.BASE_URL;
+      else process.env.BASE_URL = prevBase;
+    }
   });
 });

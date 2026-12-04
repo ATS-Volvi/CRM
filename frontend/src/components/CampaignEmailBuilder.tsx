@@ -63,6 +63,7 @@ export type EmailBuilderBlock =
 export interface EmailBuilderState {
   theme: BuilderThemeId;
   brandName: string;
+  showBrandLogo?: boolean;
   footerText: string;
   blocks: EmailBuilderBlock[];
 }
@@ -276,8 +277,17 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
     })
     .join("\n");
 
-  const safeBrand = escapeHtml(state.brandName || "Nexus CRM");
+  const safeBrand = escapeHtml(state.brandName || "FACE");
   const safeFooter = escapeHtml(state.footerText || "You are receiving this promotional update from our team.");
+  const showLogo = state.showBrandLogo !== false;
+  const logoHeaderRow = showLogo
+    ? `
+          <tr>
+            <td align="center" style="padding: 14px 24px; background-color: #ffffff; border-bottom: 1px solid #e2e8f0;">
+              <img src="{{faceLogoUrl}}" alt="${safeBrand}" height="36" style="display:inline-block;height:36px;width:auto;max-width:200px;border:0;outline:none;text-decoration:none;" />
+            </td>
+          </tr>`
+    : "";
 
   return `<!DOCTYPE html>
 <html lang="en" data-nexus-visual="true">
@@ -292,6 +302,7 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
     <tr>
       <td align="center" style="padding: 16px 8px;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background-color:${theme.cardBg};border-radius:12px;overflow:hidden;">
+          ${logoHeaderRow}
           ${blockRows}
           <tr>
             <td align="center" style="padding: 20px 24px; background-color: ${theme.footerBg}; border-top: 1px solid ${theme.dividerColor}; font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.5; color: ${theme.footerText};">
@@ -313,8 +324,9 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
 
 const createDefaultBuilderState = (campaignName: string): EmailBuilderState => ({
   theme: "dark_promo",
-  brandName: "Nexus CRM",
-  footerText: `Sent via ${campaignName || "our promotional campaign"}.`,
+  brandName: "FACE",
+  showBrandLogo: true,
+  footerText: `Sent by FACE — ${campaignName || "Promotional Campaign"}.`,
   blocks: [
     {
       id: uid(),
@@ -471,6 +483,7 @@ export function CampaignEmailBuilder({
       .replace(/{{\s*lastName\s*}}/gi, "Morgan")
       .replace(/{{\s*company\s*}}/gi, "Acme Corp")
       .replace(/{{\s*campaignName\s*}}/gi, campaignName || "Campaign")
+      .replace(/{{\s*faceLogoUrl\s*}}/gi, "/face-logo.jpg")
       .replace(/{{\s*unsubscribeUrl\s*}}/gi, "#unsubscribe-preview");
   }, [mode, builderState, bodyHtml, campaignName]);
 
@@ -546,10 +559,10 @@ export function CampaignEmailBuilder({
             </div>
           ) : (
             <div className="space-y-3">
-              {/* Theme Picker */}
+              {/* Theme Picker + FACE Logo Header Toggle */}
               <div className="flex items-center justify-between flex-wrap gap-2 p-2.5 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
-                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">Theme:</span>
                 <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">Theme:</span>
                   {(Object.keys(THEME_CONFIG) as BuilderThemeId[]).map((tId) => (
                     <button
                       key={tId}
@@ -565,6 +578,17 @@ export function CampaignEmailBuilder({
                     </button>
                   ))}
                 </div>
+                <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={builderState.showBrandLogo !== false}
+                    onChange={(e) =>
+                      setBuilderState((prev) => ({ ...prev, showBrandLogo: e.target.checked }))
+                    }
+                    className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span>FACE Logo Header</span>
+                </label>
               </div>
 
               {uploadError && (

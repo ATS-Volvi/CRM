@@ -159,12 +159,19 @@ export const getSmtpTransporter = () => {
   return null;
 };
 
+export interface EmailInlineAttachment {
+  filename: string;
+  path: string;
+  cid?: string;
+}
+
 export const sendEmail = async (
   to: string,
   subject: string,
   htmlContent: string,
   cc?: string[],
-  replyToOrHeaders?: string | Record<string, string>
+  replyToOrHeaders?: string | Record<string, string>,
+  attachments?: EmailInlineAttachment[]
 ) => {
   const ccSuffix = cc && cc.length > 0 ? `, cc: [${cc.join(", ")}]` : "";
   const replyTo = typeof replyToOrHeaders === "string" ? replyToOrHeaders : replyToOrHeaders?.["Reply-To"];
@@ -191,7 +198,8 @@ export const sendEmail = async (
         html: htmlContent,
         cc: cc && cc.length > 0 ? cc : undefined,
         replyTo: replyTo || undefined,
-        headers: Object.keys(customHeaders).length > 0 ? customHeaders : undefined
+        headers: Object.keys(customHeaders).length > 0 ? customHeaders : undefined,
+        attachments: attachments && attachments.length > 0 ? attachments : undefined
       });
       console.log(`[Email Service - SMTP] Delivered email to ${to}: messageId=${info.messageId}`);
       return {

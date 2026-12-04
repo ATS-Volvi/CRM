@@ -1,7 +1,9 @@
 import { sequelize } from "@nexus-crm/database";
 import { Op } from "sequelize";
 import crypto from "crypto";
-import { sendEmail, getBaseHtmlTemplate } from "./emailService";
+import fs from "fs";
+import path from "path";
+import { sendEmail, getBaseHtmlTemplate, EmailInlineAttachment } from "./emailService";
 import { sendWhatsAppTemplateMessage } from "./whatsappService";
 
 export interface AudienceFilter {
@@ -255,6 +257,25 @@ export const rewriteLinksForClickTracking = (
   );
 };
 
+export const FACE_LOGO_CID = "face-logo@nexus";
+
+export const getCampaignEmailLogoAttachments = (renderedHtml: string): EmailInlineAttachment[] | undefined => {
+  if (!renderedHtml || !renderedHtml.includes(`cid:${FACE_LOGO_CID}`)) {
+    return undefined;
+  }
+  const candidates = [
+    path.resolve(__dirname, "../../public/face-logo.jpg"),
+    path.resolve(process.cwd(), "public/face-logo.jpg"),
+    path.resolve(process.cwd(), "backend/public/face-logo.jpg")
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) {
+      return [{ filename: "face-logo.jpg", path: p, cid: FACE_LOGO_CID }];
+    }
+  }
+  return undefined;
+};
+
 export const renderEmailForLead = (
   bodyHtml: string,
   lead: any,
@@ -263,6 +284,8 @@ export const renderEmailForLead = (
 ): string => {
   const rawBaseUrl = process.env.BASE_URL || "http://localhost:5506";
   const baseUrl = rawBaseUrl.replace(/\/+$/, "");
+  const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(baseUrl);
+  const faceLogoUrl = isLocalhost ? `cid:${FACE_LOGO_CID}` : `${baseUrl}/static/face-logo.jpg`;
   const unsubscribeUrl = lead?.id
     ? `${baseUrl}/api/v1/leads/unsubscribe/${encodeURIComponent(String(lead.id))}`
     : `${baseUrl}/api/v1/leads/unsubscribe/preview`;
@@ -272,6 +295,7 @@ export const renderEmailForLead = (
     lastName: escapeHtml(lead?.lastName || ""),
     company: escapeHtml(lead?.company || ""),
     campaignName: escapeHtml(campaignName || ""),
+    faceLogoUrl,
     unsubscribeUrl
   };
 
@@ -1224,7 +1248,8 @@ export const processAsyncDelivery = async (
                 "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
               }
             : undefined;
-          await sendEmail(recipient.email, renderedSubject, renderedHtml, undefined, headers);
+          const attachments = getCampaignEmailLogoAttachments(renderedHtml);
+          await sendEmail(recipient.email, renderedSubject, renderedHtml, undefined, headers, attachments);
           recipient.status = "SENT";
           recipient.sentAt = new Date();
           await recipient.save();
