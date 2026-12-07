@@ -15,6 +15,19 @@ export default function PublicQuoteRequest() {
   const interestParam = searchParams.get("interest") || "";
   const utmCampaign = searchParams.get("utm_campaign") || searchParams.get("campaign") || "";
   const utmMedium = searchParams.get("utm_medium") || "";
+  const utmContent =
+    searchParams.get("utm_content") ||
+    searchParams.get("ad_content") ||
+    searchParams.get("ad") ||
+    "";
+  const utmTerm = searchParams.get("utm_term") || "";
+  const adId = searchParams.get("adId") || searchParams.get("ad_id") || "";
+  const clickId =
+    searchParams.get("click_id") ||
+    searchParams.get("clickId") ||
+    searchParams.get("fbclid") ||
+    searchParams.get("gclid") ||
+    "";
   const initialMessage = interestParam
     ? `Interested in ${interestParam}${utmCampaign ? ` (Campaign: ${utmCampaign})` : ""}.`
     : "";
@@ -53,7 +66,13 @@ export default function PublicQuoteRequest() {
           ...formData,
           ...(utmCampaign ? { utm_campaign: utmCampaign, campaign: utmCampaign } : {}),
           ...(sourceParam ? { utm_source: sourceParam } : {}),
-          ...(utmMedium ? { utm_medium: utmMedium } : {})
+          ...(utmMedium ? { utm_medium: utmMedium } : {}),
+          ...(utmContent ? { utm_content: utmContent, utmContent } : {}),
+          ...(utmTerm ? { utm_term: utmTerm, utmTerm } : {}),
+          ...(adId ? { adId } : {}),
+          ...(clickId ? { click_id: clickId, clickId } : {}),
+          landingPage: typeof window !== "undefined" ? window.location.href : undefined,
+          referrer: typeof document !== "undefined" && document.referrer ? document.referrer : undefined
         })
       });
 

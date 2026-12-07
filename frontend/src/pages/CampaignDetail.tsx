@@ -38,6 +38,7 @@ import {
   Edit2,
   Trash2,
   Download,
+  Link2,
   X
 } from "lucide-react";
 import {
@@ -58,6 +59,7 @@ import { Campaign, CampaignPerformance, CampaignMetrics, CampaignAd } from "../t
 import { CampaignAdFormModal } from "../components/CampaignAdFormModal";
 import { CampaignMessagesTab } from "../components/CampaignMessagesTab";
 import { CopyTrackedLinkMenu } from "../components/CopyTrackedLinkMenu";
+import { buildTrackedCampaignUrl, resolveChannelSourceMedium } from "../utils/campaignTrackingUrl";
 
 import { formatMoney } from "../lib/formatMoney";
 
@@ -99,6 +101,7 @@ export default function CampaignDetail() {
   const [selectedAd, setSelectedAd] = useState<CampaignAd | null>(null);
   const [adToDelete, setAdToDelete] = useState<CampaignAd | null>(null);
   const [deleteAdError, setDeleteAdError] = useState<string | null>(null);
+  const [copiedAdId, setCopiedAdId] = useState<string | null>(null);
 
   // Fetch campaign and performance report
   const {
@@ -324,6 +327,7 @@ export default function CampaignDetail() {
               campaignCode={campaign.code}
               campaignName={campaign.name}
               defaultChannel={campaign.channel}
+              ads={ads}
             />
             <button
               onClick={() => {
@@ -1419,6 +1423,48 @@ export default function CampaignDetail() {
                           </td>
                           <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                             <div className="flex items-center justify-end gap-1">
+                              {/* Copy Tracked Ad / Story Link */}
+                              <button
+                                type="button"
+                                onClick={async (e) => {
+                                  e.stopPropagation();
+                                  const { source, medium } = resolveChannelSourceMedium(
+                                    ad.platform || campaign.platform || campaign.channel
+                                  );
+                                  const adTag = (ad.externalId || ad.name || "").trim();
+                                  const url = buildTrackedCampaignUrl(
+                                    campaign.code || "",
+                                    source,
+                                    medium,
+                                    undefined,
+                                    adTag || undefined
+                                  );
+                                  try {
+                                    if (navigator?.clipboard?.writeText) {
+                                      await navigator.clipboard.writeText(url);
+                                    }
+                                    setCopiedAdId(ad.id);
+                                    setTimeout(() => {
+                                      setCopiedAdId((curr) => (curr === ad.id ? null : curr));
+                                    }, 2000);
+                                  } catch {}
+                                }}
+                                className="px-2 py-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
+                                title={`Copy tracked link for ${ad.name} (?utm_content=${ad.externalId || ad.name})`}
+                              >
+                                {copiedAdId === ad.id ? (
+                                  <>
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                                    <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Link2 className="w-3.5 h-3.5" />
+                                    <span>Copy Link</span>
+                                  </>
+                                )}
+                              </button>
+
                               {/* Edit Action */}
                               <button
                                 type="button"

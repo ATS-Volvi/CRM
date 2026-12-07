@@ -58,6 +58,104 @@ export const verifyInstagramWebhook = async (req: Request, res: Response) => {
   }
 };
 
+interface InstagramAttributionMeta {
+  campaign?: string;
+  campaignCode?: string;
+  adId?: string;
+  adName?: string;
+  utmSource: string;
+  utmMedium: string;
+  utmCampaign?: string;
+  utmContent?: string;
+  storyId?: string;
+  referralSource?: string;
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Extracts campaign, ad creative, referral, and story attribution metadata
+ * from Meta Instagram Messaging API webhooks (Click-to-DM Ads `referral.ad_id`,
+ * `ig.me` `?ref=...`, Story Replies `reply_to.story.id`, Story Mentions) as
+ * well as ManyChat / Zapier / Make gateway payloads.
+ */
+export function extractInstagramAttribution(raw: any): InstagramAttributionMeta {
+  const referral = raw?.referral || raw?.postback?.referral || {};
+  const storyReply = raw?.message?.reply_to?.story || raw?.reply_to?.story || {};
+  const attachments = Array.isArray(raw?.message?.attachments)
+    ? raw.message.attachments
+    : Array.isArray(raw?.attachments)
+    ? raw.attachments
+    : [];
+  const storyMention = attachments.find((a: any) => a?.type === "story_mention");
+
+  const metaAdId = referral.ad_id || raw?.ad_id || raw?.adId || undefined;
+  const storyId =
+    storyReply.id ||
+    storyMention?.payload?.id ||
+    raw?.story_id ||
+    raw?.storyId ||
+    undefined;
+  const rawRef = referral.ref || raw?.ref || undefined;
+  let campaignCode =
+    raw?.campaignCode ||
+    raw?.campaign_code ||
+    raw?.utm_campaign ||
+    raw?.utmCampaign ||
+    raw?.campaign ||
+    undefined;
+  let adTerm =
+    raw?.utm_content ||
+    raw?.utmContent ||
+    raw?.adName ||
+    raw?.ad_name ||
+    undefined;
+
+  // Support compact ManyChat / ig.me ref syntax like "WA-BG-SHE__CABIN_AD_1"
+  if (rawRef && typeof rawRef === "string") {
+    const trimmedRef = rawRef.trim();
+    if (trimmedRef.includes("__") && !campaignCode && !adTerm) {
+      const [cPart, ...aParts] = trimmedRef.split("__");
+      campaignCode = cPart?.trim() || undefined;
+      adTerm = aParts.join("__").trim() || undefined;
+    } else if (!adTerm) {
+      adTerm = trimmedRef;
+    }
+  }
+
+  // Fallback hierarchy for ad lookup: explicit utmContent/adName -> Meta referral.ad_id -> Instagram story.id
+  const resolvedAdLookup =
+    (adTerm && String(adTerm).trim()) ||
+    (metaAdId && String(metaAdId).trim()) ||
+    (storyId && String(storyId).trim()) ||
+    undefined;
+
+  const explicitUuidAdId =
+    raw?.crmAdId && UUID_REGEX.test(String(raw.crmAdId))
+      ? String(raw.crmAdId)
+      : raw?.adId && UUID_REGEX.test(String(raw.adId))
+      ? String(raw.adId)
+      : undefined;
+
+  const referralSource = referral.source ? String(referral.source) : undefined;
+  const utmMedium =
+    referralSource === "ADS" || metaAdId
+      ? "paid_social"
+      : storyId
+      ? "story"
+      : "organic_social";
+
+  return {
+    ...(campaignCode ? { campaign: String(campaignCode).trim(), campaignCode: String(campaignCode).trim(), utmCampaign: String(campaignCode).trim() } : {}),
+    ...(explicitUuidAdId ? { adId: explicitUuidAdId } : {}),
+    ...(resolvedAdLookup ? { adName: resolvedAdLookup, utmContent: resolvedAdLookup } : {}),
+    ...(storyId ? { storyId: String(storyId) } : {}),
+    ...(referralSource ? { referralSource } : {}),
+    utmSource: "instagram",
+    utmMedium
+  };
+}
+
 interface NormalizedIgMessage {
   senderId: string;
   name: string;
@@ -75,10 +173,11 @@ async function processInstagramMessage(msg: NormalizedIgMessage) {
   const nameParts = msg.name.split(" ").filter(Boolean);
   const firstName = nameParts[0] || "Instagram";
   const lastName = nameParts.slice(1).join(" ") || "User";
+  const attribution = extractInstagramAttribution(msg.raw);
 
   const { ingestLead } = require("../services/leadIngestion");
   
-  // ingestLead creates a new Lead record and returns leadId
+  // ingestLead creates a new Lead record and returns leadId (with campaign/ad attribution if present)
   const leadId = await ingestLead({
     firstName,
     lastName,
@@ -88,17 +187,28 @@ async function processInstagramMessage(msg: NormalizedIgMessage) {
     source: "instagram",
     sourceDetail: `@${msg.username}`,
     message: msg.text,
+    campaign: attribution.campaign,
+    campaignCode: attribution.campaignCode,
+    adId: attribution.adId,
+    adName: attribution.adName,
+    utmSource: attribution.utmSource,
+    utmMedium: attribution.utmMedium,
+    utmCampaign: attribution.utmCampaign,
+    utmContent: attribution.utmContent,
     rawPayload: JSON.stringify(msg.raw)
   });
 
   // Create the actual Instagram DM activity record for the Communication Center
   try {
     const { sequelize } = require("@nexus-crm/database");
+    const outcomeTag = attribution.adName
+      ? `message received (Ad/Story: ${attribution.adName})`
+      : "message received";
     await sequelize.models.Activity.create({
       id: require("crypto").randomUUID(),
       type: "instagram_dm",
       notes: msg.text,
-      outcome: "message received",
+      outcome: outcomeTag,
       leadId: leadId,
       pinned: false,
       priority: "Low",
@@ -182,6 +292,13 @@ function normalizeGatewayMessage(body: any): NormalizedIgMessage | null {
     body.from?.id ??
     (typeof body.from === "string" ? body.from : body.from?.id);
 
+  const attachments = Array.isArray(body.attachments)
+    ? body.attachments
+    : Array.isArray(body.message?.attachments)
+    ? body.message.attachments
+    : [];
+  const hasStoryMention = attachments.some((a: any) => a?.type === "story_mention");
+
   const text =
     body.text ??
     body.message ??
@@ -191,7 +308,8 @@ function normalizeGatewayMessage(body: any): NormalizedIgMessage | null {
     body.content ??
     body.caption ??
     (typeof body.message === "object" ? body.message?.text : undefined) ??
-    body.data?.text;
+    body.data?.text ??
+    (hasStoryMention ? "[Instagram Story Mention]" : undefined);
 
   if (!senderId || !text) return null;
 
@@ -253,7 +371,11 @@ export const receiveInstagramMessage = async (req: Request, res: Response) => {
         const messagingItems = entry.messaging || [];
         for (const item of messagingItems) {
           const senderId = item.sender?.id;
-          const messageText = item.message?.text;
+          const attachments = Array.isArray(item.message?.attachments) ? item.message.attachments : [];
+          const hasStoryMention = attachments.some((a: any) => a?.type === "story_mention");
+          const messageText =
+            item.message?.text ||
+            (hasStoryMention ? "[Instagram Story Mention]" : "");
           if (!senderId || !messageText) continue;
 
           const profile = await fetchInstagramSenderProfile(senderId);

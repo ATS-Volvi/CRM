@@ -14,25 +14,38 @@ import {
   SupportedTrackedChannel,
   DEFAULT_PUBLIC_QUOTE_URL
 } from "../utils/campaignTrackingUrl";
+import { CampaignAd } from "../types/marketing";
 
 interface CopyTrackedLinkMenuProps {
   campaignCode?: string | null;
   campaignName?: string;
   defaultChannel?: string;
+  ads?: CampaignAd[];
 }
 
 export function CopyTrackedLinkMenu({
   campaignCode,
   campaignName,
-  defaultChannel
+  defaultChannel,
+  ads = []
 }: CopyTrackedLinkMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedChannel, setSelectedChannel] = useState<SupportedTrackedChannel>("WhatsApp");
+  const [selectedAdId, setSelectedAdId] = useState<string>("");
+  const [useCrmQuotePage, setUseCrmQuotePage] = useState(false);
   const [copiedChannel, setCopiedChannel] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const hasCode = Boolean(campaignCode && campaignCode.trim());
+  const selectedAdObj = ads.find((a) => a.id === selectedAdId);
+  const selectedAdTag = selectedAdObj
+    ? (selectedAdObj.externalId || selectedAdObj.name || "").trim()
+    : "";
+  const resolvedBaseUrl =
+    useCrmQuotePage && typeof window !== "undefined"
+      ? `${window.location.origin}/quote`
+      : DEFAULT_PUBLIC_QUOTE_URL;
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -63,7 +76,13 @@ export function CopyTrackedLinkMenu({
     TRACKED_CHANNELS.find((c) => c.channel === selectedChannel) || TRACKED_CHANNELS[0];
 
   const currentUrl = hasCode && campaignCode
-    ? buildTrackedCampaignUrl(campaignCode, activeChannelConfig.source, activeChannelConfig.medium)
+    ? buildTrackedCampaignUrl(
+        campaignCode,
+        activeChannelConfig.source,
+        activeChannelConfig.medium,
+        resolvedBaseUrl,
+        selectedAdTag || undefined
+      )
     : "";
 
   const handleCopy = async (channel: SupportedTrackedChannel, url: string) => {
@@ -178,8 +197,60 @@ export function CopyTrackedLinkMenu({
           </div>
 
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Select a channel to copy a pre-configured quote link with exact attribution UTM parameters.
+            Select a channel (and optional Story / Ad creative) to copy a quote link with exact attribution UTMs.
           </p>
+
+          {/* Optional Per-Ad / Story Selector */}
+          {ads.length > 0 && (
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                Creative / Story / Post (utm_content)
+              </label>
+              <select
+                value={selectedAdId}
+                onChange={(e) => setSelectedAdId(e.target.value)}
+                className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-200 font-medium focus:outline-none focus:border-blue-500"
+              >
+                <option value="">Campaign-level only (no utm_content)</option>
+                {ads.map((ad) => (
+                  <option key={ad.id} value={ad.id}>
+                    {ad.name} {ad.externalId ? `(${ad.externalId})` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Destination Toggle (FACE Quote Site vs CRM /quote) */}
+          <div className="flex items-center justify-between gap-2 text-[10px]">
+            <span className="font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+              Destination
+            </span>
+            <div className="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5">
+              <button
+                type="button"
+                onClick={() => setUseCrmQuotePage(false)}
+                className={`px-2 py-0.5 rounded-md font-bold cursor-pointer transition-colors ${
+                  !useCrmQuotePage
+                    ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-2xs"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                FACE Website
+              </button>
+              <button
+                type="button"
+                onClick={() => setUseCrmQuotePage(true)}
+                className={`px-2 py-0.5 rounded-md font-bold cursor-pointer transition-colors ${
+                  useCrmQuotePage
+                    ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-2xs"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                CRM /quote
+              </button>
+            </div>
+          </div>
 
           {/* Channel Selector Pills */}
           <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/70 rounded-xl">
@@ -252,6 +323,12 @@ export function CopyTrackedLinkMenu({
               <span className="font-semibold text-slate-600 dark:text-slate-300">utm_medium:</span>
               <span className="font-mono text-slate-800 dark:text-slate-200">{activeChannelConfig.medium}</span>
             </div>
+            {selectedAdTag && (
+              <div className="flex justify-between">
+                <span className="font-semibold text-slate-600 dark:text-slate-300">utm_content:</span>
+                <span className="font-mono text-blue-600 dark:text-blue-400 font-semibold">{selectedAdTag}</span>
+              </div>
+            )}
           </div>
 
           {/* Quick Copy Channel List */}
@@ -261,7 +338,13 @@ export function CopyTrackedLinkMenu({
             </span>
             {TRACKED_CHANNELS.map((ch) => {
               if (ch.channel === selectedChannel) return null;
-              const chUrl = buildTrackedCampaignUrl(campaignCode || "", ch.source, ch.medium);
+              const chUrl = buildTrackedCampaignUrl(
+                campaignCode || "",
+                ch.source,
+                ch.medium,
+                resolvedBaseUrl,
+                selectedAdTag || undefined
+              );
               return (
                 <div
                   key={ch.channel}

@@ -62,24 +62,65 @@ export const TRACKED_CHANNELS: TrackedLinkChannelConfig[] = [
 ];
 
 /**
- * Builds a tracked destination URL for a campaign and channel.
- * Properly URL-encodes the campaign code, source, and medium.
+ * Resolves standard (utm_source, utm_medium) from a platform/channel label.
+ */
+export function resolveChannelSourceMedium(platformOrChannel?: string | null): {
+  source: string;
+  medium: string;
+} {
+  const lower = String(platformOrChannel || "").toLowerCase();
+  if (lower.includes("instagram") || lower.includes("insta")) {
+    return { source: "instagram", medium: "paid_social" };
+  }
+  if (lower.includes("whatsapp") || lower.includes("wa")) {
+    return { source: "whatsapp", medium: "broadcast" };
+  }
+  if (lower.includes("email")) {
+    return { source: "email", medium: "newsletter" };
+  }
+  if (lower.includes("facebook") || lower.includes("meta")) {
+    return { source: "facebook", medium: "paid_social" };
+  }
+  if (lower.includes("google")) {
+    return { source: "google", medium: "cpc" };
+  }
+  if (lower.includes("linkedin")) {
+    return { source: "linkedin", medium: "paid_social" };
+  }
+  if (lower.includes("tiktok")) {
+    return { source: "tiktok", medium: "paid_social" };
+  }
+  if (lower.includes("youtube")) {
+    return { source: "youtube", medium: "video" };
+  }
+  const slug = lower.replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  return { source: slug || "direct", medium: slug ? "paid_social" : "referral" };
+}
+
+/**
+ * Builds a tracked destination URL for a campaign and channel (optionally scoped to a specific Creative/Ad via utm_content).
+ * Properly URL-encodes the campaign code, source, medium, and optional utm_content.
  */
 export function buildTrackedCampaignUrl(
   campaignCode: string,
   source: string,
   medium: string,
-  baseUrl: string = DEFAULT_PUBLIC_QUOTE_URL
+  baseUrl: string = DEFAULT_PUBLIC_QUOTE_URL,
+  utmContent?: string | null
 ): string {
   const cleanCode = (campaignCode || "").trim();
   const encodedCode = encodeURIComponent(cleanCode);
   const encodedSource = encodeURIComponent((source || "").trim());
   const encodedMedium = encodeURIComponent((medium || "").trim());
+  const cleanContent = (utmContent || "").trim();
 
   // Split any hash fragment
   const [baseWithoutHash, hash] = baseUrl.split("#");
   const separator = baseWithoutHash.includes("?") ? "&" : "?";
-  const queryString = `utm_campaign=${encodedCode}&utm_source=${encodedSource}&utm_medium=${encodedMedium}`;
+  let queryString = `utm_campaign=${encodedCode}&utm_source=${encodedSource}&utm_medium=${encodedMedium}`;
+  if (cleanContent) {
+    queryString += `&utm_content=${encodeURIComponent(cleanContent)}`;
+  }
   const fullUrl = `${baseWithoutHash}${separator}${queryString}`;
 
   return hash ? `${fullUrl}#${hash}` : fullUrl;
