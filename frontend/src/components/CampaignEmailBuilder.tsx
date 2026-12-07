@@ -116,14 +116,14 @@ const THEME_CONFIG: Record<
 > = {
   dark_promo: {
     label: "Dark Promo Poster",
-    outerBg: "#050608",
-    cardBg: "#0d0f14",
+    outerBg: "#f1f5f9",
+    cardBg: "#0b0f17",
     textColor: "#e2e8f0",
     mutedColor: "#94a3b8",
     headingColor: "#ffffff",
     dividerColor: "#1e293b",
-    footerBg: "#090b0f",
-    footerText: "#64748b",
+    footerBg: "#070a10",
+    footerText: "#94a3b8",
     accentColor: "#ef4444"
   },
   clean_corporate: {
@@ -222,6 +222,17 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
   const theme = THEME_CONFIG[state.theme] || THEME_CONFIG.dark_promo;
   const encoded = encodeState(state);
 
+  const firstButtonUrl =
+    state.blocks
+      .filter((b): b is Extract<EmailBuilderBlock, { type: "button" }> => b.type === "button")
+      .map((b) => normalizeUrl(b.url))
+      .find(Boolean) || "";
+  const firstPosterUrl =
+    state.blocks
+      .filter((b): b is Extract<EmailBuilderBlock, { type: "poster" }> => b.type === "poster")
+      .map((b) => normalizeUrl(b.clickUrl))
+      .find(Boolean) || "";
+
   const blockRows = state.blocks
     .map((block) => {
       if (block.type === "poster") {
@@ -229,14 +240,15 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
         if (!imgSrc) {
           return `<!-- NEXUS_EMPTY_POSTER_START -->
             <tr>
-              <td align="center" style="padding: 36px 24px; background-color: ${theme.cardBg}; color: ${theme.mutedColor}; font-family: Arial, Helvetica, sans-serif; font-size: 13px; border-bottom: 1px dashed ${theme.dividerColor};">
+              <td align="center" style="padding: 32px 24px; background-color: ${theme.cardBg}; color: ${theme.mutedColor}; font-family: Arial, Helvetica, sans-serif; font-size: 13px; border-bottom: 1px dashed ${theme.dividerColor};">
                 Upload a Canva poster or paste an image URL to preview it here
               </td>
             </tr>
             <!-- NEXUS_EMPTY_POSTER_END -->`;
         }
         const safeAlt = escapeHtml(block.altText || state.brandName || "Promotional Poster");
-        const safeHref = normalizeUrl(block.clickUrl);
+        // Ensure poster stays clickable by falling back to primary CTA button URL if poster link was left blank
+        const safeHref = normalizeUrl(block.clickUrl) || firstButtonUrl;
         const safeTag = escapeHtml((block.interestTag || block.altText || "Poster Slice").trim());
         const imgTag = `<img src="${escapeHtml(imgSrc)}" alt="${safeAlt}" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0;outline:none;text-decoration:none;" />`;
         const content = safeHref
@@ -252,14 +264,14 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
 
       if (block.type === "text") {
         const headingHtml = block.heading.trim()
-          ? `<h2 style="margin: 0 0 12px 0; font-family: Arial, Helvetica, sans-serif; font-size: 22px; line-height: 1.3; font-weight: 700; color: ${theme.headingColor}; text-align: ${block.align};">${escapeHtml(block.heading)}</h2>`
+          ? `<h2 class="nexus-heading" style="margin: 0 0 10px 0; font-family: Arial, Helvetica, sans-serif; font-size: 22px; line-height: 1.3; font-weight: 700; color: ${theme.headingColor}; text-align: ${block.align};">${escapeHtml(block.heading)}</h2>`
           : "";
         const bodyHtml = block.body.trim()
-          ? `<p style="margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.6; color: ${theme.textColor}; text-align: ${block.align};">${escapeHtml(block.body).replace(/\n/g, "<br/>")}</p>`
+          ? `<p style="margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.55; color: ${theme.textColor}; text-align: ${block.align};">${escapeHtml(block.body).replace(/\n/g, "<br/>")}</p>`
           : "";
         return `
           <tr>
-            <td style="padding: 24px 28px; background-color: ${theme.cardBg};">
+            <td class="nexus-text-td" style="padding: 22px 26px 12px 26px; background-color: ${theme.cardBg};">
               ${headingHtml}
               ${bodyHtml}
             </td>
@@ -267,15 +279,15 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
       }
 
       if (block.type === "button") {
-        const safeHref = normalizeUrl(block.url) || "#";
+        const safeHref = normalizeUrl(block.url) || firstPosterUrl || "#";
         const safeLabel = escapeHtml(block.label || "Learn More");
         return `
           <tr>
-            <td align="center" style="padding: 12px 28px 28px 28px; background-color: ${theme.cardBg};">
+            <td class="nexus-text-td" align="center" style="padding: 10px 26px 26px 26px; background-color: ${theme.cardBg};">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td align="center" style="border-radius: 8px; background-color: ${escapeHtml(block.bgColor || theme.accentColor)};">
-                    <a href="${escapeHtml(safeHref)}" data-nexus-tag="${safeLabel}" target="_blank" style="display: inline-block; padding: 14px 32px; font-family: Arial, Helvetica, sans-serif; font-size: 15px; font-weight: 700; color: ${escapeHtml(block.textColor || "#ffffff")}; text-decoration: none; border-radius: 8px; letter-spacing: 0.3px;">
+                    <a class="nexus-cta-btn" href="${escapeHtml(safeHref)}" data-nexus-tag="${safeLabel}" target="_blank" style="display: inline-block; padding: 14px 34px; font-family: Arial, Helvetica, sans-serif; font-size: 15px; font-weight: 700; color: ${escapeHtml(block.textColor || "#ffffff")}; text-decoration: none; border-radius: 8px; letter-spacing: 0.3px;">
                       ${safeLabel}
                     </a>
                   </td>
@@ -320,8 +332,8 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
       ? `<div style="margin: 0 0 12px 0;"><img src="${logoToken}" alt="${safeBrand}" height="22" style="display:inline-block;height:22px;width:auto;max-width:130px;border:0;opacity:0.9;" /></div>`
       : `<p style="margin: 0 0 6px 0; font-weight: 600; color: ${theme.mutedColor};">${safeBrand}</p>`;
 
-  const outerPadding = isDarkTheme ? "0" : "16px 8px";
-  const cardRadius = isDarkTheme ? "0" : "12px";
+  const outerPadding = "20px 12px";
+  const cardRadius = "14px";
 
   return `<!DOCTYPE html>
 <html lang="en" data-nexus-visual="true">
@@ -329,17 +341,26 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${safeBrand}</title>
+  <style type="text/css">
+    @media only screen and (max-width: 600px) {
+      .nexus-outer-td { padding: 0 !important; }
+      .nexus-card-table { border-radius: 0 !important; width: 100% !important; max-width: 100% !important; border: none !important; }
+      .nexus-text-td { padding: 18px 18px !important; }
+      .nexus-heading { font-size: 20px !important; }
+      .nexus-cta-btn { padding: 14px 28px !important; }
+    }
+  </style>
 </head>
 <body style="margin:0;padding:0;background-color:${theme.outerBg};-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
   <!-- NEXUS_EMAIL_BUILDER_V1:${encoded} -->
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${theme.outerBg};margin:0;padding:0;">
     <tr>
-      <td align="center" style="padding: ${outerPadding};">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background-color:${theme.cardBg};border-radius:${cardRadius};overflow:hidden;">
+      <td class="nexus-outer-td" align="center" style="padding: ${outerPadding};">
+        <table class="nexus-card-table" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background-color:${theme.cardBg};border-radius:${cardRadius};border:1px solid ${theme.dividerColor};box-shadow:0 6px 24px rgba(15,23,42,0.12);overflow:hidden;">
           ${logoHeaderRow}
           ${blockRows}
           <tr>
-            <td align="center" style="padding: 20px 24px; background-color: ${theme.footerBg}; border-top: 1px solid ${theme.dividerColor}; font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.5; color: ${theme.footerText};">
+            <td align="center" style="padding: 18px 24px; background-color: ${theme.footerBg}; border-top: 1px solid ${theme.dividerColor}; font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.5; color: ${theme.footerText};">
               ${footerLogoHtml}
               <p style="margin: 0 0 10px 0;">${safeFooter}</p>
               <p style="margin: 0;">
@@ -356,38 +377,47 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
 </html>`;
 };
 
-const createDefaultBuilderState = (campaignName: string): EmailBuilderState => ({
-  theme: "dark_promo",
-  brandName: "FACE",
-  showBrandLogo: true,
-  logoPlacement: "top",
-  footerText: `Sent by FACE — ${campaignName || "Promotional Campaign"}.`,
-  blocks: [
-    {
-      id: uid(),
-      type: "poster",
-      imageUrl: "",
-      clickUrl: "",
-      altText: `${campaignName || "Promotional"} Offer Poster`,
-      fullBleed: true
-    },
-    {
-      id: uid(),
-      type: "text",
-      heading: "Hi {{firstName}}, don't miss this exclusive offer!",
-      body: "Tap the poster above or click below to view details for {{company}}.",
-      align: "center"
-    },
-    {
-      id: uid(),
-      type: "button",
-      label: "Explore Offer",
-      url: "https://",
-      bgColor: "#ef4444",
-      textColor: "#ffffff"
-    }
-  ]
-});
+const createDefaultBuilderState = (campaignName: string, campaignCode?: string): EmailBuilderState => {
+  const slug = (campaignCode || campaignName || "campaign").trim();
+  const defaultDestination = buildTrackedCampaignUrl(
+    slug,
+    "email",
+    "newsletter",
+    "https://face-website-fawn.vercel.app/quote.html"
+  );
+  return {
+    theme: "dark_promo",
+    brandName: "FACE",
+    showBrandLogo: true,
+    logoPlacement: "top",
+    footerText: `Sent by FACE — ${campaignName || "Promotional Campaign"}.`,
+    blocks: [
+      {
+        id: uid(),
+        type: "poster",
+        imageUrl: "",
+        clickUrl: defaultDestination,
+        altText: `${campaignName || "Promotional"} Offer Poster`,
+        fullBleed: true
+      },
+      {
+        id: uid(),
+        type: "text",
+        heading: "Hi {{firstName}}, don't miss this exclusive offer!",
+        body: "Tap the poster above or click below to view details for {{company}}.",
+        align: "center"
+      },
+      {
+        id: uid(),
+        type: "button",
+        label: "Explore Offer",
+        url: defaultDestination,
+        bgColor: "#ef4444",
+        textColor: "#ffffff"
+      }
+    ]
+  };
+};
 
 export function CampaignEmailBuilder({
   campaignId,
@@ -405,7 +435,7 @@ export function CampaignEmailBuilder({
 
   const [mode, setMode] = useState<"VISUAL" | "HTML">(isLegacyRawHtml ? "HTML" : "VISUAL");
   const [builderState, setBuilderState] = useState<EmailBuilderState>(
-    () => initialDecoded || createDefaultBuilderState(campaignName)
+    () => initialDecoded || createDefaultBuilderState(campaignName, campaignCode)
   );
   const [previewDevice, setPreviewDevice] = useState<"mobile" | "desktop">("mobile");
   const [uploadingBlockId, setUploadingBlockId] = useState<string | null>(null);
@@ -416,7 +446,7 @@ export function CampaignEmailBuilder({
   const [aiOpenBlockId, setAiOpenBlockId] = useState<string | null>(null);
   const [aiPrompt, setAiPrompt] = useState<string>("");
   const [aiStyle, setAiStyle] = useState<"dark_promo" | "clean_corporate" | "festival_sale" | "product_showcase">("dark_promo");
-  const [aiAspectRatio, setAiAspectRatio] = useState<"3:4" | "1:1" | "16:9" | "4:5">("3:4");
+  const [aiAspectRatio, setAiAspectRatio] = useState<"3:4" | "1:1" | "16:9" | "4:5">("16:9");
   const [isGeneratingAi, setIsGeneratingAi] = useState<boolean>(false);
 
   // Send Test Email state
@@ -478,7 +508,7 @@ export function CampaignEmailBuilder({
         id: uid(),
         type: "poster",
         imageUrl: "",
-        clickUrl: "",
+        clickUrl: buildDestinationPreset("face_quote"),
         altText: "Campaign Poster Slice",
         interestTag: "",
         fullBleed: true
@@ -921,18 +951,24 @@ export function CampaignEmailBuilder({
                                 ))}
                               </div>
                               <div className="flex items-center gap-1">
-                                {(["3:4", "1:1", "16:9"] as const).map((ratio) => (
+                                {(
+                                  [
+                                    { id: "16:9" as const, label: "16:9 Banner" },
+                                    { id: "1:1" as const, label: "1:1 Square" },
+                                    { id: "3:4" as const, label: "3:4 Tall" }
+                                  ]
+                                ).map((ratio) => (
                                   <button
-                                    key={ratio}
+                                    key={ratio.id}
                                     type="button"
-                                    onClick={() => setAiAspectRatio(ratio)}
+                                    onClick={() => setAiAspectRatio(ratio.id)}
                                     className={`px-2 py-0.5 rounded-md text-[10px] font-bold border cursor-pointer ${
-                                      aiAspectRatio === ratio
+                                      aiAspectRatio === ratio.id
                                         ? "bg-emerald-700 text-white border-emerald-700"
                                         : "bg-white text-slate-600 border-slate-200"
                                     }`}
                                   >
-                                    {ratio}
+                                    {ratio.label}
                                   </button>
                                 ))}
                               </div>
