@@ -213,7 +213,7 @@ const decodeState = (html: string): EmailBuilderState | null => {
 
 const normalizeUrl = (url: string): string => {
   const trimmed = String(url || "").trim();
-  if (!trimmed) return "";
+  if (!trimmed || /^https?:\/\/?$/i.test(trimmed)) return "";
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   return `https://${trimmed}`;
 };

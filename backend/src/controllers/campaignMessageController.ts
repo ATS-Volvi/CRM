@@ -814,15 +814,18 @@ export const sendTestCampaignEmail = async (req: Request, res: Response) => {
     const unsubscribeUrl = `${rawBaseUrl}/api/v1/leads/unsubscribe/preview`;
 
     const attachments = getCampaignEmailLogoAttachments(renderedHtml);
+    const isPublicHttpsUnsub = /^https:\/\//i.test(unsubscribeUrl);
     const result = await sendEmail(
       cleanEmail,
       renderedSubject,
       renderedHtml,
       undefined,
-      {
-        "List-Unsubscribe": `<${unsubscribeUrl}>`,
-        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
-      },
+      isPublicHttpsUnsub
+        ? {
+            "List-Unsubscribe": `<${unsubscribeUrl}>`,
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
+          }
+        : undefined,
       attachments
     );
 

@@ -212,7 +212,12 @@ export const sendEmail = async (
         headers: Object.keys(customHeaders).length > 0 ? customHeaders : undefined,
         attachments: attachments && attachments.length > 0 ? attachments : undefined
       });
-      console.log(`[Email Service - SMTP] Delivered email to ${to}: messageId=${info.messageId}`);
+      console.log(
+        `[Email Service - SMTP] Delivered email to ${to}: messageId=${info.messageId} response="${info.response || ""}" accepted=${JSON.stringify(info.accepted || [])} rejected=${JSON.stringify(info.rejected || [])}`
+      );
+      if (Array.isArray(info.rejected) && info.rejected.length > 0) {
+        throw new Error(`SMTP rejected recipient(s): ${info.rejected.join(", ")}`);
+      }
       return {
         id: info.messageId,
         message: "Sent via SMTP",
