@@ -469,6 +469,8 @@ export const campaignsApi = {
     isLocalhost: boolean;
     modelId: string;
     generationId: string;
+    usedStudioFallback?: boolean;
+    fallbackHint?: string;
   }> => {
     const res = await apiClient(`/api/v1/campaigns/${campaignId}/messages/generate-poster`, {
       method: "POST",

@@ -864,7 +864,9 @@ export const generateCampaignPosterHandler = async (req: Request, res: Response)
       modelId: result.modelId,
       generationId: result.generationId,
       contentType: result.contentType,
-      size: result.size
+      size: result.size,
+      usedStudioFallback: Boolean(result.usedStudioFallback),
+      fallbackHint: result.fallbackHint
     });
   } catch (error: any) {
     const msg = error?.message || "Failed to generate poster with ElevenLabs";

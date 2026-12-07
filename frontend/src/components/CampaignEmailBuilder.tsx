@@ -574,8 +574,12 @@ export function CampaignEmailBuilder({
       setAiOpenBlockId(null);
       if (res.isLocalhost) {
         setUploadNotice(
-          "Poster generated! Note: Localhost images preview here and load publicly in Gmail once deployed on Render."
+          res.fallbackHint
+            ? `${res.fallbackHint} (Localhost images preview here and load publicly on Render.)`
+            : "Poster generated! Note: Localhost images preview here and load publicly in Gmail once deployed on Render."
         );
+      } else if (res.usedStudioFallback && res.fallbackHint) {
+        setUploadNotice(res.fallbackHint);
       }
     } catch (err: any) {
       setUploadError(err?.message || "Failed to generate poster with ElevenLabs");

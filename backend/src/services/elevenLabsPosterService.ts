@@ -69,6 +69,8 @@ export interface GenerateElevenLabsPosterResult {
   generationId: string;
   contentType: string;
   size: number;
+  usedStudioFallback?: boolean;
+  fallbackHint?: string;
 }
 
 export const generateElevenLabsPoster = async (
@@ -294,30 +296,27 @@ const buildFluxDirectorPrompt = async (
       ? "sleek commercial product photography, dramatic studio rim lighting, clean modern composition"
       : "cinematic dark commercial advertising photography, dramatic moody studio spotlights, rich contrast";
 
-  const apiKey = (process.env.GEMINI_API_KEY || "").trim().replace(/^["']|["']$/g, "");
-  if (apiKey) {
+  const cleanSubject = stripPromptInstructions(cleanPrompt) || cleanPrompt;
+  const geminiKey = (process.env.GEMINI_API_KEY || "").trim().replace(/^["']|["']$/g, "");
+  const groqKey = (process.env.GROQ_API_KEY || "").trim().replace(/^["']|["']$/g, "");
+
+  const directorInstruction = `Convert this user poster request into an optimal FLUX.1 image generation prompt.
+Rules:
+1. Understand the user's intent (never copy phrases like "make a poster for" or "create an image of"). Describe the real-world visual scene, people (in appropriate PPE if industrial), objects, setting, and lighting in vivid photographic detail (${styleDesc}).
+2. Extract ONLY ONE short punchy 2-to-4 word title (fix typos) and specify it in quotes like: bold clean headline text reading "TITLE HERE". If no slogan fits, keep focus purely on the scene.
+3. End with: "full-bleed edge-to-edge composition, no white border, no frame, no small subtext, no gibberish letters, ultra sharp 8k commercial poster".
+4. Return ONLY the final prompt string (no markdown, no explanation).
+
+User request: "${cleanPrompt}"`;
+
+  if (geminiKey) {
     try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`;
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                {
-                  text: `Convert this user poster request into an optimal FLUX.1 image generation prompt.
-Rules:
-1. Describe the exact visual scene, people, objects, setting, and lighting the user asked for in vivid photographic detail (${styleDesc}).
-2. Extract ONLY ONE short punchy 2-to-5 word headline (fix any typos, e.g. "times running out" -> "TIME IS RUNNING OUT") and specify it in quotes like: bold glowing headline text reading "HEADLINE HERE" centered. If the user didn't mention any slogan/offer text, omit headline text completely.
-3. End with: "full-bleed edge-to-edge composition, no white border, no frame, no small subtext, no gibberish letters, ultra sharp 8k commercial poster".
-4. Return ONLY the final prompt string (no markdown, no explanation).
-
-User request: "${cleanPrompt}"`
-                }
-              ]
-            }
-          ],
+          contents: [{ parts: [{ text: directorInstruction }] }],
           generationConfig: { temperature: 0.5 }
         })
       });
@@ -329,11 +328,37 @@ User request: "${cleanPrompt}"`
         }
       }
     } catch {
+      // Try Groq next
+    }
+  }
+
+  if (groqKey) {
+    try {
+      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${groqKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          model: "llama-3.1-8b-instant",
+          messages: [{ role: "user", content: directorInstruction }],
+          temperature: 0.5
+        })
+      });
+      if (res.ok) {
+        const json: any = await res.json();
+        const text = String(json?.choices?.[0]?.message?.content || "").trim();
+        if (text.length > 20) {
+          return text;
+        }
+      }
+    } catch {
       // Fallback below
     }
   }
 
-  return `${styleDesc}, ${cleanPrompt}, full-bleed edge-to-edge commercial poster composition, no white border, no small subtext, ultra sharp 8k`;
+  return `${styleDesc}, vivid realistic scene depicting ${cleanSubject}, industrial action, crisp dramatic lighting, full-bleed edge-to-edge commercial poster composition, no white border, no small subtext, ultra sharp 8k`;
 };
 
 export const generateCloudflareFluxPoster = async (
@@ -413,7 +438,7 @@ export const generateCloudflareFluxPoster = async (
   };
 };
 
-type VisualMotif = "clock" | "discount" | "building" | "sparkle" | "fire" | "none";
+type VisualMotif = "clock" | "discount" | "building" | "sparkle" | "fire" | "waterjet" | "none";
 
 interface GraphicPosterCopy {
   eyebrow: string;
@@ -435,10 +460,13 @@ const escapeXml = (str: string): string =>
 
 const detectVisualMotif = (prompt: string): VisualMotif => {
   const lower = String(prompt || "").toLowerCase();
+  if (/(hydro[\s-]?jet|water[\s-]?jet|jetting|pressure\s*wash|water\s*blast|nozzle|hose)/i.test(lower)) {
+    return "waterjet";
+  }
   if (/(clock|time|timer|countdown|hurry|running out|ending|ends|last chance|midnight|deadline|hour)/i.test(lower)) {
     return "clock";
   }
-  if (/(cabin|office|building|site|modular|container|porta|industrial|factory|warehouse|steel)/i.test(lower)) {
+  if (/(cabin|office|building|site|modular|container|porta|industrial|factory|warehouse|steel|yard|training)/i.test(lower)) {
     return "building";
   }
   if (/(fire|hot|flash|mega|black friday|boom|deal)/i.test(lower)) {
@@ -453,107 +481,194 @@ const detectVisualMotif = (prompt: string): VisualMotif => {
   return "sparkle";
 };
 
-const stripPromptInstructions = (rawPrompt: string): string => {
+export const stripPromptInstructions = (rawPrompt: string): string => {
   return String(rawPrompt || "")
+    // Strip leading conversational commands like "make a poster for", "create a flyer about", "design an ad of"
+    .replace(
+      /^(?:please\s+|can you\s+)?(?:make|create|generate|design|build|draw|give me|prepare|draft)\s+(?:a|an|the)?\s*(?:promo|promotional|marketing|email|campaign|commercial|nice|professional)?\s*(?:poster|flyer|banner|ad|image|graphic|visual)\s*(?:for|of|about|on|showing|regarding|with)?\s+/i,
+      ""
+    )
+    // Strip shorthand leading phrases like "poster for ..." or "banner for ..."
+    .replace(/^(?:poster|flyer|banner|ad)\s+(?:for|of|about|on)\s+/i, "")
     // Remove parenthetical stage directions like "(in the poster show time clock)"
     .replace(/\([^)]*\)/g, " ")
-    // Remove trailing visual instructions like "in the poster show ...", "show a clock...", "make it ..."
-    .replace(/\b(in the poster|on the poster|poster should|show a|show an|show me|add a|add an|make it|with a|create a poster|generate a poster|design a poster)[\s\S]*$/i, " ")
+    // Remove trailing visual instructions like "in the poster show ...", "show a clock..."
+    .replace(/\b(?:in the poster|on the poster|poster should|show a|show an|show me|add a|add an|make it)\b[\s\S]*$/i, " ")
     .replace(/\s+/g, " ")
     .trim();
 };
 
-const synthesizePosterCopy = async (
+const STOP_WORDS = new Set([
+  "a", "an", "the", "for", "of", "in", "on", "at", "to", "with", "and", "or",
+  "by", "from", "about", "into", "our", "your", "poster", "flyer", "banner",
+  "image", "make", "create", "generate", "design", "show"
+]);
+
+const toTitleCase = (str: string): string =>
+  str
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(" ");
+
+export const synthesizePosterCopy = async (
   rawPrompt: string,
   brandName: string
 ): Promise<GraphicPosterCopy> => {
   const cleanPrompt = String(rawPrompt || "").trim();
   const detectedMotif = detectVisualMotif(cleanPrompt);
-  const apiKey = (process.env.GEMINI_API_KEY || "").trim().replace(/^["']|["']$/g, "");
+  const geminiKey = (process.env.GEMINI_API_KEY || "").trim().replace(/^["']|["']$/g, "");
+  const groqKey = (process.env.GROQ_API_KEY || "").trim().replace(/^["']|["']$/g, "");
 
-  if (apiKey) {
+  const copyInstruction = `You are an expert ad copywriter for brand "${brandName}". Read the user's request and write ONLY clean, polished customer-facing poster copy.
+CRITICAL RULE: NEVER repeat command words or instructions like "make a poster for", "create a flyer", "show a clock", "in the poster", or verbatim prompt text! Transform the request into crisp advertising/campaign headlines.
+Return ONLY valid JSON with keys:
+- eyebrow (max 26 chars, uppercase, e.g. "SAFETY & OPERATIONS" or "FINAL HOURS")
+- headlineLine1 (max 15 chars, uppercase, e.g. "HYDROJETTING")
+- headlineLine2 (max 15 chars, uppercase, e.g. "YARD TRAINING")
+- badgeText (max 22 chars, uppercase, e.g. "HANDS-ON CERTIFICATION" or "LIMITED TIME OFFER")
+- subheadline (max 56 chars, polished customer-facing summary — NEVER raw command phrasing!)
+- ctaText (max 20 chars, uppercase, e.g. "REGISTER NOW" or "CLAIM OFFER NOW")
+- visualMotif (one of: "waterjet", "clock", "discount", "building", "fire", "sparkle", "none")
+
+User request: "${cleanPrompt}"`;
+
+  const parseAiCopyJson = (rawText: string): GraphicPosterCopy | null => {
+    try {
+      const cleaned = rawText.replace(/^```json\s*|\s*```$/gi, "").trim();
+      const parsed = JSON.parse(cleaned);
+      if (parsed && parsed.headlineLine1) {
+        const validMotifs: VisualMotif[] = ["waterjet", "clock", "discount", "building", "fire", "sparkle", "none"];
+        const motif: VisualMotif = validMotifs.includes(parsed.visualMotif)
+          ? parsed.visualMotif
+          : detectedMotif;
+        return {
+          eyebrow: String(parsed.eyebrow || `${brandName} EXCLUSIVE`).toUpperCase().slice(0, 28),
+          headlineLine1: String(parsed.headlineLine1 || "SPECIAL").toUpperCase().slice(0, 16),
+          headlineLine2: String(parsed.headlineLine2 || "OFFER").toUpperCase().slice(0, 16),
+          badgeText: String(parsed.badgeText || "LIMITED TIME").toUpperCase().slice(0, 24),
+          subheadline: String(parsed.subheadline || "Don't miss out on this exclusive offer.").slice(0, 58),
+          ctaText: String(parsed.ctaText || "EXPLORE NOW").toUpperCase().slice(0, 20),
+          visualMotif: motif
+        };
+      }
+    } catch {}
+    return null;
+  };
+
+  if (geminiKey) {
     for (const textModel of ["gemini-2.5-flash", "gemini-2.0-flash"]) {
       try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${textModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${textModel}:generateContent?key=${encodeURIComponent(geminiKey)}`;
         const res = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  {
-                    text: `You are an expert ad copywriter for brand "${brandName}". Read the user's brief and generate ONLY clean, polished customer-facing poster copy.
-CRITICAL RULE: NEVER include the user's design instructions, visual directions, or parenthetical notes (e.g., "show a clock", "in the poster", "make it dark", "add neon") in any text field! Understand what they want visually and put that in "visualMotif" instead.
-Return ONLY valid JSON with keys:
-- eyebrow (max 26 chars, uppercase, e.g. "FINAL HOURS")
-- headlineLine1 (max 15 chars, uppercase, e.g. "HURRY UP")
-- headlineLine2 (max 15 chars, uppercase, e.g. "TIME'S UP SOON")
-- badgeText (max 22 chars, uppercase, e.g. "LIMITED TIME OFFER")
-- subheadline (max 52 chars, polished customer-facing offer line — NEVER raw prompt instructions!)
-- ctaText (max 18 chars, uppercase, e.g. "CLAIM OFFER NOW")
-- visualMotif (one of: "clock", "discount", "building", "fire", "sparkle", "none")
-
-User brief: "${cleanPrompt}"`
-                  }
-                ]
-              }
-            ],
+            contents: [{ parts: [{ text: copyInstruction }] }],
             generationConfig: { responseMimeType: "application/json", temperature: 0.6 }
           })
         });
         if (res.ok) {
           const json: any = await res.json();
           const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-          const parsed = JSON.parse(text);
-          if (parsed && parsed.headlineLine1) {
-            const validMotifs: VisualMotif[] = ["clock", "discount", "building", "fire", "sparkle", "none"];
-            const motif: VisualMotif = validMotifs.includes(parsed.visualMotif)
-              ? parsed.visualMotif
-              : detectedMotif;
-            return {
-              eyebrow: String(parsed.eyebrow || `${brandName} EXCLUSIVE`).toUpperCase().slice(0, 28),
-              headlineLine1: String(parsed.headlineLine1 || "SPECIAL").toUpperCase().slice(0, 16),
-              headlineLine2: String(parsed.headlineLine2 || "OFFER").toUpperCase().slice(0, 16),
-              badgeText: String(parsed.badgeText || "LIMITED TIME").toUpperCase().slice(0, 24),
-              subheadline: String(parsed.subheadline || "Don't miss out on this exclusive offer.").slice(0, 58),
-              ctaText: String(parsed.ctaText || "EXPLORE NOW").toUpperCase().slice(0, 20),
-              visualMotif: motif
-            };
-          }
+          const out = parseAiCopyJson(text);
+          if (out) return out;
         }
-      } catch {
-        // Try next model or deterministic fallback
-      }
+      } catch {}
     }
   }
 
-  // Deterministic clean fallback (strips all design/visual instructions!)
+  if (groqKey) {
+    try {
+      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${groqKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          model: "llama-3.1-8b-instant",
+          messages: [{ role: "user", content: copyInstruction }],
+          response_format: { type: "json_object" },
+          temperature: 0.5
+        })
+      });
+      if (res.ok) {
+        const json: any = await res.json();
+        const text = json?.choices?.[0]?.message?.content || "";
+        const out = parseAiCopyJson(text);
+        if (out) return out;
+      }
+    } catch {}
+  }
+
+  // Deterministic smart copywriter fallback (strips command verbs & filler words cleanly!)
   const stripped = stripPromptInstructions(cleanPrompt);
-  const words = stripped.replace(/[^\w\s%₹$€£&!'-]/g, " ").split(/\s+/).filter(Boolean);
-  const line1 = words.slice(0, 2).join(" ").toUpperCase().slice(0, 15) || "HURRY UP";
-  const line2 = words.slice(2, 4).join(" ").toUpperCase().slice(0, 15) || (detectedMotif === "clock" ? "ENDING SOON" : "SPECIAL OFFER");
+  const rawWords = stripped.replace(/[^\w\s%₹$€£&!'-]/g, " ").split(/\s+/).filter(Boolean);
+  const topicWords = rawWords.filter((w) => !STOP_WORDS.has(w.toLowerCase()));
+  const usableWords = topicWords.length >= 2 ? topicWords : rawWords;
+
+  const isTraining = /(training|workshop|course|safety|drill|session|certification|seminar|yard)/i.test(cleanPrompt);
   const pctMatch = cleanPrompt.match(/(\d+\s*%\s*off|flat\s*\d+%|save\s*\d+%)/i);
 
-  const cleanSub =
-    detectedMotif === "clock"
-      ? "Final chance to grab this exclusive offer before it ends."
-      : stripped.length > 8
-      ? stripped.slice(0, 56)
-      : `Exclusive limited-time offer from ${brandName}.`;
+  const line1 = (usableWords[0] || "SPECIAL").toUpperCase().slice(0, 15);
+  let line2 = "";
+  if (usableWords.length >= 3) {
+    // Combine shorter trailing keywords like "YARD TRAINING" or "CABIN OFFERS"
+    const candidate2 = `${usableWords[2]} ${usableWords[1]}`.toUpperCase();
+    line2 = candidate2.length <= 15 ? candidate2 : usableWords[1].toUpperCase().slice(0, 15);
+  } else {
+    line2 =
+      usableWords[1]?.toUpperCase().slice(0, 15) ||
+      (isTraining ? "TRAINING" : detectedMotif === "clock" ? "ENDING SOON" : "SPECIAL OFFER");
+  }
+
+  const titleTopic = toTitleCase(stripped);
+  const cleanSub = isTraining
+    ? `Hands-on ${titleTopic || "Industrial Training"} — Book Your Session`
+    : detectedMotif === "clock"
+    ? "Final chance to grab this exclusive offer before it ends."
+    : titleTopic.length >= 6
+    ? `${titleTopic} — Request Details & Pricing`
+    : `Exclusive solutions and offers from ${brandName}.`;
 
   return {
-    eyebrow: detectedMotif === "clock" ? "FINAL HOURS — ACT FAST" : `${brandName.toUpperCase()} EXCLUSIVE`,
+    eyebrow: isTraining
+      ? `${brandName.toUpperCase()} SAFETY & TRAINING`
+      : detectedMotif === "clock"
+      ? "FINAL HOURS — ACT FAST"
+      : `${brandName.toUpperCase()} EXCLUSIVE`,
     headlineLine1: line1,
     headlineLine2: line2,
-    badgeText: pctMatch ? pctMatch[0].toUpperCase() : "LIMITED TIME OFFER",
-    subheadline: cleanSub,
-    ctaText: "CLAIM OFFER NOW",
+    badgeText: pctMatch
+      ? pctMatch[0].toUpperCase()
+      : isTraining
+      ? "ON-SITE CERTIFICATION"
+      : "LIMITED TIME OFFER",
+    subheadline: cleanSub.slice(0, 56),
+    ctaText: isTraining ? "BOOK TRAINING SLOT" : "CLAIM OFFER NOW",
     visualMotif: detectedMotif
   };
 };
 
 const renderMotifSvg = (motif: VisualMotif, cx: number, cy: number, accent: string, accent2: string): string => {
+  if (motif === "waterjet") {
+    return `
+    <g opacity="0.24" stroke="${accent2}" fill="none" stroke-linecap="round">
+      <!-- Industrial Lance / Nozzle -->
+      <line x1="${cx - 190}" y1="${cy + 70}" x2="${cx - 55}" y2="${cy + 10}" stroke="${accent}" stroke-width="14" />
+      <rect x="${cx - 58}" y="${cy + 1}" width="26" height="16" rx="3" transform="rotate(-24 ${cx - 58} ${cy + 1})" fill="${accent2}" stroke="none" />
+      <!-- High-Pressure Water Jet Fan Streams -->
+      <path d="M ${cx - 30} ${cy} Q ${cx + 90} ${cy - 45} ${cx + 235} ${cy - 95}" stroke-width="5" />
+      <path d="M ${cx - 30} ${cy + 2} Q ${cx + 95} ${cy - 15} ${cx + 250} ${cy - 30}" stroke="${accent}" stroke-width="4" stroke-dasharray="18 10" />
+      <path d="M ${cx - 30} ${cy + 5} Q ${cx + 95} ${cy + 15} ${cx + 240} ${cy + 40}" stroke-width="4" />
+      <path d="M ${cx - 30} ${cy + 8} Q ${cx + 80} ${cy + 45} ${cx + 210} ${cy + 95}" stroke="${accent}" stroke-width="3" stroke-dasharray="12 10" />
+      <!-- Mist Droplets -->
+      <circle cx="${cx + 155}" cy="${cy - 48}" r="5" fill="${accent2}" stroke="none" />
+      <circle cx="${cx + 195}" cy="${cy + 18}" r="6" fill="${accent}" stroke="none" />
+      <circle cx="${cx + 125}" cy="${cy + 45}" r="4" fill="${accent2}" stroke="none" />
+    </g>`;
+  }
   if (motif === "clock") {
     return `
     <g opacity="0.22">
@@ -828,6 +943,14 @@ export const generateAiCampaignPoster = async (
     }
   }
 
-  // 3. Instant Built-In AI Graphic Poster Studio (100% FREE, uses Gemini Free Text + sharp PNG)
-  return generateInstantGraphicPoster(input);
+  // 3. Instant Built-In AI Graphic Poster Studio (100% FREE, uses Gemini/Groq Text + sharp PNG)
+  const studioResult = await generateInstantGraphicPoster(input);
+  const hasCf = Boolean((process.env.CLOUDFLARE_ACCOUNT_ID || "").trim() && (process.env.CLOUDFLARE_API_TOKEN || "").trim());
+  return {
+    ...studioResult,
+    usedStudioFallback: true,
+    fallbackHint: hasCf
+      ? "Generated with Instant Graphic Studio (AI image provider fell back)."
+      : "Generated with Instant Graphic Studio. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to Render Environment for photorealistic AI scenes."
+  };
 };
