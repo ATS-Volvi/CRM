@@ -28,6 +28,12 @@ delete process.env.DATABASE_URL;
 process.env.USE_SQLITE = "true";
 process.env.DB_DIALECT = "sqlite";
 process.env.DB_STORAGE = `./test_${process.env.JEST_WORKER_ID || "1"}.sqlite`;
+// Never send real SMTP/Mailgun emails during Jest E2E tests
+process.env.SMTP_HOST = "localhost";
+process.env.SMTP_USER = "test_user";
+process.env.SMTP_PASS = "test_pass";
+delete process.env.SMTP_FROM;
+process.env.MAILGUN_API_KEY = "dummy-key";
 
 const { Database, sequelize } = require("@nexus-crm/database");
 

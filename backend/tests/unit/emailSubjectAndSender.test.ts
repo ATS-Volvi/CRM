@@ -7,6 +7,8 @@ import {
 import {
   buildFromHeader,
   getBaseHtmlTemplate,
+  getSmtpTransporter,
+  resetSmtpTransporter,
   cleanEnv
 } from "../../src/services/emailService";
 
@@ -164,6 +166,38 @@ describe("Email Subject & Sender Display Name Unit Tests", () => {
         assert.ok(defaultHtml.includes("Nexus CRM. All rights reserved."));
       } finally {
         process.env.COMPANY_NAME = origCompany;
+      }
+    });
+
+    it("never falls back to hardcoded SMTP credentials or sends real SMTP during tests", () => {
+      const origHost = process.env.SMTP_HOST;
+      const origUser = process.env.SMTP_USER;
+      const origPass = process.env.SMTP_PASS;
+      const origNodeEnv = process.env.NODE_ENV;
+      try {
+        resetSmtpTransporter();
+        delete process.env.SMTP_HOST;
+        delete process.env.SMTP_USER;
+        delete process.env.SMTP_PASS;
+        process.env.NODE_ENV = "development";
+        assert.strictEqual(getSmtpTransporter(), null, "Must return null when SMTP env vars are unset");
+
+        resetSmtpTransporter();
+        process.env.SMTP_HOST = "smtp.gmail.com";
+        process.env.SMTP_USER = "someone@example.com";
+        process.env.SMTP_PASS = "secret";
+        process.env.NODE_ENV = "test";
+        assert.strictEqual(getSmtpTransporter(), null, "Must block real SMTP connections under NODE_ENV=test");
+      } finally {
+        resetSmtpTransporter();
+        if (origHost === undefined) delete process.env.SMTP_HOST;
+        else process.env.SMTP_HOST = origHost;
+        if (origUser === undefined) delete process.env.SMTP_USER;
+        else process.env.SMTP_USER = origUser;
+        if (origPass === undefined) delete process.env.SMTP_PASS;
+        else process.env.SMTP_PASS = origPass;
+        if (origNodeEnv === undefined) delete process.env.NODE_ENV;
+        else process.env.NODE_ENV = origNodeEnv;
       }
     });
   });

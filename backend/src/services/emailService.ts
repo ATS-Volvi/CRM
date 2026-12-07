@@ -136,9 +136,19 @@ export const getSmtpTransporter = () => {
     return cachedSmtpTransporter;
   }
 
-  const host = cleanEnv("SMTP_HOST", "smtp.gmail.com");
-  const user = cleanEnv("SMTP_USER", "sheiksaud671@gmail.com");
-  const pass = cleanEnv("SMTP_PASS", "yeyimuafvriwliod");
+  // Never open real SMTP connections during automated tests unless nodemailer is mocked or explicitly opted in
+  const isMockedNodemailer = typeof (nodemailer.createTransport as any)?.mock === "object";
+  if (
+    !isMockedNodemailer &&
+    (process.env.NODE_ENV === "test" || process.env.JEST_WORKER_ID) &&
+    process.env.ENABLE_SMTP_IN_TESTS !== "true"
+  ) {
+    return null;
+  }
+
+  const host = cleanEnv("SMTP_HOST", "");
+  const user = cleanEnv("SMTP_USER", "");
+  const pass = cleanEnv("SMTP_PASS", "");
   const port = parseInt(cleanEnv("SMTP_PORT", "587"), 10);
   const secure = cleanEnv("SMTP_SECURE", "false") === "true" || port === 465;
 
@@ -180,7 +190,8 @@ export const sendEmail = async (
   // 1. Primary: Deliver via real verified SMTP (e.g. Gmail SMTP)
   const smtpTransporter = getSmtpTransporter();
   if (smtpTransporter) {
-    const rawFrom = process.env.SMTP_FROM || `"Nexus CRM" <${cleanEnv("SMTP_USER", "sheiksaud671@gmail.com")}>`;
+    const fallbackUser = cleanEnv("SMTP_USER", "");
+    const rawFrom = process.env.SMTP_FROM || (fallbackUser ? `"Nexus CRM" <${fallbackUser}>` : '"Nexus CRM" <no-reply@nexus-crm.local>');
     const from = buildFromHeader(rawFrom);
     const customHeaders: Record<string, string> = {};
     if (replyToOrHeaders && typeof replyToOrHeaders === "object") {
