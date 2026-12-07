@@ -6,8 +6,15 @@ import path from "path";
 import { sendEmail, getBaseHtmlTemplate, EmailInlineAttachment } from "./emailService";
 import { getUploadRoot } from "./fileStorage";
 import { sendWhatsAppTemplateMessage } from "./whatsappService";
+import { createSignedOptOutToken } from "./workOrderNotificationService";
 
-export type AudienceScope = "CAMPAIGN" | "ALL_LEADS" | "SPECIFIC_LEADS" | "MANUAL_EMAILS";
+export type AudienceScope =
+  | "CAMPAIGN"
+  | "ALL_LEADS"
+  | "SPECIFIC_LEADS"
+  | "MANUAL_EMAILS"
+  | "EXISTING_CUSTOMERS"
+  | "ALL_CRM";
 
 export interface AudienceFilter {
   audienceScope?: AudienceScope;
@@ -394,6 +401,18 @@ export const getCampaignEmailLogoAttachments = (renderedHtml: string): EmailInli
   return attachments.length > 0 ? attachments : undefined;
 };
 
+export const buildCampaignUnsubscribeUrl = (baseUrl: string, lead: any): string => {
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  if (lead?.id) {
+    return `${cleanBase}/api/v1/leads/unsubscribe/${encodeURIComponent(String(lead.id))}`;
+  }
+  const email = lead?.email ? String(lead.email).trim() : "";
+  if (email && isValidEmail(email)) {
+    return `${cleanBase}/api/v1/leads/unsubscribe/${encodeURIComponent(createSignedOptOutToken(email))}`;
+  }
+  return `${cleanBase}/api/v1/leads/unsubscribe/preview`;
+};
+
 export const renderEmailForLead = (
   bodyHtml: string,
   lead: any,
@@ -405,9 +424,7 @@ export const renderEmailForLead = (
   const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(baseUrl);
   const faceLogoLightUrl = isLocalhost ? `cid:${FACE_LOGO_CID}` : `${baseUrl}/static/face-logo.png`;
   const faceLogoDarkUrl = isLocalhost ? `cid:${FACE_LOGO_DARK_CID}` : `${baseUrl}/static/face-logo-dark.png`;
-  const unsubscribeUrl = lead?.id
-    ? `${baseUrl}/api/v1/leads/unsubscribe/${encodeURIComponent(String(lead.id))}`
-    : `${baseUrl}/api/v1/leads/unsubscribe/preview`;
+  const unsubscribeUrl = buildCampaignUnsubscribeUrl(baseUrl, lead);
 
   const dataObj = {
     firstName: escapeHtml(lead?.firstName || ""),
@@ -581,6 +598,210 @@ export const filterLeadsForAudience = (
   return { eligibleLeads, excludedCount, excludedByReason };
 };
 
+const getSuppressedEmailSet = async (): Promise<Set<string>> => {
+  const suppressed = new Set<string>();
+  try {
+    if (sequelize.models.EmailSuppression) {
+      const rows = (await sequelize.models.EmailSuppression.findAll({
+        attributes: ["email"]
+      })) as any[];
+      for (const r of rows) {
+        const em = String(r.email || "").trim().toLowerCase();
+        if (em) suppressed.add(em);
+      }
+    }
+  } catch {}
+  try {
+    if (sequelize.models.Lead) {
+      const optedOutLeads = (await sequelize.models.Lead.findAll({
+        where: { optedOutEmail: true },
+        attributes: ["email", "optedOutEmail"]
+      })) as any[];
+      for (const l of optedOutLeads) {
+        if (l.optedOutEmail !== true) continue;
+        const em = String(l.email || "").trim().toLowerCase();
+        if (em) suppressed.add(em);
+      }
+    }
+  } catch {}
+  return suppressed;
+};
+
+const applyGlobalSuppressionFilter = (
+  result: AudiencePreviewResult,
+  suppressedEmails: Set<string>
+): AudiencePreviewResult => {
+  if (suppressedEmails.size === 0) return result;
+  const kept: any[] = [];
+  let extraOptedOut = 0;
+  for (const l of result.eligibleLeads) {
+    const em = String(l.email || "").trim().toLowerCase();
+    if (em && suppressedEmails.has(em)) {
+      extraOptedOut++;
+      continue;
+    }
+    kept.push(l);
+  }
+  if (extraOptedOut === 0) return result;
+  return {
+    eligibleLeads: kept,
+    excludedCount: result.excludedCount + extraOptedOut,
+    excludedByReason: {
+      ...result.excludedByReason,
+      optedOut: result.excludedByReason.optedOut + extraOptedOut
+    }
+  };
+};
+
+const loadExistingCustomerRecords = async (
+  parsedFilter: AudienceFilter,
+  suppressedEmails: Set<string>,
+  seedSeenEmails?: Set<string>
+): Promise<{
+  customers: any[];
+  excludedByReason: ExcludedBreakdown;
+}> => {
+  const excludedByReason: ExcludedBreakdown = {
+    optedOut: 0,
+    invalidEmail: 0,
+    duplicate: 0,
+    closedStatus: 0
+  };
+  const seenEmails = seedSeenEmails ? new Set(seedSeenEmails) : new Set<string>();
+  const customers: any[] = [];
+
+  const targetIndustries = parsedFilter.industry
+    ? (Array.isArray(parsedFilter.industry)
+        ? parsedFilter.industry
+        : [parsedFilter.industry]
+      )
+        .map((i) => String(i).toLowerCase().trim())
+        .filter(Boolean)
+    : [];
+
+  const matchesIndustry = (ind?: string | null) => {
+    if (targetIndustries.length === 0) return true;
+    const lower = String(ind || "").toLowerCase().trim();
+    return targetIndustries.includes(lower);
+  };
+
+  const accountsMap = new Map<string, any>();
+  const allAccounts = sequelize.models.Account
+    ? ((await sequelize.models.Account.findAll({
+        order: [["createdAt", "DESC"]]
+      }).catch(() => [])) as any[])
+    : [];
+  for (const acc of allAccounts) {
+    accountsMap.set(acc.id, acc);
+  }
+
+  // 1. Converted / Won CRM Leads (keep real leadId so open/click/unsubscribe ties to Lead)
+  const customerLeads = sequelize.models.Lead
+    ? ((await sequelize.models.Lead.findAll({
+        where: { status: { [Op.in]: ["CONVERTED", "WON", "Converted", "Won"] } },
+        order: [["createdAt", "DESC"]]
+      }).catch(() => [])) as any[])
+    : [];
+
+  for (const l of customerLeads) {
+    if (!matchesIndustry(l.industry)) continue;
+    const em = String(l.email || "").trim();
+    if (!isValidEmail(em)) {
+      excludedByReason.invalidEmail++;
+      continue;
+    }
+    const key = em.toLowerCase();
+    if (l.optedOutEmail || suppressedEmails.has(key)) {
+      excludedByReason.optedOut++;
+      continue;
+    }
+    if (seenEmails.has(key)) {
+      excludedByReason.duplicate++;
+      continue;
+    }
+    seenEmails.add(key);
+    customers.push(l);
+  }
+
+  // 2. CRM Contacts (linked to customer Accounts)
+  const allContacts = sequelize.models.Contact
+    ? ((await sequelize.models.Contact.findAll({
+        order: [["createdAt", "DESC"]]
+      }).catch(() => [])) as any[])
+    : [];
+
+  for (const c of allContacts) {
+    const acc = c.accountId ? accountsMap.get(c.accountId) : null;
+    if (!matchesIndustry(acc?.industry)) continue;
+    const em = String(c.email || "").trim();
+    if (!isValidEmail(em)) {
+      if (em) excludedByReason.invalidEmail++;
+      continue;
+    }
+    const key = em.toLowerCase();
+    if (suppressedEmails.has(key)) {
+      excludedByReason.optedOut++;
+      continue;
+    }
+    if (seenEmails.has(key)) {
+      excludedByReason.duplicate++;
+      continue;
+    }
+    seenEmails.add(key);
+    customers.push({
+      id: null,
+      contactId: c.id,
+      accountId: c.accountId || null,
+      firstName: c.firstName || "",
+      lastName: c.lastName || "",
+      company: acc?.name || "",
+      email: em,
+      phone: c.phone || c.whatsappNumber || "",
+      industry: acc?.industry || "",
+      leadScore: 80,
+      status: "CUSTOMER",
+      optedOutEmail: false
+    });
+  }
+
+  // 3. CRM Accounts with a direct email (primary customer contact fallback)
+  for (const acc of allAccounts) {
+    if (!matchesIndustry(acc.industry)) continue;
+    const em = String(acc.email || "").trim();
+    if (!isValidEmail(em)) {
+      if (em) excludedByReason.invalidEmail++;
+      continue;
+    }
+    const key = em.toLowerCase();
+    if (suppressedEmails.has(key)) {
+      excludedByReason.optedOut++;
+      continue;
+    }
+    if (seenEmails.has(key)) {
+      excludedByReason.duplicate++;
+      continue;
+    }
+    seenEmails.add(key);
+    const contactName = String(acc.primaryContactName || "").trim();
+    const [firstPart, ...restParts] = contactName ? contactName.split(/\s+/) : [""];
+    customers.push({
+      id: null,
+      accountId: acc.id,
+      firstName: firstPart || "",
+      lastName: restParts.join(" ") || "",
+      company: acc.name || "",
+      email: em,
+      phone: acc.phone || "",
+      industry: acc.industry || "",
+      leadScore: 80,
+      status: "CUSTOMER",
+      optedOutEmail: false
+    });
+  }
+
+  return { customers, excludedByReason };
+};
+
 export const computeAudience = async (
   campaignId: string,
   filter?: AudienceFilter | string | null
@@ -597,13 +818,76 @@ export const computeAudience = async (
   }
 
   const scope: AudienceScope = parsedFilter.audienceScope || "CAMPAIGN";
+  const suppressedEmails = await getSuppressedEmailSet();
+
+  // SCOPE 0A: EXISTING CUSTOMERS (CX = Converted/Won Leads + Contacts + Accounts)
+  if (scope === "EXISTING_CUSTOMERS") {
+    const { customers, excludedByReason } = await loadExistingCustomerRecords(
+      parsedFilter,
+      suppressedEmails
+    );
+    return {
+      eligibleLeads: customers,
+      excludedCount:
+        excludedByReason.optedOut +
+        excludedByReason.invalidEmail +
+        excludedByReason.duplicate +
+        excludedByReason.closedStatus,
+      excludedByReason
+    };
+  }
+
+  // SCOPE 0B: EVERYONE IN CRM (All matching Leads + All Existing Customers, deduplicated)
+  if (scope === "ALL_CRM") {
+    const allLeads = await sequelize.models.Lead.findAll({
+      order: [["createdAt", "DESC"]]
+    });
+    // In Everyone mode, if statuses weren't restricted, include Converted/Won alongside active leads
+    const effectiveFilter: AudienceFilter =
+      parsedFilter.leadStatus && parsedFilter.leadStatus.length > 0
+        ? parsedFilter
+        : {
+            ...parsedFilter,
+            leadStatus: ["NEW", "CONTACTED", "QUALIFIED", "IN_NEGOTIATION", "WON", "CONVERTED"]
+          };
+    const leadsRes = applyGlobalSuppressionFilter(
+      filterLeadsForAudience(allLeads, effectiveFilter),
+      suppressedEmails
+    );
+    const seenFromLeads = new Set<string>(
+      leadsRes.eligibleLeads.map((l: any) => String(l.email || "").trim().toLowerCase()).filter(Boolean)
+    );
+    const { customers, excludedByReason: cxExcl } = await loadExistingCustomerRecords(
+      parsedFilter,
+      suppressedEmails,
+      seenFromLeads
+    );
+    const combinedExcluded: ExcludedBreakdown = {
+      optedOut: leadsRes.excludedByReason.optedOut + cxExcl.optedOut,
+      invalidEmail: leadsRes.excludedByReason.invalidEmail + cxExcl.invalidEmail,
+      duplicate: leadsRes.excludedByReason.duplicate + cxExcl.duplicate,
+      closedStatus: leadsRes.excludedByReason.closedStatus + cxExcl.closedStatus
+    };
+    return {
+      eligibleLeads: [...leadsRes.eligibleLeads, ...customers],
+      excludedCount:
+        combinedExcluded.optedOut +
+        combinedExcluded.invalidEmail +
+        combinedExcluded.duplicate +
+        combinedExcluded.closedStatus,
+      excludedByReason: combinedExcluded
+    };
+  }
 
   // SCOPE 1: ALL CRM LEADS (filtered by status/score/industry/country)
   if (scope === "ALL_LEADS") {
     const allLeads = await sequelize.models.Lead.findAll({
       order: [["createdAt", "DESC"]]
     });
-    return filterLeadsForAudience(allLeads, parsedFilter);
+    return applyGlobalSuppressionFilter(
+      filterLeadsForAudience(allLeads, parsedFilter),
+      suppressedEmails
+    );
   }
 
   // SCOPE 2: SPECIFIC PICKED LEADS (honors opt-outs, valid emails, dedup)
@@ -622,9 +906,12 @@ export const computeAudience = async (
       where: { id: { [Op.in]: ids } },
       order: [["createdAt", "DESC"]]
     });
-    return filterLeadsForAudience(pickedLeads, {
-      leadStatus: ["NEW", "CONTACTED", "QUALIFIED", "IN_NEGOTIATION", "WON", "CONVERTED", "CLOSED_LOST"]
-    });
+    return applyGlobalSuppressionFilter(
+      filterLeadsForAudience(pickedLeads, {
+        leadStatus: ["NEW", "CONTACTED", "QUALIFIED", "IN_NEGOTIATION", "WON", "CONVERTED", "CLOSED_LOST"]
+      }),
+      suppressedEmails
+    );
   }
 
   // SCOPE 3: MANUAL / CSV EMAIL LIST (dedup + opt-out check + CRM lead enrichment)
@@ -676,8 +963,9 @@ export const computeAudience = async (
 
     const eligibleLeads: any[] = [];
     for (const email of validNormalized) {
-      const matched = leadByEmail.get(email.toLowerCase());
-      if (matched && matched.optedOutEmail) {
+      const lower = email.toLowerCase();
+      const matched = leadByEmail.get(lower);
+      if ((matched && matched.optedOutEmail) || suppressedEmails.has(lower)) {
         excludedByReason.optedOut++;
         continue;
       }
@@ -734,7 +1022,10 @@ export const computeAudience = async (
     order: [["createdAt", "ASC"]]
   });
 
-  return filterLeadsForAudience(allLeads, filter);
+  return applyGlobalSuppressionFilter(
+    filterLeadsForAudience(allLeads, filter),
+    suppressedEmails
+  );
 };
 
 export const filterLeadsForWhatsAppAudience = (
@@ -1330,7 +1621,7 @@ export const executeMessageSend = async (
   const recipientsData = audience.eligibleLeads.map((lead: any) => ({
     id: crypto.randomUUID(),
     campaignMessageId: messageId,
-    leadId: lead.id,
+    leadId: lead.id || null,
     email: lead.email,
     status: "QUEUED",
     createdAt: new Date()
@@ -1450,7 +1741,7 @@ export const runClaimedMessage = async (
   const recipientsData = audience.eligibleLeads.map((lead: any) => ({
     id: crypto.randomUUID(),
     campaignMessageId: messageId,
-    leadId: lead.id,
+    leadId: lead.id || null,
     email: lead.email,
     status: "QUEUED",
     createdAt: new Date()
@@ -1605,28 +1896,76 @@ export const processAsyncDelivery = async (
           : null;
 
         if (recipient.leadId) {
-          // CRM Lead recipient: skip if deleted or opted out
-          if (!lead || lead.optedOutEmail) {
+          // CRM Lead recipient: skip if deleted, opted out, or globally suppressed
+          const leadEmailLower = String(lead?.email || recipient.email || "").trim().toLowerCase();
+          const suppressedRow =
+            leadEmailLower && sequelize.models.EmailSuppression
+              ? await sequelize.models.EmailSuppression.findOne({ where: { email: leadEmailLower } }).catch(() => null)
+              : null;
+          if (!lead || lead.optedOutEmail || suppressedRow) {
             recipient.status = "SKIPPED";
             recipient.skipReason = "unsubscribed";
             await recipient.save();
             return;
           }
         } else {
-          // Manual/CSV email recipient: still check if any lead with this email opted out
+          // Existing Customer (Contact / Account) or Manual/CSV email recipient
           const manualEmail = (recipient.email || "").trim();
-          const optedOutMatch = manualEmail
-            ? ((await sequelize.models.Lead.findOne({
-                where: { email: manualEmail, optedOutEmail: true }
-              })) as any)
-            : null;
-          if (optedOutMatch) {
+          const manualEmailLower = manualEmail.toLowerCase();
+          const [optedOutMatch, suppressedRow] = await Promise.all([
+            manualEmail
+              ? sequelize.models.Lead.findOne({
+                  where: { email: manualEmail, optedOutEmail: true }
+                }).catch(() => null)
+              : null,
+            manualEmailLower && sequelize.models.EmailSuppression
+              ? sequelize.models.EmailSuppression.findOne({
+                  where: { email: manualEmailLower }
+                }).catch(() => null)
+              : null
+          ]);
+          if (optedOutMatch || suppressedRow) {
             recipient.status = "SKIPPED";
             recipient.skipReason = "unsubscribed";
             await recipient.save();
             return;
           }
-          lead = { id: null, email: manualEmail, firstName: "", lastName: "", company: "" };
+
+          // Enrich personalization from Contact / Account so {{firstName}} & {{company}} populate cleanly for CX
+          let firstName = "";
+          let lastName = "";
+          let company = "";
+          let phone = "";
+          if (manualEmail && sequelize.models.Contact) {
+            const contact = (await sequelize.models.Contact.findOne({
+              where: { email: manualEmail }
+            }).catch(() => null)) as any;
+            if (contact) {
+              firstName = contact.firstName || "";
+              lastName = contact.lastName || "";
+              phone = contact.phone || contact.whatsappNumber || "";
+              if (contact.accountId && sequelize.models.Account) {
+                const acc = (await sequelize.models.Account.findByPk(contact.accountId).catch(() => null)) as any;
+                if (acc?.name) company = acc.name;
+              }
+            }
+          }
+          if ((!company || !firstName) && manualEmail && sequelize.models.Account) {
+            const acc = (await sequelize.models.Account.findOne({
+              where: { email: manualEmail }
+            }).catch(() => null)) as any;
+            if (acc) {
+              if (!company) company = acc.name || "";
+              if (!phone) phone = acc.phone || "";
+              if (!firstName && acc.primaryContactName) {
+                const parts = String(acc.primaryContactName).trim().split(/\s+/);
+                firstName = parts[0] || "";
+                lastName = parts.slice(1).join(" ") || "";
+              }
+            }
+          }
+
+          lead = { id: null, email: manualEmail, firstName, lastName, company, phone };
         }
 
         const email = (recipient.email || lead.email || "").trim();
@@ -1662,10 +2001,8 @@ export const processAsyncDelivery = async (
         try {
           const rawBaseUrl = process.env.BASE_URL || "http://localhost:5506";
           const baseUrl = rawBaseUrl.replace(/\/+$/, "");
-          const unsubscribeUrl = lead?.id
-            ? `${baseUrl}/api/v1/leads/unsubscribe/${encodeURIComponent(String(lead.id))}`
-            : "";
-          const headers: Record<string, string> | undefined = unsubscribeUrl
+          const unsubscribeUrl = buildCampaignUnsubscribeUrl(baseUrl, lead);
+          const headers: Record<string, string> | undefined = unsubscribeUrl && !unsubscribeUrl.endsWith("/preview")
             ? {
                 "List-Unsubscribe": `<${unsubscribeUrl}>`,
                 "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"

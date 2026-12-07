@@ -1141,14 +1141,16 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
                   </button>
                 </div>
 
-                {/* Simple 4-Option Audience Scope Selector (Email) */}
+                {/* Simple 6-Option Audience Scope Selector (Email) */}
                 {formChannel === "EMAIL" && (
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {[
-                      { id: "ALL_LEADS" as CampaignAudienceScope, title: "All CRM Leads", desc: "Filter by status or industry" },
-                      { id: "SPECIFIC_LEADS" as CampaignAudienceScope, title: "Pick People", desc: "Search & tick leads" },
-                      { id: "MANUAL_EMAILS" as CampaignAudienceScope, title: "Paste Emails / CSV", desc: "Any email list" },
-                      { id: "CAMPAIGN" as CampaignAudienceScope, title: "This Campaign", desc: "Only tagged leads" }
+                      { id: "ALL_LEADS" as CampaignAudienceScope, title: "Active Leads", desc: "Pipeline leads (New, Contacted, Qualified)" },
+                      { id: "EXISTING_CUSTOMERS" as CampaignAudienceScope, title: "Existing Customers (CX)", desc: "Accounts, Contacts & Converted deals" },
+                      { id: "ALL_CRM" as CampaignAudienceScope, title: "Everyone (CX + Leads)", desc: "All customers & leads combined" },
+                      { id: "SPECIFIC_LEADS" as CampaignAudienceScope, title: "Pick People", desc: "Search & tick specific leads" },
+                      { id: "MANUAL_EMAILS" as CampaignAudienceScope, title: "Paste Emails / CSV", desc: "Any external email list or sheet" },
+                      { id: "CAMPAIGN" as CampaignAudienceScope, title: "This Campaign Only", desc: "Leads tagged to this campaign" }
                     ].map((opt) => (
                       <button
                         key={opt.id}
@@ -1167,6 +1169,27 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
                         <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">{opt.desc}</div>
                       </button>
                     ))}
+                  </div>
+                )}
+
+                {/* CX SCOPE INFO & OPTIONAL INDUSTRY FILTER */}
+                {formChannel === "EMAIL" && formAudienceScope === "EXISTING_CUSTOMERS" && (
+                  <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-2">
+                    <p className="text-[11px] font-medium text-emerald-900 dark:text-emerald-200">
+                      Targets all <strong>Accounts</strong>, <strong>Contacts</strong>, and <strong>Converted / Won</strong> customers — automatically deduplicated and skipping anyone who opted out.
+                    </p>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                        Optional: Filter CX by Industry
+                      </label>
+                      <input
+                        type="text"
+                        value={formIndustry}
+                        onChange={(e) => setFormIndustry(e.target.value)}
+                        placeholder="Leave blank for ALL customers (or e.g. Construction, Real Estate)"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
                   </div>
                 )}
 
@@ -1274,9 +1297,10 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
                   </div>
                 )}
 
-                {/* OPTION 1 & 4 (OR WHATSAPP): STATUS / SCORE / INDUSTRY / COUNTRY FILTERS */}
+                {/* OPTION 1, ALL_CRM & CAMPAIGN (OR WHATSAPP): STATUS / SCORE / INDUSTRY / COUNTRY FILTERS */}
                 {(formChannel === "WHATSAPP" ||
                   formAudienceScope === "ALL_LEADS" ||
+                  formAudienceScope === "ALL_CRM" ||
                   formAudienceScope === "CAMPAIGN") && (
                   <>
                 {/* Status Checkboxes */}

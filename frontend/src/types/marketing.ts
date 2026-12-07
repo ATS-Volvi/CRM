@@ -200,7 +200,13 @@ export type CampaignMessageStatus = "DRAFT" | "SCHEDULED" | "SENDING" | "SENT" |
 export type CampaignRecipientStatus = "QUEUED" | "SENT" | "FAILED" | "SKIPPED";
 
 
-export type CampaignAudienceScope = "CAMPAIGN" | "ALL_LEADS" | "SPECIFIC_LEADS" | "MANUAL_EMAILS";
+export type CampaignAudienceScope =
+  | "CAMPAIGN"
+  | "ALL_LEADS"
+  | "SPECIFIC_LEADS"
+  | "MANUAL_EMAILS"
+  | "EXISTING_CUSTOMERS"
+  | "ALL_CRM";
 
 export interface CampaignAudienceFilter {
   audienceScope?: CampaignAudienceScope;
