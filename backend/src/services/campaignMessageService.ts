@@ -329,6 +329,108 @@ export const rewriteLinksForClickTracking = (
   );
 };
 
+export interface SignedOfferTokenPayload {
+  r?: string; // recipientId
+  c?: string; // campaignId
+  cn?: string; // campaignName
+  cc?: string; // campaignCode
+  l?: string; // leadId
+  a?: string; // accountId
+  k?: string; // contactId
+  e: string; // email
+  fn?: string; // firstName
+  ln?: string; // lastName
+  co?: string; // company
+  p?: string; // phone
+  t?: string; // interest tag
+  pr?: boolean; // preview/test mode
+  exp?: number; // epoch ms
+}
+
+export const createSignedOfferToken = (payload: SignedOfferTokenPayload): string => {
+  const withExp: SignedOfferTokenPayload = {
+    ...payload,
+    e: String(payload.e || "").trim().toLowerCase(),
+    exp: payload.exp || Date.now() + 30 * 24 * 60 * 60 * 1000
+  };
+  const secret = process.env.JWT_SECRET || "email-optout-secret";
+  const encoded = Buffer.from(JSON.stringify(withExp)).toString("base64url");
+  const hmac = crypto.createHmac("sha256", secret).update(`offer:${encoded}`).digest("hex");
+  return `${encoded}.${hmac}`;
+};
+
+export const verifySignedOfferToken = (token: string): SignedOfferTokenPayload | null => {
+  if (!token || typeof token !== "string" || !token.includes(".")) return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  if (!encoded || !sig || !/^[0-9a-fA-F]{64}$/.test(sig)) return null;
+  try {
+    const secret = process.env.JWT_SECRET || "email-optout-secret";
+    const expectedSig = crypto.createHmac("sha256", secret).update(`offer:${encoded}`).digest("hex");
+    const sigBuf = Buffer.from(sig, "hex");
+    const expBuf = Buffer.from(expectedSig, "hex");
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return null;
+    }
+    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as SignedOfferTokenPayload;
+    if (parsed.exp && Date.now() > Number(parsed.exp)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+export const personalizePreviewLinksForTestEmail = (
+  html: string,
+  sampleLead: any,
+  recipientEmail: string,
+  campaign?: any
+): string => {
+  if (!html) return html;
+  return html.replace(
+    /<a\b([^>]*?)\bhref=(["'])(https?:\/\/[^"']+)\2([^>]*)>/gi,
+    (fullMatch, beforeHref, quote, hrefUrl, afterHref) => {
+      const lower = hrefUrl.toLowerCase();
+      if (lower.includes("/leads/unsubscribe/") || lower.includes("/campaign-messages/click/")) {
+        return fullMatch;
+      }
+      const combinedAttrs = `${beforeHref} ${afterHref}`;
+      const tagMatch = combinedAttrs.match(/data-nexus-tag=(["'])([^"']+)\1/i);
+      const cleanTag = tagMatch && tagMatch[2] ? tagMatch[2].trim() : undefined;
+      let personalized = buildPersonalizedRedirectUrl(
+        hrefUrl,
+        sampleLead,
+        { email: recipientEmail },
+        campaign,
+        cleanTag
+      );
+      try {
+        const parsed = new URL(personalized);
+        if (parsed.pathname.replace(/\/+$/, "") === "/offer") {
+          const previewToken = createSignedOfferToken({
+            c: campaign?.id ? String(campaign.id) : undefined,
+            cn: campaign?.name ? String(campaign.name) : undefined,
+            cc: campaign?.code ? String(campaign.code) : undefined,
+            e: recipientEmail,
+            fn: String(sampleLead?.firstName || "Alex"),
+            ln: String(sampleLead?.lastName || "Morgan"),
+            co: String(sampleLead?.company || "Acme Corp"),
+            t: cleanTag || parsed.searchParams.get("interest") || undefined,
+            pr: true
+          });
+          parsed.pathname = `/offer/${previewToken}`;
+          parsed.search = cleanTag ? `?interest=${encodeURIComponent(cleanTag)}` : "";
+          personalized = parsed.toString();
+        }
+      } catch {}
+      return `<a${beforeHref}href=${quote}${personalized}${quote}${afterHref}>`;
+    }
+  );
+};
+
 export const FACE_LOGO_CID = "face-logo@nexus";
 export const FACE_LOGO_DARK_CID = "face-logo-dark@nexus";
 
@@ -1327,6 +1429,123 @@ export const buildPersonalizedRedirectUrl = (
   return parsed.toString();
 };
 
+interface ResolvedCxProfile {
+  isCx: boolean;
+  leadId?: string | null;
+  accountId?: string | null;
+  contactId?: string | null;
+  ownerId?: string | null;
+  firstName: string;
+  lastName: string;
+  company: string;
+  email: string;
+  phone: string;
+}
+
+const resolveAccountOwnerId = async (accountId?: string | null): Promise<string | null> => {
+  if (!accountId) return null;
+  try {
+    if (sequelize.models.Deal) {
+      const deal = (await sequelize.models.Deal.findOne({
+        where: { accountId },
+        order: [["createdAt", "DESC"]]
+      }).catch(() => null)) as any;
+      if (deal?.ownerId) return String(deal.ownerId);
+    }
+    if (sequelize.models.Lead) {
+      const linkedLead = (await sequelize.models.Lead.findOne({
+        where: { customerId: accountId },
+        order: [["createdAt", "DESC"]]
+      }).catch(() => null)) as any;
+      if (linkedLead?.assignedToId) return String(linkedLead.assignedToId);
+    }
+  } catch {}
+  return null;
+};
+
+const resolveCxProfileForRecipient = async (
+  recipient: any,
+  lead: any
+): Promise<ResolvedCxProfile | null> => {
+  const cleanEmail = String(lead?.email || recipient?.email || "").trim();
+
+  if (lead) {
+    const statusUpper = String(lead.status || "").toUpperCase();
+    const isCxLead =
+      statusUpper === "CONVERTED" ||
+      statusUpper === "WON" ||
+      Boolean(lead.customerId);
+    if (!isCxLead) return null;
+
+    let ownerId = lead.assignedToId ? String(lead.assignedToId) : null;
+    if (!ownerId && lead.customerId) {
+      ownerId = await resolveAccountOwnerId(lead.customerId);
+    }
+    return {
+      isCx: true,
+      leadId: lead.id || null,
+      accountId: lead.customerId || null,
+      ownerId,
+      firstName: String(lead.firstName || "").trim(),
+      lastName: String(lead.lastName || "").trim(),
+      company: String(lead.company || "").trim(),
+      email: cleanEmail,
+      phone: String(lead.phone || recipient?.phone || "").trim()
+    };
+  }
+
+  if (!cleanEmail) return null;
+
+  try {
+    if (sequelize.models.Contact) {
+      const contact = (await sequelize.models.Contact.findOne({
+        where: { email: cleanEmail }
+      }).catch(() => null)) as any;
+      if (contact) {
+        let acc: any = null;
+        if (contact.accountId && sequelize.models.Account) {
+          acc = await sequelize.models.Account.findByPk(contact.accountId).catch(() => null);
+        }
+        const ownerId = contact.accountId ? await resolveAccountOwnerId(contact.accountId) : null;
+        return {
+          isCx: true,
+          accountId: contact.accountId || null,
+          contactId: contact.id || null,
+          ownerId,
+          firstName: String(contact.firstName || "").trim(),
+          lastName: String(contact.lastName || "").trim(),
+          company: String(acc?.name || "").trim(),
+          email: cleanEmail,
+          phone: String(contact.phone || contact.whatsappNumber || recipient?.phone || "").trim()
+        };
+      }
+    }
+
+    if (sequelize.models.Account) {
+      const acc = (await sequelize.models.Account.findOne({
+        where: { email: cleanEmail }
+      }).catch(() => null)) as any;
+      if (acc) {
+        const contactName = String(acc.primaryContactName || "").trim();
+        const [firstPart, ...restParts] = contactName ? contactName.split(/\s+/) : [""];
+        const ownerId = await resolveAccountOwnerId(acc.id);
+        return {
+          isCx: true,
+          accountId: acc.id || null,
+          ownerId,
+          firstName: firstPart || "",
+          lastName: restParts.join(" ") || "",
+          company: String(acc.name || "").trim(),
+          email: cleanEmail,
+          phone: String(acc.phone || recipient?.phone || "").trim()
+        };
+      }
+    }
+  } catch {}
+
+  return null;
+};
+
 export const handleClickTracking = async (
   recipientId: string,
   rawTargetUrl: string,
@@ -1382,6 +1601,8 @@ export const handleClickTracking = async (
   const lead = recipient.leadId && sequelize.models.Lead
     ? ((await sequelize.models.Lead.findByPk(recipient.leadId)) as any)
     : null;
+  const cxProfile = await resolveCxProfileForRecipient(recipient, lead);
+  const effectivePerson = lead || cxProfile || null;
 
   const campaignName = campaign?.name || recipient.message?.name || "Email Campaign";
 
@@ -1400,6 +1621,7 @@ export const handleClickTracking = async (
       messageId: recipient.campaignMessageId,
       recipientId,
       url: safeUrl,
+      ...(cxProfile?.accountId ? { accountId: cxProfile.accountId } : {}),
       ...(cleanTag ? { tag: cleanTag } : {})
     })
   }).catch((err: any) => {
@@ -1459,17 +1681,371 @@ export const handleClickTracking = async (
         });
       }
     }
+  } else if (cxProfile && !wasAlreadyClicked) {
+    // Non-Lead Existing Customer (Contact / Account): log activity & alert Account Owner
+    const cxDisplayName =
+      [cxProfile.firstName, cxProfile.lastName].filter(Boolean).join(" ").trim() ||
+      cxProfile.company ||
+      cxProfile.email ||
+      "Customer";
+    const clickTargetLabel = cleanTag || "Campaign Poster";
+
+    if (sequelize.models.Activity && cxProfile.accountId) {
+      await sequelize.models.Activity.create({
+        id: crypto.randomUUID(),
+        customerId: cxProfile.accountId,
+        type: "EMAIL_CLICKED",
+        title: `CX Clicked "${clickTargetLabel}" in ${campaignName}`,
+        notes: `Customer ${cxDisplayName} tapped campaign link (${clickTargetLabel}): ${safeUrl}`,
+        direction: "inbound",
+        isCompleted: true,
+        createdById: cxProfile.ownerId || null
+      } as any).catch(() => {});
+    }
+
+    if (sequelize.models.Notification && cxProfile.ownerId) {
+      const companySuffix = cxProfile.company ? ` (${cxProfile.company})` : "";
+      await sequelize.models.Notification.create({
+        id: crypto.randomUUID(),
+        userId: cxProfile.ownerId,
+        type: "campaign_click",
+        severity: "ACTION_REQUIRED",
+        title: `🔥 Hot CX Click: ${cxDisplayName} tapped ${clickTargetLabel}`,
+        message: `${cxDisplayName}${companySuffix} clicked "${clickTargetLabel}" in campaign "${campaignName}". Reach out while interest is active!`,
+        link: cxProfile.accountId ? `/accounts/${cxProfile.accountId}` : "/campaigns",
+        entityType: cxProfile.accountId ? "Account" : "Campaign",
+        entityId: cxProfile.accountId || campaignId,
+        source: "CAMPAIGN",
+        isRead: false
+      } as any).catch(() => {});
+    }
   }
 
-  const finalRedirectUrl = buildPersonalizedRedirectUrl(
+  let finalRedirectUrl = buildPersonalizedRedirectUrl(
     safeUrl,
-    lead,
+    effectivePerson,
     recipient,
     campaign,
     cleanTag || undefined
   );
 
+  // Zero-friction CX Offer redirect:
+  // If destination is /offer OR an Existing Customer (CX) clicks CRM /quote, route to /offer/:token
+  try {
+    const parsedFinal = new URL(finalRedirectUrl);
+    const cleanPath = parsedFinal.pathname.replace(/\/+$/, "");
+    const shouldUseCxOffer =
+      cleanPath === "/offer" ||
+      (Boolean(cxProfile?.isCx) && cleanPath === "/quote");
+
+    if (shouldUseCxOffer) {
+      const effectiveTag = cleanTag || parsedFinal.searchParams.get("interest") || undefined;
+      const offerToken = createSignedOfferToken({
+        r: String(recipientId),
+        c: campaignId ? String(campaignId) : undefined,
+        cn: campaign?.name ? String(campaign.name) : undefined,
+        cc: campaign?.code ? String(campaign.code) : undefined,
+        l: effectivePerson?.id ? String(effectivePerson.id) : cxProfile?.leadId || undefined,
+        a: cxProfile?.accountId || effectivePerson?.customerId || undefined,
+        k: cxProfile?.contactId || undefined,
+        e: String(effectivePerson?.email || recipient?.email || "").trim(),
+        fn: String(effectivePerson?.firstName || "").trim() || undefined,
+        ln: String(effectivePerson?.lastName || "").trim() || undefined,
+        co: String(effectivePerson?.company || "").trim() || undefined,
+        p: String(effectivePerson?.phone || recipient?.phone || "").trim() || undefined,
+        t: effectiveTag
+      });
+      parsedFinal.pathname = `/offer/${offerToken}`;
+      parsedFinal.search = effectiveTag ? `?interest=${encodeURIComponent(effectiveTag)}` : "";
+      finalRedirectUrl = parsedFinal.toString();
+    }
+  } catch {}
+
   return { redirectUrl: finalRedirectUrl };
+};
+
+export const getPublicOfferDetails = async (token: string) => {
+  const payload = verifySignedOfferToken(token);
+  if (!payload) {
+    return null;
+  }
+
+  let campaign: any = null;
+  let account: any = null;
+  let lead: any = null;
+  let alreadyConfirmed = false;
+
+  try {
+    if (payload.c && sequelize.models.Campaign) {
+      campaign = await sequelize.models.Campaign.findByPk(payload.c).catch(() => null);
+    }
+    if (payload.a && sequelize.models.Account) {
+      account = await sequelize.models.Account.findByPk(payload.a).catch(() => null);
+    }
+    if (payload.l && sequelize.models.Lead) {
+      lead = await sequelize.models.Lead.findByPk(payload.l).catch(() => null);
+    }
+    if (payload.r && sequelize.models.AttributionEvent) {
+      const existingConfirm = await sequelize.models.AttributionEvent.findOne({
+        where: {
+          channel: "EMAIL",
+          sourceType: "CAMPAIGN_OFFER_CONFIRM",
+          sourceEntityId: String(payload.r)
+        }
+      }).catch(() => null);
+      if (existingConfirm) alreadyConfirmed = true;
+    }
+  } catch {}
+
+  const firstName = String(lead?.firstName || payload.fn || "").trim();
+  const lastName = String(lead?.lastName || payload.ln || "").trim();
+  const fullName = [firstName, lastName].filter(Boolean).join(" ").trim();
+  const company = String(account?.name || lead?.company || payload.co || "").trim();
+  const phone = String(lead?.phone || account?.phone || payload.p || "").trim();
+  const waDigits = String(process.env.TWILIO_WHATSAPP_NUMBER || "").replace(/\D/g, "");
+
+  return {
+    valid: true,
+    isPreview: Boolean(payload.pr),
+    alreadyConfirmed,
+    campaignId: payload.c || null,
+    campaignName: String(campaign?.name || payload.cn || "Special Offer"),
+    campaignCode: String(campaign?.code || payload.cc || ""),
+    interestTag: payload.t || "",
+    isExistingCustomer: Boolean(payload.a || payload.k || (lead && ["CONVERTED", "WON"].includes(String(lead.status || "").toUpperCase()))),
+    whatsappBusinessNumber: waDigits || undefined,
+    customer: {
+      firstName,
+      lastName,
+      fullName: fullName || company || payload.e,
+      company,
+      email: payload.e,
+      phone
+    }
+  };
+};
+
+export const confirmPublicOfferInterest = async (
+  token: string,
+  options?: { notes?: string; preferredContact?: string; whatsappConsent?: boolean }
+) => {
+  const payload = verifySignedOfferToken(token);
+  if (!payload) {
+    throw new Error("Invalid or expired offer link.");
+  }
+
+  if (payload.pr) {
+    return {
+      success: true,
+      isPreview: true,
+      alreadyConfirmed: false,
+      dealCreated: false,
+      taskCreated: false,
+      message: "Preview verified! In live sends, this notifies your account manager and logs a follow-up automatically."
+    };
+  }
+
+  const notes = String(options?.notes || "").trim();
+  const preferredContact = String(options?.preferredContact || "phone").trim();
+  const now = new Date();
+
+  let campaign: any = null;
+  let account: any = null;
+  let lead: any = null;
+
+  if (payload.c && sequelize.models.Campaign) {
+    campaign = await sequelize.models.Campaign.findByPk(payload.c).catch(() => null);
+  }
+  if (payload.a && sequelize.models.Account) {
+    account = await sequelize.models.Account.findByPk(payload.a).catch(() => null);
+  }
+  if (payload.l && sequelize.models.Lead) {
+    lead = await sequelize.models.Lead.findByPk(payload.l).catch(() => null);
+  }
+
+  // Idempotency guard: avoid duplicate Deals/Tasks on double clicks
+  if (payload.r && sequelize.models.AttributionEvent) {
+    const existingConfirm = await sequelize.models.AttributionEvent.findOne({
+      where: {
+        channel: "EMAIL",
+        sourceType: "CAMPAIGN_OFFER_CONFIRM",
+        sourceEntityId: String(payload.r)
+      }
+    }).catch(() => null);
+    if (existingConfirm) {
+      return {
+        success: true,
+        alreadyConfirmed: true,
+        dealCreated: false,
+        taskCreated: false,
+        message: "Your interest is already confirmed! Our team will reach out shortly."
+      };
+    }
+  }
+
+  // Mark recipient clicked if not yet stamped
+  if (payload.r && sequelize.models.CampaignRecipient) {
+    const rec = (await sequelize.models.CampaignRecipient.findByPk(payload.r).catch(() => null)) as any;
+    if (rec) {
+      if (!rec.openedAt) rec.openedAt = now;
+      if (!rec.clickedAt) rec.clickedAt = now;
+      await rec.save().catch(() => {});
+    }
+  }
+
+  // Find assigned Account Owner / Sales Rep
+  let ownerId: string | null =
+    (lead?.assignedToId ? String(lead.assignedToId) : null) ||
+    (await resolveAccountOwnerId(payload.a)) ||
+    null;
+  if (!ownerId && sequelize.models.User) {
+    const fallbackManager = (await sequelize.models.User.findOne({
+      where: { role: { [Op.in]: ["sales_manager", "admin", "manager"] } },
+      order: [["createdAt", "ASC"]]
+    }).catch(() => null)) as any;
+    if (fallbackManager?.id) ownerId = String(fallbackManager.id);
+  }
+
+  const campaignName = String(campaign?.name || payload.cn || "Campaign Offer");
+  const topicLabel = payload.t || campaignName;
+  const displayName =
+    [lead?.firstName || payload.fn, lead?.lastName || payload.ln].filter(Boolean).join(" ").trim() ||
+    account?.name ||
+    payload.co ||
+    payload.e;
+  const companyLabel = String(account?.name || lead?.company || payload.co || displayName).trim();
+
+  // Log AttributionEvent for idempotency & campaign ROI reporting
+  if (sequelize.models.AttributionEvent) {
+    await sequelize.models.AttributionEvent.create({
+      id: crypto.randomUUID(),
+      leadId: lead?.id || null,
+      opportunityId: null,
+      channel: "EMAIL",
+      sourceType: "CAMPAIGN_OFFER_CONFIRM",
+      sourceName: campaignName,
+      sourceEntityId: payload.r || null,
+      campaignId: payload.c || null,
+      adId: null,
+      timestamp: now,
+      metadata: JSON.stringify({
+        event: "EMAIL_OFFER_CONFIRMED",
+        email: payload.e,
+        accountId: payload.a || null,
+        tag: payload.t || null,
+        preferredContact,
+        notes: notes || null
+      })
+    } as any).catch(() => {});
+  }
+
+  // Update Lead hot intent & optional WhatsApp consent
+  if (lead) {
+    lead.leadScore = Math.min(100, Math.max(Number(lead.leadScore) || 50, 85));
+    if (!lead.temperatureOverride) lead.temperature = "Hot";
+    if (options?.whatsappConsent === true) {
+      lead.whatsappConsentStatus = "OPTED_IN";
+      lead.whatsappConsentSource = "campaign_offer_confirm";
+      lead.whatsappConsentAt = now;
+    }
+    await lead.save().catch(() => {});
+  }
+
+  // Log Activity on Lead or Account
+  if (sequelize.models.Activity && (lead?.id || account?.id || payload.a)) {
+    await sequelize.models.Activity.create({
+      id: crypto.randomUUID(),
+      leadId: lead?.id || null,
+      customerId: account?.id || payload.a || null,
+      type: "EMAIL_CLICKED",
+      title: `1-Click Offer Confirmed: ${topicLabel}`,
+      notes: `${displayName} (${companyLabel}) confirmed interest via email offer. Preferred follow-up: ${preferredContact}.${notes ? ` Customer note: "${notes}"` : ""}`,
+      direction: "inbound",
+      isCompleted: true,
+      createdById: ownerId
+    } as any).catch(() => {});
+  }
+
+  // Create High-Priority Follow-Up Task
+  let taskCreated = false;
+  if (sequelize.models.Task) {
+    const due = new Date(now.getTime() + 4 * 60 * 60 * 1000);
+    await sequelize.models.Task.create({
+      id: crypto.randomUUID(),
+      title: `CX Offer Confirmed: ${companyLabel} — ${topicLabel}`,
+      description: `${displayName} (${payload.e}${payload.p ? ` / ${payload.p}` : ""}) clicked 1-Click Confirm Interest on campaign "${campaignName}". Preferred channel: ${preferredContact}.${notes ? ` Note: ${notes}` : ""}`,
+      priority: "High",
+      dueDate: due,
+      status: "Pending",
+      ownerId,
+      leadId: lead?.id || null,
+      customerId: account?.id || payload.a || null
+    } as any)
+      .then(() => {
+        taskCreated = true;
+      })
+      .catch(() => {});
+  }
+
+  // Create Open Expansion/Renewal Deal when Deal + PipelineStage are available
+  let dealCreated = false;
+  if (sequelize.models.Deal && (account?.id || payload.a || lead?.id)) {
+    let stageId: string | null = null;
+    if (sequelize.models.PipelineStage) {
+      const firstStage = (await sequelize.models.PipelineStage.findOne({
+        order: [["order", "ASC"]]
+      }).catch(() => null)) as any;
+      if (firstStage?.id) stageId = String(firstStage.id);
+    }
+    await sequelize.models.Deal.create({
+      id: crypto.randomUUID(),
+      name: `${companyLabel} — ${topicLabel}`,
+      amount: 0,
+      status: "OPEN",
+      stageId,
+      leadId: lead?.id || null,
+      accountId: account?.id || payload.a || null,
+      customerId: account?.id || payload.a || null,
+      ownerId,
+      originalOwnerId: ownerId,
+      campaignId: payload.c || null,
+      sourceType: "CAMPAIGN_MESSAGE",
+      sourceChannel: "EMAIL",
+      sourceName: campaignName,
+      currentActivity: `1-Click Offer Confirmed (${topicLabel})`,
+      nextAction: `Contact ${displayName} via ${preferredContact}`,
+      nextActionDue: new Date(now.getTime() + 24 * 60 * 60 * 1000)
+    } as any)
+      .then(() => {
+        dealCreated = true;
+      })
+      .catch(() => {});
+  }
+
+  // Send immediate Hot Notification to Account Owner / Rep
+  if (sequelize.models.Notification && ownerId) {
+    await sequelize.models.Notification.create({
+      id: crypto.randomUUID(),
+      userId: ownerId,
+      type: "campaign_click",
+      severity: "ACTION_REQUIRED",
+      title: `🤝 1-Click Offer Confirmed: ${displayName} (${companyLabel})`,
+      message: `${displayName} requested follow-up on "${topicLabel}" via ${preferredContact}.${notes ? ` Note: "${notes}"` : ""} Follow up right away!`,
+      link: account?.id || payload.a ? `/accounts/${account?.id || payload.a}` : lead?.id ? `/leads/${lead.id}` : "/opportunities",
+      entityType: account?.id || payload.a ? "Account" : lead?.id ? "Lead" : "Campaign",
+      entityId: account?.id || payload.a || lead?.id || payload.c || null,
+      source: "CAMPAIGN",
+      isRead: false
+    } as any).catch(() => {});
+  }
+
+  return {
+    success: true,
+    alreadyConfirmed: false,
+    dealCreated,
+    taskCreated,
+    message: "Interest confirmed! Your dedicated FACE representative has been notified."
+  };
 };
 
 export const getMessageStats = async (messageId: string) => {

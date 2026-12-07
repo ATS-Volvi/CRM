@@ -148,7 +148,9 @@ import {
   serveCampaignAsset,
   sendTestCampaignEmail,
   generateCampaignPosterHandler,
-  getWhatsAppTemplatesHandler
+  getWhatsAppTemplatesHandler,
+  getPublicOfferHandler,
+  confirmPublicOfferHandler
 } from "../controllers/campaignMessageController";
 
 import { getLeadSources, createLeadSource, updateLeadSource, deleteLeadSource } from "../controllers/leadSourceController";
@@ -376,6 +378,10 @@ router.post("/public/quotes/by-token/:token/express-interest", expressPublicQuot
 // Customer-Facing Token-Based Service Feedback Portal
 router.get("/public/feedback/:token", rateLimiter, getPublicFeedbackByToken);
 router.post("/public/feedback/:token", rateLimiter, submitPublicFeedbackByToken);
+
+// Customer-Facing Token-Based 1-Click CX Campaign Offer Portal
+router.get("/public/offer/:token", rateLimiter, getPublicOfferHandler);
+router.post("/public/offer/:token/confirm", rateLimiter, confirmPublicOfferHandler);
 
 // ==========================================
 // QUOTE TEMPLATES & AI VISION PARSER

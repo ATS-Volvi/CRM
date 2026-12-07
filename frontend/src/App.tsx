@@ -21,6 +21,7 @@ const PurchaseOrders = lazy(() => import("./pages/PurchaseOrders"));
 const ApprovalQueue = lazy(() => import("./pages/ApprovalQueue"));
 const AssignmentRules = lazy(() => import("./pages/AssignmentRules"));
 const PublicQuoteRequest = lazy(() => import("./pages/PublicQuoteRequest"));
+const PublicOfferConfirm = lazy(() => import("./pages/PublicOfferConfirm"));
 const Invoices = lazy(() => import("./pages/Invoices"));
 const InvoiceDetail = lazy(() => import("./pages/InvoiceDetail"));
 const SalespersonTracker = lazy(() => import("./pages/SalespersonTracker"));
@@ -125,6 +126,7 @@ function App() {
             <Suspense fallback={<PageLoader />}>
             <Routes>
           <Route path="/quote" element={<PublicQuoteRequest />} />
+          <Route path="/offer/:token" element={<PublicOfferConfirm />} />
           <Route path="/q/:token" element={<PublicQuoteReview />} />
           <Route path="/feedback/:token" element={<PublicFeedback />} />
           <Route path="/login" element={<Login />} />

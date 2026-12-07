@@ -118,9 +118,21 @@ export default function PublicQuoteRequest() {
           {/* Background decorative elements */}
           <div className="absolute top-0 left-0 w-full h-full opacity-10 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-white via-transparent to-transparent"></div>
           
+          {(initialFirstName || initialEmail || initialCompany) && (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-on-primary text-xs font-bold mb-3 relative z-10">
+              <span>
+                {initialFirstName
+                  ? `Welcome back, ${initialFirstName}! Details pre-filled`
+                  : "Details pre-filled from your invite"}
+              </span>
+            </div>
+          )}
+
           <h1 className="text-display-sm font-bold text-on-primary relative z-10 mb-2">Request a Quote</h1>
           <p className="text-primary-container text-body-lg relative z-10 max-w-sm mx-auto">
-            Fill out the form below and our experts will reach out to you with a tailored solution.
+            {initialCompany
+              ? `Prepared for ${initialCompany}. Review your details below and submit in seconds.`
+              : "Fill out the form below and our experts will reach out to you with a tailored solution."}
           </p>
         </div>
         

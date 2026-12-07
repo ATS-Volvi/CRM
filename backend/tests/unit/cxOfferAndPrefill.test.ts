@@ -1,0 +1,314 @@
+import test, { describe } from "node:test";
+import assert from "node:assert/strict";
+import { sequelize } from "@nexus-crm/database";
+import {
+  createSignedOfferToken,
+  verifySignedOfferToken,
+  personalizePreviewLinksForTestEmail,
+  handleClickTracking,
+  getPublicOfferDetails,
+  confirmPublicOfferInterest
+} from "../../src/services/campaignMessageService";
+
+describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
+  test("createSignedOfferToken and verifySignedOfferToken verify payloads and reject tampered/expired tokens", () => {
+    const token = createSignedOfferToken({
+      r: "rec-cx-1",
+      c: "camp-1",
+      cn: "Summer Cabins",
+      cc: "EM-SUM",
+      a: "acc-1",
+      k: "con-1",
+      e: "Buyer@Acme.com",
+      fn: "Sara",
+      ln: "Khan",
+      co: "Acme Builders",
+      t: "Porta Cabins"
+    });
+
+    const parsed = verifySignedOfferToken(token);
+    assert.ok(parsed);
+    assert.equal(parsed?.e, "buyer@acme.com");
+    assert.equal(parsed?.a, "acc-1");
+    assert.equal(parsed?.co, "Acme Builders");
+    assert.equal(parsed?.t, "Porta Cabins");
+
+    // Tampered token must fail
+    const tampered = `${token.slice(0, -1)}${token.endsWith("a") ? "b" : "a"}`;
+    assert.equal(verifySignedOfferToken(tampered), null);
+
+    // Expired token must fail
+    const expiredToken = createSignedOfferToken({
+      e: "buyer@acme.com",
+      exp: Date.now() - 1000
+    });
+    assert.equal(verifySignedOfferToken(expiredToken), null);
+  });
+
+  test("personalizePreviewLinksForTestEmail pre-fills /quote links and upgrades /offer links with preview tokens", () => {
+    const html = `
+      <a href="http://localhost:5173/quote?utm_campaign=EM-SUM" data-nexus-tag="Porta Cabins">Poster</a>
+      <a href="http://localhost:5173/offer?utm_campaign=EM-SUM" data-nexus-tag="Modular Kitchen">Offer</a>
+      <a href="http://localhost:5506/api/v1/leads/unsubscribe/preview">Unsub</a>
+    `;
+    const sampleLead = {
+      id: "preview",
+      firstName: "Alex",
+      lastName: "Morgan",
+      company: "Acme Corp"
+    };
+
+    const result = personalizePreviewLinksForTestEmail(html, sampleLead, "alex@client.com", {
+      id: "camp-1",
+      code: "EM-SUM",
+      name: "Summer Promo"
+    });
+
+    assert.ok(result.includes("firstName=Alex"));
+    assert.ok(result.includes("company=Acme+Corp"));
+    assert.ok(result.includes("email=alex%40client.com"));
+    assert.ok(result.includes("http://localhost:5173/offer/"));
+    assert.ok(result.includes("http://localhost:5506/api/v1/leads/unsubscribe/preview"));
+  });
+
+  test("handleClickTracking enriches Contact/Account CX click, notifies Account owner, and upgrades /quote to /offer/:token", async () => {
+    const models = sequelize.models as any;
+    const origRecFind = models.CampaignRecipient.findByPk;
+    const origCampFind = models.Campaign.findByPk;
+    const origLeadFind = models.Lead.findByPk;
+    const origLeadFindOne = models.Lead.findOne;
+    const origContactFindOne = models.Contact.findOne;
+    const origAccountFindByPk = models.Account.findByPk;
+    const origDealFindOne = models.Deal.findOne;
+    const origAttrCreate = models.AttributionEvent.create;
+    const origActCreate = models.Activity.create;
+    const origNotifCreate = models.Notification.create;
+
+    const createdNotifications: any[] = [];
+    const createdActivities: any[] = [];
+
+    models.CampaignRecipient.findByPk = async () => ({
+      id: "rec-cx-99",
+      campaignMessageId: "msg-99",
+      leadId: null,
+      email: "tariq@desertsteel.sa",
+      phone: "+966501112233",
+      openedAt: null,
+      clickedAt: null,
+      message: { campaignId: "camp-99", name: "CX Promo" },
+      save: async () => {}
+    });
+    models.Campaign.findByPk = async () => ({ id: "camp-99", code: "EM-CX", name: "Q4 Steel Offer" });
+    models.Lead.findByPk = async () => null;
+    models.Contact.findOne = async () => ({
+      id: "con-99",
+      accountId: "acc-99",
+      firstName: "Tariq",
+      lastName: "Al-Harbi",
+      email: "tariq@desertsteel.sa",
+      phone: "+966501112233"
+    });
+    models.Account.findByPk = async () => ({
+      id: "acc-99",
+      name: "Desert Steel Co"
+    });
+    models.Deal.findOne = async () => ({ id: "deal-old", ownerId: "rep-owner-99" });
+    models.Lead.findOne = async () => null;
+    models.AttributionEvent.create = async () => ({});
+    models.Activity.create = async (payload: any) => {
+      createdActivities.push(payload);
+      return payload;
+    };
+    models.Notification.create = async (payload: any) => {
+      createdNotifications.push(payload);
+      return payload;
+    };
+
+    try {
+      const { redirectUrl } = await handleClickTracking(
+        "rec-cx-99",
+        "https://crm.example.com/quote?utm_campaign=EM-CX",
+        "Porta Cabins"
+      );
+
+      assert.ok(redirectUrl);
+      assert.ok(redirectUrl.startsWith("https://crm.example.com/offer/"));
+      assert.equal(createdNotifications.length, 1);
+      assert.equal(createdNotifications[0].userId, "rep-owner-99");
+      assert.ok(createdNotifications[0].title.includes("Hot CX Click: Tariq Al-Harbi"));
+      assert.equal(createdActivities.length, 1);
+      assert.equal(createdActivities[0].customerId, "acc-99");
+
+      const tokenPart = new URL(redirectUrl).pathname.replace("/offer/", "");
+      const verified = verifySignedOfferToken(tokenPart);
+      assert.equal(verified?.a, "acc-99");
+      assert.equal(verified?.fn, "Tariq");
+      assert.equal(verified?.co, "Desert Steel Co");
+    } finally {
+      models.CampaignRecipient.findByPk = origRecFind;
+      models.Campaign.findByPk = origCampFind;
+      models.Lead.findByPk = origLeadFind;
+      models.Lead.findOne = origLeadFindOne;
+      models.Contact.findOne = origContactFindOne;
+      models.Account.findByPk = origAccountFindByPk;
+      models.Deal.findOne = origDealFindOne;
+      models.AttributionEvent.create = origAttrCreate;
+      models.Activity.create = origActCreate;
+      models.Notification.create = origNotifCreate;
+    }
+  });
+
+  test("handleClickTracking keeps active pipeline Leads on pre-filled /quote (no regression)", async () => {
+    const models = sequelize.models as any;
+    const origRecFind = models.CampaignRecipient.findByPk;
+    const origCampFind = models.Campaign.findByPk;
+    const origLeadFind = models.Lead.findByPk;
+    const origAttrCreate = models.AttributionEvent.create;
+    const origActCreate = models.Activity.create;
+    const origNotifCreate = models.Notification.create;
+
+    models.CampaignRecipient.findByPk = async () => ({
+      id: "rec-lead-1",
+      campaignMessageId: "msg-1",
+      leadId: "lead-active-1",
+      email: "lester@acme.com",
+      openedAt: null,
+      clickedAt: null,
+      message: { campaignId: "camp-1", name: "Cabin Offer" },
+      save: async () => {}
+    });
+    models.Campaign.findByPk = async () => ({ id: "camp-1", code: "EM-NEW", name: "Cabin Offer" });
+    models.Lead.findByPk = async () => ({
+      id: "lead-active-1",
+      firstName: "Lester",
+      lastName: "Burnham",
+      company: "Acme Corp",
+      email: "lester@acme.com",
+      status: "QUALIFIED",
+      leadScore: 60,
+      assignedToId: "rep-1",
+      save: async () => {}
+    });
+    models.AttributionEvent.create = async () => ({});
+    models.Activity.create = async () => ({});
+    models.Notification.create = async () => ({});
+
+    try {
+      const { redirectUrl } = await handleClickTracking(
+        "rec-lead-1",
+        "http://localhost:5173/quote",
+        "Porta Cabins"
+      );
+      assert.ok(redirectUrl);
+      const parsed = new URL(redirectUrl);
+      assert.equal(parsed.pathname, "/quote");
+      assert.equal(parsed.searchParams.get("firstName"), "Lester");
+      assert.equal(parsed.searchParams.get("company"), "Acme Corp");
+    } finally {
+      models.CampaignRecipient.findByPk = origRecFind;
+      models.Campaign.findByPk = origCampFind;
+      models.Lead.findByPk = origLeadFind;
+      models.AttributionEvent.create = origAttrCreate;
+      models.Activity.create = origActCreate;
+      models.Notification.create = origNotifCreate;
+    }
+  });
+
+  test("confirmPublicOfferInterest logs Deal, Task, Activity, Notification, and enforces idempotency", async () => {
+    const models = sequelize.models as any;
+    const origCampFind = models.Campaign.findByPk;
+    const origAccFind = models.Account.findByPk;
+    const origLeadFind = models.Lead.findByPk;
+    const origDealFindOne = models.Deal.findOne;
+    const origStageFindOne = models.PipelineStage.findOne;
+    const origRecFind = models.CampaignRecipient.findByPk;
+    const origAttrFindOne = models.AttributionEvent.findOne;
+    const origAttrCreate = models.AttributionEvent.create;
+    const origActCreate = models.Activity.create;
+    const origTaskCreate = models.Task.create;
+    const origDealCreate = models.Deal.create;
+    const origNotifCreate = models.Notification.create;
+
+    let confirmedCount = 0;
+    let createdDeal: any = null;
+    let createdTask: any = null;
+    let createdNotif: any = null;
+
+    models.Campaign.findByPk = async () => ({ id: "camp-cx-1", code: "EM-Q4", name: "Q4 Renewal" });
+    models.Account.findByPk = async () => ({ id: "acc-cx-1", name: "Desert Steel Co", phone: "+966501112233" });
+    models.Lead.findByPk = async () => null;
+    models.Deal.findOne = async () => ({ ownerId: "rep-7" });
+    models.PipelineStage.findOne = async () => ({ id: "stage-1" });
+    models.CampaignRecipient.findByPk = async () => null;
+    models.AttributionEvent.findOne = async () => (confirmedCount > 0 ? { id: "attr-existing" } : null);
+    models.AttributionEvent.create = async (p: any) => {
+      confirmedCount++;
+      return p;
+    };
+    models.Activity.create = async (p: any) => p;
+    models.Task.create = async (p: any) => {
+      createdTask = p;
+      return p;
+    };
+    models.Deal.create = async (p: any) => {
+      createdDeal = p;
+      return p;
+    };
+    models.Notification.create = async (p: any) => {
+      createdNotif = p;
+      return p;
+    };
+
+    try {
+      const token = createSignedOfferToken({
+        r: "rec-cx-offer-1",
+        c: "camp-cx-1",
+        cn: "Q4 Renewal",
+        cc: "EM-Q4",
+        a: "acc-cx-1",
+        e: "buyer@desertsteel.sa",
+        fn: "Tariq",
+        co: "Desert Steel Co",
+        t: "Porta Cabins"
+      });
+
+      const details = await getPublicOfferDetails(token);
+      assert.equal(details?.valid, true);
+      assert.equal(details?.customer.company, "Desert Steel Co");
+      assert.equal(details?.interestTag, "Porta Cabins");
+
+      const first = await confirmPublicOfferInterest(token, {
+        notes: "Need 4 units in Jubail next week",
+        preferredContact: "whatsapp"
+      });
+      assert.equal(first.success, true);
+      assert.equal(first.alreadyConfirmed, false);
+      assert.equal(first.dealCreated, true);
+      assert.equal(first.taskCreated, true);
+      assert.equal(createdDeal.accountId, "acc-cx-1");
+      assert.equal(createdDeal.ownerId, "rep-7");
+      assert.equal(createdTask.priority, "High");
+      assert.ok(createdNotif.title.includes("1-Click Offer Confirmed"));
+
+      // Second click returns idempotent alreadyConfirmed without duplicating Deal/Task
+      const second = await confirmPublicOfferInterest(token, { notes: "Double click" });
+      assert.equal(second.success, true);
+      assert.equal(second.alreadyConfirmed, true);
+      assert.equal(second.dealCreated, false);
+      assert.equal(second.taskCreated, false);
+    } finally {
+      models.Campaign.findByPk = origCampFind;
+      models.Account.findByPk = origAccFind;
+      models.Lead.findByPk = origLeadFind;
+      models.Deal.findOne = origDealFindOne;
+      models.PipelineStage.findOne = origStageFindOne;
+      models.CampaignRecipient.findByPk = origRecFind;
+      models.AttributionEvent.findOne = origAttrFindOne;
+      models.AttributionEvent.create = origAttrCreate;
+      models.Activity.create = origActCreate;
+      models.Task.create = origTaskCreate;
+      models.Deal.create = origDealCreate;
+      models.Notification.create = origNotifCreate;
+    }
+  });
+});

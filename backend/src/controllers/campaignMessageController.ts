@@ -14,7 +14,10 @@ import {
   handleClickTracking,
   renderEmailForLead,
   renderEmailSubjectForLead,
+  personalizePreviewLinksForTestEmail,
   getCampaignEmailLogoAttachments,
+  getPublicOfferDetails,
+  confirmPublicOfferInterest,
   getMessageStats,
   executeMessageSend,
   cancelMessage
@@ -809,7 +812,13 @@ export const sendTestCampaignEmail = async (req: Request, res: Response) => {
     };
 
     const renderedSubject = `[TEST] ${renderEmailSubjectForLead(String(subject), sampleLead, campaignName)}`;
-    const renderedHtml = renderEmailForLead(String(bodyHtml), sampleLead, campaignName, "");
+    let renderedHtml = renderEmailForLead(String(bodyHtml), sampleLead, campaignName, "");
+    renderedHtml = personalizePreviewLinksForTestEmail(
+      renderedHtml,
+      sampleLead,
+      cleanEmail,
+      campaign || { id: campaignId, name: campaignName }
+    );
     const rawBaseUrl = (process.env.BASE_URL || "http://localhost:5506").replace(/\/+$/, "");
     const unsubscribeUrl = `${rawBaseUrl}/api/v1/leads/unsubscribe/preview`;
 
@@ -890,5 +899,36 @@ export const getWhatsAppTemplatesHandler = async (req: Request, res: Response) =
       error: "Unable to retrieve WhatsApp templates from Twilio. You can still enter your Content Template SID manually.",
       details: error?.message || String(error)
     });
+  }
+};
+
+export const getPublicOfferHandler = async (req: Request, res: Response) => {
+  try {
+    const token = String(req.params.token || "").trim();
+    const details = await getPublicOfferDetails(token);
+    if (!details) {
+      return res.status(404).json({ error: "Offer link is invalid or has expired." });
+    }
+    return res.json(details);
+  } catch (error: any) {
+    console.error("[getPublicOfferHandler] Error:", error?.message || error);
+    return res.status(500).json({ error: "Failed to load offer details." });
+  }
+};
+
+export const confirmPublicOfferHandler = async (req: Request, res: Response) => {
+  try {
+    const token = String(req.params.token || "").trim();
+    const { notes, preferredContact, whatsappConsent } = req.body || {};
+    const result = await confirmPublicOfferInterest(token, {
+      notes,
+      preferredContact,
+      whatsappConsent: Boolean(whatsappConsent)
+    });
+    return res.json(result);
+  } catch (error: any) {
+    const msg = error?.message || "Failed to confirm offer interest.";
+    const status = msg.includes("Invalid or expired") ? 404 : 400;
+    return res.status(status).json({ error: msg });
   }
 };

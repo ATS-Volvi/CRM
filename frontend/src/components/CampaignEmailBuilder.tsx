@@ -377,13 +377,19 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
 </html>`;
 };
 
+const getDefaultCrmQuoteBase = (): string =>
+  typeof window !== "undefined" ? `${window.location.origin}/quote` : "/quote";
+
+const getDefaultCxOfferBase = (): string =>
+  typeof window !== "undefined" ? `${window.location.origin}/offer` : "/offer";
+
 const createDefaultBuilderState = (campaignName: string, campaignCode?: string): EmailBuilderState => {
   const slug = (campaignCode || campaignName || "campaign").trim();
   const defaultDestination = buildTrackedCampaignUrl(
     slug,
     "email",
     "newsletter",
-    "https://face-website-fawn.vercel.app/quote.html"
+    getDefaultCrmQuoteBase()
   );
   return {
     theme: "dark_promo",
@@ -474,7 +480,7 @@ export function CampaignEmailBuilder({
   };
 
   const buildDestinationPreset = (
-    kind: "face_quote" | "crm_quote" | "whatsapp",
+    kind: "face_quote" | "crm_quote" | "cx_offer" | "whatsapp",
     tag?: string
   ): string => {
     const codeOrSlug = (campaignCode || campaignName || "campaign").trim();
@@ -490,7 +496,9 @@ export function CampaignEmailBuilder({
 
     const base =
       kind === "crm_quote"
-        ? `${window.location.origin}/quote`
+        ? getDefaultCrmQuoteBase()
+        : kind === "cx_offer"
+        ? getDefaultCxOfferBase()
         : "https://face-website-fawn.vercel.app/quote.html";
 
     let url = buildTrackedCampaignUrl(codeOrSlug, "email", "newsletter", base);
@@ -508,7 +516,7 @@ export function CampaignEmailBuilder({
         id: uid(),
         type: "poster",
         imageUrl: "",
-        clickUrl: buildDestinationPreset("face_quote"),
+        clickUrl: buildDestinationPreset("crm_quote"),
         altText: "Campaign Poster Slice",
         interestTag: "",
         fullBleed: true
@@ -516,7 +524,7 @@ export function CampaignEmailBuilder({
     } else if (type === "text") {
       newBlock = { id: uid(), type: "text", heading: "", body: "Add your offer details here...", align: "center" };
     } else if (type === "button") {
-      newBlock = { id: uid(), type: "button", label: "Request Quote", url: buildDestinationPreset("face_quote"), bgColor: themeAccent, textColor: "#ffffff" };
+      newBlock = { id: uid(), type: "button", label: "Request Quote", url: buildDestinationPreset("crm_quote"), bgColor: themeAccent, textColor: "#ffffff" };
     } else {
       newBlock = { id: uid(), type: "divider" };
     }
@@ -532,7 +540,7 @@ export function CampaignEmailBuilder({
           id: uid(),
           type: "poster",
           imageUrl: "",
-          clickUrl: buildDestinationPreset("face_quote", "Porta Cabins"),
+          clickUrl: buildDestinationPreset("crm_quote", "Porta Cabins"),
           altText: "Slice — Porta Cabins",
           interestTag: "Porta Cabins",
           fullBleed: true
@@ -1004,25 +1012,37 @@ export function CampaignEmailBuilder({
                                 type="button"
                                 onClick={() =>
                                   updateBlock(block.id, {
-                                    clickUrl: buildDestinationPreset("face_quote", block.interestTag)
+                                    clickUrl: buildDestinationPreset("crm_quote", block.interestTag)
                                   })
                                 }
                                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-[10px] font-bold hover:bg-blue-100 cursor-pointer"
                               >
-                                <FileText className="w-3 h-3" />
-                                <span>FACE Quote Form</span>
+                                <Link2 className="w-3 h-3" />
+                                <span>CRM Quote Page</span>
                               </button>
                               <button
                                 type="button"
                                 onClick={() =>
                                   updateBlock(block.id, {
-                                    clickUrl: buildDestinationPreset("crm_quote", block.interestTag)
+                                    clickUrl: buildDestinationPreset("cx_offer", block.interestTag)
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 text-[10px] font-bold hover:bg-purple-100 cursor-pointer"
+                              >
+                                <Sparkles className="w-3 h-3" />
+                                <span>1-Click CX Offer</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateBlock(block.id, {
+                                    clickUrl: buildDestinationPreset("face_quote", block.interestTag)
                                   })
                                 }
                                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-[10px] font-bold hover:bg-slate-200 cursor-pointer"
                               >
-                                <Link2 className="w-3 h-3" />
-                                <span>CRM Quote Page</span>
+                                <FileText className="w-3 h-3" />
+                                <span>FACE Website</span>
                               </button>
                               <button
                                 type="button"
@@ -1162,20 +1182,29 @@ export function CampaignEmailBuilder({
                             <button
                               type="button"
                               onClick={() =>
-                                updateBlock(block.id, { url: buildDestinationPreset("face_quote", block.label) })
+                                updateBlock(block.id, { url: buildDestinationPreset("crm_quote", block.label) })
                               }
                               className="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-[10px] font-bold hover:bg-blue-100 cursor-pointer"
                             >
-                              FACE Quote Form
+                              CRM Quote Page
                             </button>
                             <button
                               type="button"
                               onClick={() =>
-                                updateBlock(block.id, { url: buildDestinationPreset("crm_quote", block.label) })
+                                updateBlock(block.id, { url: buildDestinationPreset("cx_offer", block.label) })
+                              }
+                              className="px-2 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 text-[10px] font-bold hover:bg-purple-100 cursor-pointer"
+                            >
+                              1-Click CX Offer
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateBlock(block.id, { url: buildDestinationPreset("face_quote", block.label) })
                               }
                               className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-[10px] font-bold hover:bg-slate-200 cursor-pointer"
                             >
-                              CRM Quote Page
+                              FACE Website
                             </button>
                             <button
                               type="button"
