@@ -1117,7 +1117,7 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
                     bodyHtml={formBodyHtml}
                     onChangeBodyHtml={setFormBodyHtml}
                     defaultTestEmail={user?.email || ""}
-                    whatsappNumber={sendModeData?.whatsapp?.businessNumber}
+                    whatsappNumber={sendModeData?.whatsappBusinessNumber || sendModeData?.whatsapp?.businessNumber}
                     token={token}
                   />
                 </div>

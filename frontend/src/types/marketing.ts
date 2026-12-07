@@ -333,6 +333,7 @@ export interface CampaignSendModeChannelConfig {
 export interface CampaignSendModeResponse {
   whatsapp: CampaignSendModeChannelConfig;
   email: CampaignSendModeChannelConfig;
+  whatsappBusinessNumber?: string;
 }
 
 export type WhatsAppApprovalStatus =

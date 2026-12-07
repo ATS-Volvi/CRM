@@ -122,15 +122,15 @@ export const getCampaignSendModeHandler = async (req: Request, res: Response) =>
         dryRun: Boolean(whatsappConfig.dryRun),
         allowlistActive: Boolean(whatsappConfig.allowlistActive),
         allowlistCount: Number(whatsappConfig.allowlist?.length || 0),
-        maxRecipients: Number(whatsappConfig.maxRecipients),
-        businessNumber: waDigits || undefined
+        maxRecipients: Number(whatsappConfig.maxRecipients)
       },
       email: {
         dryRun: Boolean(emailConfig.dryRun),
         allowlistActive: Boolean(emailConfig.allowlistActive),
         allowlistCount: Number(emailConfig.allowlistCount ?? 0),
         maxRecipients: Number(emailConfig.maxRecipients)
-      }
+      },
+      ...(waDigits ? { whatsappBusinessNumber: waDigits } : {})
     });
   } catch (error: any) {
     res.status(500).json({ error: error.message || "Failed to retrieve campaign send mode" });

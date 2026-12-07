@@ -1015,16 +1015,26 @@ export const handleUnsubscribe = async (req: Request, res: Response) => {
     // Update any CampaignRecipients for this lead or email with unsubscribedAt timestamp
     if (sequelize.models.CampaignRecipient) {
       if (lead) {
-        await sequelize.models.CampaignRecipient.update(
-          { unsubscribedAt: new Date() },
-          { where: { leadId: lead.id, unsubscribedAt: null } }
-        ).catch((err: any) => console.error("Error updating campaign recipients unsubscribe:", err));
+        try {
+          await Promise.resolve(
+            sequelize.models.CampaignRecipient.update(
+              { unsubscribedAt: new Date() },
+              { where: { leadId: lead.id, unsubscribedAt: null } }
+            )
+          );
+        } catch (err: any) {
+          console.error("Error updating campaign recipients unsubscribe:", err);
+        }
       }
       if (targetEmail) {
-        await sequelize.models.CampaignRecipient.update(
-          { unsubscribedAt: new Date() },
-          { where: { email: targetEmail, unsubscribedAt: null } }
-        ).catch(() => {});
+        try {
+          await Promise.resolve(
+            sequelize.models.CampaignRecipient.update(
+              { unsubscribedAt: new Date() },
+              { where: { email: targetEmail, unsubscribedAt: null } }
+            )
+          );
+        } catch {}
       }
     }
 

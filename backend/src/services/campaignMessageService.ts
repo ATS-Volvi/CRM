@@ -598,7 +598,7 @@ export const filterLeadsForAudience = (
   return { eligibleLeads, excludedCount, excludedByReason };
 };
 
-const getSuppressedEmailSet = async (): Promise<Set<string>> => {
+const getSuppressedEmailSet = async (includeOptedOutLeads = false): Promise<Set<string>> => {
   const suppressed = new Set<string>();
   try {
     if (sequelize.models.EmailSuppression) {
@@ -611,19 +611,21 @@ const getSuppressedEmailSet = async (): Promise<Set<string>> => {
       }
     }
   } catch {}
-  try {
-    if (sequelize.models.Lead) {
-      const optedOutLeads = (await sequelize.models.Lead.findAll({
-        where: { optedOutEmail: true },
-        attributes: ["email", "optedOutEmail"]
-      })) as any[];
-      for (const l of optedOutLeads) {
-        if (l.optedOutEmail !== true) continue;
-        const em = String(l.email || "").trim().toLowerCase();
-        if (em) suppressed.add(em);
+  if (includeOptedOutLeads) {
+    try {
+      if (sequelize.models.Lead) {
+        const optedOutLeads = (await sequelize.models.Lead.findAll({
+          where: { optedOutEmail: true },
+          attributes: ["email", "optedOutEmail"]
+        })) as any[];
+        for (const l of optedOutLeads) {
+          if (l.optedOutEmail !== true) continue;
+          const em = String(l.email || "").trim().toLowerCase();
+          if (em) suppressed.add(em);
+        }
       }
-    }
-  } catch {}
+    } catch {}
+  }
   return suppressed;
 };
 
@@ -818,7 +820,9 @@ export const computeAudience = async (
   }
 
   const scope: AudienceScope = parsedFilter.audienceScope || "CAMPAIGN";
-  const suppressedEmails = await getSuppressedEmailSet();
+  const suppressedEmails = await getSuppressedEmailSet(
+    scope === "EXISTING_CUSTOMERS" || scope === "MANUAL_EMAILS"
+  );
 
   // SCOPE 0A: EXISTING CUSTOMERS (CX = Converted/Won Leads + Contacts + Accounts)
   if (scope === "EXISTING_CUSTOMERS") {
@@ -842,6 +846,13 @@ export const computeAudience = async (
     const allLeads = await sequelize.models.Lead.findAll({
       order: [["createdAt", "DESC"]]
     });
+    // Seed opted-out Lead emails into suppressedEmails so matching Contacts/Accounts are also suppressed
+    for (const l of allLeads as any[]) {
+      if (l.optedOutEmail) {
+        const em = String(l.email || "").trim().toLowerCase();
+        if (em) suppressedEmails.add(em);
+      }
+    }
     // In Everyone mode, if statuses weren't restricted, include Converted/Won alongside active leads
     const effectiveFilter: AudienceFilter =
       parsedFilter.leadStatus && parsedFilter.leadStatus.length > 0
