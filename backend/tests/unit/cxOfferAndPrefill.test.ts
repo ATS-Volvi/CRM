@@ -5,6 +5,7 @@ import {
   createSignedOfferToken,
   verifySignedOfferToken,
   personalizePreviewLinksForTestEmail,
+  extractFeaturedProductsFromMessage,
   handleClickTracking,
   getPublicOfferDetails,
   confirmPublicOfferInterest
@@ -288,7 +289,7 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
       assert.equal(createdDeal.accountId, "acc-cx-1");
       assert.equal(createdDeal.ownerId, "rep-7");
       assert.equal(createdTask.priority, "High");
-      assert.ok(createdNotif.title.includes("1-Click Offer Confirmed"));
+      assert.ok(createdNotif.title.includes("Offer Confirmed"));
 
       // Second click returns idempotent alreadyConfirmed without duplicating Deal/Task
       const second = await confirmPublicOfferInterest(token, { notes: "Double click" });
@@ -308,6 +309,173 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
       models.Activity.create = origActCreate;
       models.Task.create = origTaskCreate;
       models.Deal.create = origDealCreate;
+      models.Notification.create = origNotifCreate;
+    }
+  });
+
+  test("extractFeaturedProductsFromMessage decodes builder state & getPublicOfferDetails/confirmPublicOfferInterest create Deal + Draft Quote", async () => {
+    const stateObj = {
+      theme: "dark_promo",
+      brandName: "FACE",
+      featuredProducts: [
+        { productId: "prod-cabin-20", promoPrice: 12000, promoBadge: "20% Off" },
+        { productId: "prod-kit-1", promoPrice: null, promoBadge: "Featured" }
+      ],
+      blocks: []
+    };
+    const encodedState = Buffer.from(JSON.stringify(stateObj)).toString("base64");
+    const sampleHtml = `<!-- NEXUS_EMAIL_BUILDER_V1:${encodedState} --><a href="http://localhost:5173/quote?utm_campaign=EM-PROD" data-nexus-tag="Cabins">Shop</a>`;
+
+    const extracted = extractFeaturedProductsFromMessage(sampleHtml);
+    assert.equal(extracted.length, 2);
+    assert.equal(extracted[0].productId, "prod-cabin-20");
+    assert.equal(extracted[0].promoPrice, 12000);
+    assert.equal(extracted[0].promoBadge, "20% Off");
+
+    // Test email preview upgrades /quote to /offer/:token carrying featuredProducts when products attached
+    const previewHtml = personalizePreviewLinksForTestEmail(
+      sampleHtml,
+      { id: "preview", firstName: "Alex", company: "Acme Corp" },
+      "alex@acme.com",
+      { id: "camp-prod", code: "EM-PROD", name: "Cabin Showcase" }
+    );
+    assert.ok(previewHtml.includes("http://localhost:5173/offer/"));
+
+    const models = sequelize.models as any;
+    const origPriceBookFindAll = models.PriceBookEntry.findAll;
+    const origCampFind = models.Campaign.findByPk;
+    const origMsgFind = models.CampaignMessage.findByPk;
+    const origAccFind = models.Account.findByPk;
+    const origLeadFind = models.Lead.findByPk;
+    const origDealFindOne = models.Deal.findOne;
+    const origStageFindOne = models.PipelineStage.findOne;
+    const origRecFind = models.CampaignRecipient.findByPk;
+    const origAttrFindOne = models.AttributionEvent.findOne;
+    const origAttrCreate = models.AttributionEvent.create;
+    const origActCreate = models.Activity.create;
+    const origTaskCreate = models.Task.create;
+    const origDealCreate = models.Deal.create;
+    const origQuoteCreate = models.Quote.create;
+    const origQuoteLineCreate = models.QuoteLineItem.create;
+    const origNotifCreate = models.Notification.create;
+
+    let createdDeal: any = null;
+    let createdQuote: any = null;
+    const createdQuoteLines: any[] = [];
+    let createdNotif: any = null;
+
+    models.PriceBookEntry.findAll = async () => [
+      {
+        id: "prod-cabin-20",
+        sku: "CAB-20",
+        name: "20ft Modular Office Cabin",
+        description: "Insulated portable cabin",
+        category: "Porta Cabins",
+        unitPrice: 15000,
+        internalCost: 9000 // Must NEVER leak into public response
+      },
+      {
+        id: "prod-kit-1",
+        sku: "KIT-01",
+        name: "Safety Kit",
+        description: "Yard PPE bundle",
+        category: "Safety",
+        unitPrice: 500
+      }
+    ];
+    models.Campaign.findByPk = async () => ({
+      id: "camp-prod",
+      code: "EM-PROD",
+      name: "Cabin Showcase",
+      currency: "SAR"
+    });
+    models.CampaignMessage.findByPk = async () => ({
+      id: "msg-prod-1",
+      bodyHtml: sampleHtml,
+      audienceFilter: null
+    });
+    models.Account.findByPk = async () => ({ id: "acc-p-1", name: "Gulf Builders" });
+    models.Lead.findByPk = async () => null;
+    models.Deal.findOne = async () => ({ ownerId: "rep-showcase-1" });
+    models.PipelineStage.findOne = async () => ({ id: "stage-1" });
+    models.CampaignRecipient.findByPk = async () => null;
+    models.AttributionEvent.findOne = async () => null;
+    models.AttributionEvent.create = async (p: any) => p;
+    models.Activity.create = async (p: any) => p;
+    models.Task.create = async (p: any) => p;
+    models.Deal.create = async (p: any) => {
+      createdDeal = p;
+      return p;
+    };
+    models.Quote.create = async (p: any) => {
+      createdQuote = p;
+      return p;
+    };
+    models.QuoteLineItem.create = async (p: any) => {
+      createdQuoteLines.push(p);
+      return p;
+    };
+    models.Notification.create = async (p: any) => {
+      createdNotif = p;
+      return p;
+    };
+
+    try {
+      const token = createSignedOfferToken({
+        r: "rec-showcase-1",
+        m: "msg-prod-1",
+        c: "camp-prod",
+        a: "acc-p-1",
+        e: "buyer@gulfbuilders.sa",
+        fn: "Omar",
+        co: "Gulf Builders"
+      });
+
+      const offerDetails = await getPublicOfferDetails(token);
+      assert.equal(offerDetails?.products?.length, 2);
+      assert.equal(offerDetails?.currency, "SAR");
+      assert.equal(offerDetails?.products?.[0].effectivePrice, 12000);
+      assert.equal(offerDetails?.products?.[0].promoBadge, "20% Off");
+      assert.equal((offerDetails?.products?.[0] as any).internalCost, undefined);
+
+      const confirmed = await confirmPublicOfferInterest(token, {
+        notes: "Urgent delivery to Dammam",
+        preferredContact: "whatsapp",
+        selectedItems: [
+          { productId: "prod-cabin-20", quantity: 3 }, // 3 * 12000 = 36000
+          { productId: "prod-kit-1", quantity: 4 }     // 4 * 500 = 2000 -> total 38000
+        ]
+      });
+
+      assert.equal(confirmed.success, true);
+      assert.equal(confirmed.dealCreated, true);
+      assert.equal(confirmed.quoteCreated, true);
+      assert.equal(confirmed.estimatedTotal, 38000);
+      assert.equal(confirmed.selectedCount, 7);
+      assert.equal(createdDeal.amount, 38000);
+      assert.equal(createdQuote.totalAmount, 38000);
+      assert.equal(createdQuote.status, "Draft");
+      assert.equal(createdQuoteLines.length, 2);
+      assert.equal(createdQuoteLines[0].unitPrice, 12000);
+      assert.equal(createdQuoteLines[0].totalPrice, 36000);
+      assert.ok(createdNotif.message.includes("3x 20ft Modular Office Cabin"));
+      assert.ok(createdNotif.message.includes("38,000"));
+    } finally {
+      models.PriceBookEntry.findAll = origPriceBookFindAll;
+      models.Campaign.findByPk = origCampFind;
+      models.CampaignMessage.findByPk = origMsgFind;
+      models.Account.findByPk = origAccFind;
+      models.Lead.findByPk = origLeadFind;
+      models.Deal.findOne = origDealFindOne;
+      models.PipelineStage.findOne = origStageFindOne;
+      models.CampaignRecipient.findByPk = origRecFind;
+      models.AttributionEvent.findOne = origAttrFindOne;
+      models.AttributionEvent.create = origAttrCreate;
+      models.Activity.create = origActCreate;
+      models.Task.create = origTaskCreate;
+      models.Deal.create = origDealCreate;
+      models.Quote.create = origQuoteCreate;
+      models.QuoteLineItem.create = origQuoteLineCreate;
       models.Notification.create = origNotifCreate;
     }
   });

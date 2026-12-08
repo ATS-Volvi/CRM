@@ -21,9 +21,13 @@ import {
   Tag,
   Layers,
   MessageCircle,
-  FileText
+  FileText,
+  ShoppingBag,
+  Search,
+  ChevronDown
 } from "lucide-react";
 import { campaignsApi } from "../api/marketing";
+import { apiClient } from "../lib/apiClient";
 import { buildTrackedCampaignUrl } from "../utils/campaignTrackingUrl";
 
 export type BuilderThemeId = "dark_promo" | "clean_corporate" | "brand_emerald";
@@ -68,6 +72,12 @@ export type EmailBuilderBlock =
 
 export type LogoPlacement = "top" | "footer" | "none";
 
+export interface FeaturedProductConfig {
+  productId: string;
+  promoPrice?: number | null;
+  promoBadge?: string | null;
+}
+
 export interface EmailBuilderState {
   theme: BuilderThemeId;
   brandName: string;
@@ -75,6 +85,7 @@ export interface EmailBuilderState {
   logoPlacement?: LogoPlacement;
   footerText: string;
   blocks: EmailBuilderBlock[];
+  featuredProducts?: FeaturedProductConfig[];
 }
 
 interface CampaignEmailBuilderProps {
@@ -459,6 +470,68 @@ export function CampaignEmailBuilder({
   const [testEmail, setTestEmail] = useState(defaultTestEmail || "");
   const [isSendingTest, setIsSendingTest] = useState(false);
   const [testResult, setTestResult] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // Price Book Showcase state
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogSearch, setCatalogSearch] = useState("");
+  const [catalogItems, setCatalogItems] = useState<
+    Array<{ id: string; sku: string; name: string; category?: string; unitPrice: number; description?: string }>
+  >([]);
+  const [loadingCatalog, setLoadingCatalog] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadCatalog = async () => {
+      setLoadingCatalog(true);
+      try {
+        const res = await apiClient("/api/v1/price-book?isActive=true");
+        if (res.ok && active) {
+          const data = await res.json();
+          if (Array.isArray(data)) {
+            setCatalogItems(data);
+          }
+        }
+      } catch {}
+      if (active) setLoadingCatalog(false);
+    };
+    loadCatalog();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selectedFeatured = builderState.featuredProducts || [];
+  const toggleFeaturedProduct = (productId: string) => {
+    setBuilderState((prev) => {
+      const curr = prev.featuredProducts || [];
+      const exists = curr.some((p) => p.productId === productId);
+      const next = exists
+        ? curr.filter((p) => p.productId !== productId)
+        : [...curr, { productId, promoPrice: null, promoBadge: "Featured Offer" }];
+      return { ...prev, featuredProducts: next };
+    });
+  };
+  const updateFeaturedProductMeta = (
+    productId: string,
+    patch: Partial<FeaturedProductConfig>
+  ) => {
+    setBuilderState((prev) => ({
+      ...prev,
+      featuredProducts: (prev.featuredProducts || []).map((p) =>
+        p.productId === productId ? { ...p, ...patch } : p
+      )
+    }));
+  };
+  const filteredCatalog = useMemo(() => {
+    const q = catalogSearch.trim().toLowerCase();
+    if (!q) return catalogItems;
+    return catalogItems.filter(
+      (i) =>
+        String(i.name || "").toLowerCase().includes(q) ||
+        String(i.sku || "").toLowerCase().includes(q) ||
+        String(i.category || "").toLowerCase().includes(q)
+    );
+  }, [catalogItems, catalogSearch]);
 
   const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
@@ -1304,6 +1377,151 @@ export function CampaignEmailBuilder({
                   placeholder="Footer line (e.g. Company address or note)"
                   className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
                 />
+              </div>
+
+              {/* Campaign PriceBook Product Showcase Picker */}
+              <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-800/70 bg-emerald-50/40 dark:bg-emerald-950/20 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setCatalogOpen((prev) => !prev)}
+                  className="w-full flex items-center justify-between px-3 py-2.5 text-left cursor-pointer hover:bg-emerald-50/80 dark:hover:bg-emerald-950/40 transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <ShoppingBag className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <div>
+                      <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                        <span>Featured Products Showcase (from Price Book)</span>
+                        {selectedFeatured.length > 0 && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">
+                            {selectedFeatured.length} selected
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                        {selectedFeatured.length > 0
+                          ? "Clicking the poster or CTA opens an interactive catalog where buyers tick items & quantities."
+                          : "Optional: attach products this campaign pushes so clicks open a custom product picker page."}
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-500 transition-transform ${catalogOpen ? "rotate-180" : ""}`}
+                  />
+                </button>
+
+                {catalogOpen && (
+                  <div className="p-3 border-t border-emerald-200/70 dark:border-emerald-800/60 bg-white dark:bg-slate-900 space-y-2.5">
+                    {selectedFeatured.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                          Selected Campaign Products ({selectedFeatured.length})
+                        </div>
+                        {selectedFeatured.map((sel) => {
+                          const entry = catalogItems.find((i) => i.id === sel.productId);
+                          return (
+                            <div
+                              key={sel.productId}
+                              className="flex flex-wrap items-center gap-2 p-2 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs"
+                            >
+                              <div className="flex-1 min-w-[140px]">
+                                <div className="font-bold text-slate-900 dark:text-white truncate">
+                                  {entry?.name || sel.productId}
+                                </div>
+                                <div className="text-[10px] text-slate-500">
+                                  {entry?.sku ? `SKU: ${entry.sku} · ` : ""}
+                                  Std: {Number(entry?.unitPrice || 0).toLocaleString()}
+                                </div>
+                              </div>
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={sel.promoPrice ?? ""}
+                                onChange={(e) =>
+                                  updateFeaturedProductMeta(sel.productId, {
+                                    promoPrice: e.target.value === "" ? null : Number(e.target.value)
+                                  })
+                                }
+                                placeholder="Offer price"
+                                className="w-24 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                              />
+                              <input
+                                type="text"
+                                value={sel.promoBadge || ""}
+                                onChange={(e) =>
+                                  updateFeaturedProductMeta(sel.productId, { promoBadge: e.target.value })
+                                }
+                                placeholder="Badge (e.g. 20% Off)"
+                                className="w-28 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => toggleFeaturedProduct(sel.productId)}
+                                className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                                title="Remove product"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                      <input
+                        type="text"
+                        value={catalogSearch}
+                        onChange={(e) => setCatalogSearch(e.target.value)}
+                        placeholder="Search Price Book by product name, SKU, or category..."
+                        className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                      />
+                    </div>
+
+                    <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-700">
+                      {loadingCatalog ? (
+                        <div className="p-3 text-center text-xs text-slate-400">Loading Price Book...</div>
+                      ) : filteredCatalog.length === 0 ? (
+                        <div className="p-3 text-center text-xs text-slate-400">
+                          No active Price Book items found. Add items under Master Data → Price Lists.
+                        </div>
+                      ) : (
+                        filteredCatalog.slice(0, 30).map((item) => {
+                          const isChecked = selectedFeatured.some((p) => p.productId === item.id);
+                          return (
+                            <label
+                              key={item.id}
+                              className={`flex items-center justify-between gap-2 px-2.5 py-2 text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 ${
+                                isChecked ? "bg-emerald-50/70 dark:bg-emerald-950/30" : ""
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => toggleFeaturedProduct(item.id)}
+                                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                />
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                                    {item.name}
+                                  </div>
+                                  <div className="text-[10px] text-slate-500 truncate">
+                                    {item.sku} {item.category ? `· ${item.category}` : ""}
+                                  </div>
+                                </div>
+                              </div>
+                              <span className="font-mono text-[11px] font-bold text-slate-700 dark:text-slate-300 shrink-0">
+                                {Number(item.unitPrice || 0).toLocaleString()}
+                              </span>
+                            </label>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}

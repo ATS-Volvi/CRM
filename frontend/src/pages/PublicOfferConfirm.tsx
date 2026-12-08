@@ -9,8 +9,23 @@ import {
   Building2,
   ArrowRight,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  ShoppingBag,
+  Plus,
+  Minus
 } from "lucide-react";
+
+interface PromotedProductDto {
+  id: string;
+  sku: string;
+  name: string;
+  description: string;
+  category: string;
+  unitPrice: number;
+  promoPrice: number | null;
+  effectivePrice: number;
+  promoBadge: string | null;
+}
 
 interface PublicOfferData {
   valid: boolean;
@@ -19,9 +34,11 @@ interface PublicOfferData {
   campaignId: string | null;
   campaignName: string;
   campaignCode: string;
+  currency?: string;
   interestTag: string;
   isExistingCustomer: boolean;
   whatsappBusinessNumber?: string;
+  products?: PromotedProductDto[];
   customer: {
     firstName: string;
     lastName: string;
@@ -45,6 +62,7 @@ export default function PublicOfferConfirm() {
   const [submitting, setSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [confirmMessage, setConfirmMessage] = useState("");
+  const [selectedQtyMap, setSelectedQtyMap] = useState<Record<string, number>>({});
 
   useEffect(() => {
     let active = true;
@@ -62,6 +80,13 @@ export default function PublicOfferConfirm() {
         }
         if (active) {
           setOffer(data);
+          if (Array.isArray(data.products) && data.products.length > 0 && data.products.length <= 3) {
+            const initial: Record<string, number> = {};
+            for (const p of data.products) {
+              initial[p.id] = 1;
+            }
+            setSelectedQtyMap(initial);
+          }
           if (data.alreadyConfirmed) {
             setConfirmed(true);
             setConfirmMessage("Your interest is already confirmed! Your account representative will reach out shortly.");
@@ -79,8 +104,50 @@ export default function PublicOfferConfirm() {
     };
   }, [token]);
 
+  const products = offer?.products || [];
+  const hasShowcase = products.length > 0;
+  const selectedEntries = products
+    .filter((p) => (selectedQtyMap[p.id] || 0) > 0)
+    .map((p) => ({ product: p, quantity: selectedQtyMap[p.id] }));
+  const totalUnits = selectedEntries.reduce((acc, s) => acc + s.quantity, 0);
+  const estimatedTotal = selectedEntries.reduce(
+    (acc, s) => acc + s.quantity * (Number(s.product.effectivePrice) || 0),
+    0
+  );
+  const currency = offer?.currency || "INR";
+
+  const toggleProduct = (id: string) => {
+    setSelectedQtyMap((prev) => {
+      const next = { ...prev };
+      if ((next[id] || 0) > 0) {
+        delete next[id];
+      } else {
+        next[id] = 1;
+      }
+      return next;
+    });
+  };
+
+  const adjustQty = (id: string, delta: number) => {
+    setSelectedQtyMap((prev) => {
+      const curr = prev[id] || 0;
+      const updated = curr + delta;
+      const next = { ...prev };
+      if (updated <= 0) {
+        delete next[id];
+      } else {
+        next[id] = Math.min(10000, updated);
+      }
+      return next;
+    });
+  };
+
   const handleConfirm = async () => {
     if (!token) return;
+    if (hasShowcase && selectedEntries.length === 0) {
+      setError("Please select at least one product or service above to request a quote.");
+      return;
+    }
     setSubmitting(true);
     setError("");
     try {
@@ -90,7 +157,11 @@ export default function PublicOfferConfirm() {
         body: JSON.stringify({
           notes,
           preferredContact,
-          whatsappConsent: preferredContact === "whatsapp"
+          whatsappConsent: preferredContact === "whatsapp",
+          selectedItems: selectedEntries.map((s) => ({
+            productId: s.product.id,
+            quantity: s.quantity
+          }))
         })
       });
       const data = await res.json();
@@ -152,11 +223,20 @@ export default function PublicOfferConfirm() {
   quoteFallbackParams.set("utm_source", "email");
   if (displayTopic) quoteFallbackParams.set("interest", displayTopic);
 
+  const selectedSummaryText =
+    selectedEntries.length > 0
+      ? selectedEntries.map((s) => `${s.quantity}x ${s.product.name}`).join(", ")
+      : "";
+
   const waUrl = offer?.whatsappBusinessNumber
     ? `https://wa.me/${offer.whatsappBusinessNumber}?text=${encodeURIComponent(
         `Hi FACE team, I'm ${customer?.fullName || "a customer"}${
           customer?.company ? ` from ${customer.company}` : ""
-        }. I'd like details on "${displayTopic}".`
+        }. ${
+          selectedSummaryText
+            ? `I'd like a quote for: ${selectedSummaryText}.`
+            : `I'd like details on "${displayTopic}".`
+        }`
       )}`
     : null;
 
@@ -208,7 +288,7 @@ export default function PublicOfferConfirm() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4 sm:p-6">
-      <div className="max-w-lg w-full bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
+      <div className={`${hasShowcase ? "max-w-2xl" : "max-w-lg"} w-full bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200`}>
         {/* Top Branded Header */}
         <div className="bg-slate-900 px-6 py-7 text-center relative">
           <img
@@ -227,7 +307,9 @@ export default function PublicOfferConfirm() {
             Welcome back, {greetingName}!
           </h1>
           <p className="text-slate-300 text-sm mt-1.5">
-            No forms to re-type — confirm in 1 click and your FACE representative will handle the rest.
+            {hasShowcase
+              ? "Select the products and quantities you need below — your details are already filled in."
+              : "No forms to re-type — confirm in 1 click and your FACE representative will handle the rest."}
           </p>
         </div>
 
@@ -265,6 +347,116 @@ export default function PublicOfferConfirm() {
               )}
             </div>
           </div>
+
+          {/* Interactive Campaign Product Showcase */}
+          {hasShowcase && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+                  <ShoppingBag className="w-4 h-4 text-emerald-600" />
+                  <span>Products in This Offer ({products.length})</span>
+                </div>
+                <span className="text-xs font-semibold text-slate-500">
+                  {selectedEntries.length} selected
+                </span>
+              </div>
+
+              <div className="space-y-2.5">
+                {products.map((p) => {
+                  const qty = selectedQtyMap[p.id] || 0;
+                  const isSelected = qty > 0;
+                  const hasDiscount = p.promoPrice !== null && p.promoPrice < p.unitPrice;
+                  return (
+                    <div
+                      key={p.id}
+                      className={`p-4 rounded-2xl border transition-all ${
+                        isSelected
+                          ? "border-emerald-500 bg-emerald-50/40 shadow-xs"
+                          : "border-slate-200 bg-white hover:border-slate-300"
+                      }`}
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div
+                          onClick={() => toggleProduct(p.id)}
+                          className="flex items-start gap-3 cursor-pointer flex-1 min-w-0"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => {}}
+                            className="mt-1 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold text-sm text-slate-900">{p.name}</span>
+                              {p.promoBadge && (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold uppercase">
+                                  {p.promoBadge}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              {p.sku ? `SKU: ${p.sku}` : ""}
+                              {p.category ? ` · ${p.category}` : ""}
+                            </div>
+                            {p.description && (
+                              <p className="text-xs text-slate-600 mt-1 line-clamp-2">{p.description}</p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pl-7 sm:pl-0">
+                          <div className="text-right">
+                            <div className="font-extrabold text-sm text-slate-900">
+                              {currency} {Number(p.effectivePrice || 0).toLocaleString()}
+                            </div>
+                            {hasDiscount && (
+                              <div className="text-[11px] text-slate-400 line-through">
+                                {currency} {Number(p.unitPrice).toLocaleString()}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white">
+                            <button
+                              type="button"
+                              onClick={() => adjustQty(p.id, -1)}
+                              className="p-2 text-slate-600 hover:bg-slate-50 rounded-l-xl cursor-pointer"
+                              aria-label="Decrease quantity"
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                            </button>
+                            <span className="w-8 text-center text-xs font-bold text-slate-900">
+                              {qty}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => adjustQty(p.id, 1)}
+                              className="p-2 text-emerald-700 hover:bg-emerald-50 rounded-r-xl cursor-pointer"
+                              aria-label="Increase quantity"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {selectedEntries.length > 0 && (
+                <div className="flex items-center justify-between px-4 py-3 rounded-xl bg-slate-900 text-white text-xs">
+                  <span className="font-semibold">
+                    Selected: {selectedEntries.length} item(s) · {totalUnits} total unit(s)
+                  </span>
+                  <span className="font-extrabold text-sm text-emerald-400">
+                    Est. {currency} {estimatedTotal.toLocaleString()}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Preferred Follow-Up Channel */}
           <div className="space-y-2">
@@ -324,7 +516,11 @@ export default function PublicOfferConfirm() {
             ) : (
               <>
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Confirm Interest in 1 Click</span>
+                <span>
+                  {hasShowcase
+                    ? `Request Quote for Selected Items (${selectedEntries.length})`
+                    : "Confirm Interest in 1 Click"}
+                </span>
               </>
             )}
           </button>

@@ -919,11 +919,12 @@ export const getPublicOfferHandler = async (req: Request, res: Response) => {
 export const confirmPublicOfferHandler = async (req: Request, res: Response) => {
   try {
     const token = String(req.params.token || "").trim();
-    const { notes, preferredContact, whatsappConsent } = req.body || {};
+    const { notes, preferredContact, whatsappConsent, selectedItems } = req.body || {};
     const result = await confirmPublicOfferInterest(token, {
       notes,
       preferredContact,
-      whatsappConsent: Boolean(whatsappConsent)
+      whatsappConsent: Boolean(whatsappConsent),
+      selectedItems: Array.isArray(selectedItems) ? selectedItems : undefined
     });
     return res.json(result);
   } catch (error: any) {
