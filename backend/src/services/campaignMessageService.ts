@@ -2005,6 +2005,74 @@ export const handleClickTracking = async (
   return { redirectUrl: finalRedirectUrl };
 };
 
+const hasExistingOfferConfirmEvent = async (recipientId?: string | null, campaignId?: string | null) => {
+  if (!recipientId || !sequelize.models.AttributionEvent) return false;
+  try {
+    const direct = await sequelize.models.AttributionEvent.findOne({
+      where: {
+        channel: "EMAIL",
+        sourceType: "CAMPAIGN_OFFER_CONFIRM",
+        sourceEntityId: String(recipientId)
+      }
+    });
+    return Boolean(direct);
+  } catch {
+    try {
+      const candidates = (await sequelize.models.AttributionEvent.findAll({
+        where: {
+          channel: "EMAIL",
+          sourceType: "CAMPAIGN_OFFER_CONFIRM",
+          ...(campaignId ? { campaignId } : {})
+        }
+      })) as any[];
+      return candidates.some((row) => {
+        try {
+          const meta = typeof row.metadata === "string" ? JSON.parse(row.metadata) : row.metadata;
+          return String(meta?.recipientId || "") === String(recipientId);
+        } catch {
+          return false;
+        }
+      });
+    } catch {
+      return false;
+    }
+  }
+};
+
+const recordOfferConfirmEvent = async (attrs: {
+  leadId: string | null;
+  campaignId: string | null;
+  campaignName: string;
+  recipientId: string | null;
+  timestamp: Date;
+  metadataObj: Record<string, any>;
+}) => {
+  if (!sequelize.models.AttributionEvent) return;
+  const basePayload: Record<string, any> = {
+    id: crypto.randomUUID(),
+    leadId: attrs.leadId,
+    opportunityId: null,
+    channel: "EMAIL",
+    sourceType: "CAMPAIGN_OFFER_CONFIRM",
+    sourceName: attrs.campaignName,
+    campaignId: attrs.campaignId,
+    adId: null,
+    timestamp: attrs.timestamp,
+    metadata: JSON.stringify({
+      ...attrs.metadataObj,
+      recipientId: attrs.recipientId
+    })
+  };
+  try {
+    await sequelize.models.AttributionEvent.create({
+      ...basePayload,
+      sourceEntityId: attrs.recipientId
+    } as any);
+  } catch {
+    await sequelize.models.AttributionEvent.create(basePayload as any).catch(() => {});
+  }
+};
+
 export const getPublicOfferDetails = async (token: string) => {
   const payload = verifySignedOfferToken(token);
   if (!payload) {
@@ -2030,15 +2098,8 @@ export const getPublicOfferDetails = async (token: string) => {
     if (payload.l && sequelize.models.Lead) {
       lead = await sequelize.models.Lead.findByPk(payload.l).catch(() => null);
     }
-    if (payload.r && sequelize.models.AttributionEvent) {
-      const existingConfirm = await sequelize.models.AttributionEvent.findOne({
-        where: {
-          channel: "EMAIL",
-          sourceType: "CAMPAIGN_OFFER_CONFIRM",
-          sourceEntityId: String(payload.r)
-        }
-      }).catch(() => null);
-      if (existingConfirm) alreadyConfirmed = true;
+    if (await hasExistingOfferConfirmEvent(payload.r, payload.c)) {
+      alreadyConfirmed = true;
     }
   } catch {}
 
@@ -2480,24 +2541,15 @@ export const confirmPublicOfferInterest = async (
   }
 
   // Idempotency guard: avoid duplicate Deals/Quotes/Tasks on double clicks
-  if (payload.r && sequelize.models.AttributionEvent) {
-    const existingConfirm = await sequelize.models.AttributionEvent.findOne({
-      where: {
-        channel: "EMAIL",
-        sourceType: "CAMPAIGN_OFFER_CONFIRM",
-        sourceEntityId: String(payload.r)
-      }
-    }).catch(() => null);
-    if (existingConfirm) {
-      return {
-        success: true,
-        alreadyConfirmed: true,
-        dealCreated: false,
-        quoteCreated: false,
-        taskCreated: false,
-        message: "Your interest is already confirmed! Our team will reach out shortly."
-      };
-    }
+  if (await hasExistingOfferConfirmEvent(payload.r, payload.c)) {
+    return {
+      success: true,
+      alreadyConfirmed: true,
+      dealCreated: false,
+      quoteCreated: false,
+      taskCreated: false,
+      message: "Your interest is already confirmed! Our team will reach out shortly."
+    };
   }
 
   const rawRequested = Array.isArray(options?.selectedItems) ? options.selectedItems : [];
@@ -2539,31 +2591,24 @@ export const confirmPublicOfferInterest = async (
   const companyLabel = String(account?.name || lead?.company || payload.co || displayName).trim();
 
   // Log AttributionEvent for idempotency & campaign ROI reporting
-  if (sequelize.models.AttributionEvent) {
-    await sequelize.models.AttributionEvent.create({
-      id: crypto.randomUUID(),
-      leadId: lead?.id || null,
-      opportunityId: null,
-      channel: "EMAIL",
-      sourceType: "CAMPAIGN_OFFER_CONFIRM",
-      sourceName: campaignName,
-      sourceEntityId: payload.r || null,
-      campaignId: payload.c || null,
-      adId: null,
-      timestamp: now,
-      metadata: JSON.stringify({
-        event: "EMAIL_OFFER_CONFIRMED",
-        email: payload.e,
-        accountId: payload.a || null,
-        tag: payload.t || null,
-        preferredContact,
-        notes: notes || null,
-        selectedItems: resolvedLineItems,
-        estimatedTotal,
-        expiredFallback: offerState.isExpired
-      })
-    } as any).catch(() => {});
-  }
+  await recordOfferConfirmEvent({
+    leadId: lead?.id || null,
+    campaignId: payload.c || null,
+    campaignName,
+    recipientId: payload.r || null,
+    timestamp: now,
+    metadataObj: {
+      event: "EMAIL_OFFER_CONFIRMED",
+      email: payload.e,
+      accountId: payload.a || null,
+      tag: payload.t || null,
+      preferredContact,
+      notes: notes || null,
+      selectedItems: resolvedLineItems,
+      estimatedTotal,
+      expiredFallback: offerState.isExpired
+    }
+  });
 
   // Update Lead hot intent & optional WhatsApp consent
   if (lead) {
