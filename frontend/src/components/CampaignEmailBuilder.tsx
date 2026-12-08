@@ -484,11 +484,11 @@ export function CampaignEmailBuilder({
     const loadCatalog = async () => {
       setLoadingCatalog(true);
       try {
-        const res = await apiClient("/api/v1/price-book?isActive=true");
+        const res = await apiClient("/api/v1/price-book");
         if (res.ok && active) {
           const data = await res.json();
           if (Array.isArray(data)) {
-            setCatalogItems(data);
+            setCatalogItems(data.filter((item: any) => item?.isActive !== false));
           }
         }
       } catch {}
