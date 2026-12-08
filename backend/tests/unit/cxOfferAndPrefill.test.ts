@@ -536,7 +536,15 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
         JSON.stringify({
           theme: "dark_promo",
           featuredProducts: [{ productId: "prod-cabin-exp", promoPrice: 10000, promoBadge: "Flash" }],
-          blocks: [{ id: "p1", type: "poster", imageUrl: "https://cdn.example.com/sale.jpg", clickUrl: "https://x" }]
+          blocks: [
+            { id: "p1", type: "poster", imageUrl: "https://cdn.example.com/sale.jpg", clickUrl: "https://x" },
+            {
+              id: "t1",
+              type: "text",
+              heading: "Hi {{firstName}}, don't miss this exclusive offer!",
+              body: "Tap the poster above or click below to view details for {{company}}."
+            }
+          ]
         })
       ).toString("base64")} -->`,
       audienceFilter: null
@@ -580,6 +588,8 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
       assert.equal(details?.catalogProducts?.[0].effectivePrice, 15000);
       assert.equal(details?.catalogProducts?.[0].promoPrice, null);
       assert.equal(details?.heroBannerUrl, "https://cdn.example.com/sale.jpg");
+      assert.equal(details?.heroTitle, "Hi there, don't miss this exclusive offer!");
+      assert.equal(details?.heroSubtitle, null);
 
       // Server-side guard refuses expired promoPrice (10000) and charges standard unitPrice (15000)
       const res = await confirmPublicOfferInterest(token, {
@@ -638,7 +648,7 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
         id: "prod-bw-1",
         sku: "BOR-1",
         name: "Borewell Drilling",
-        description: "Deep well boring",
+        description: "Unit: running ft | Estimated Rate: ₹120",
         category: "Borewell & Water Treatment",
         unitPrice: 120,
         internalCost: 70,
@@ -675,6 +685,7 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
       const cat = await getPublicStorefrontCatalog();
       assert.equal(cat.products.length, 1);
       assert.deepEqual(cat.categories, ["Borewell & Water Treatment"]);
+      assert.equal(cat.products[0].description, "Unit: running ft");
       assert.equal((cat.products[0] as any).internalCost, undefined);
 
       const submitted = await submitPublicCatalogQuote({

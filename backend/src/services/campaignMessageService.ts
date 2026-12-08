@@ -442,7 +442,24 @@ const evaluateCampaignOfferState = (campaign?: any) => {
   return { isExpired: false, expiredReason: null, endsAt: endsAtIso };
 };
 
-const extractOfferPresentationFromMessage = (bodyHtml?: string | null) => {
+const resolveTemplateTextForOffer = (
+  raw: string,
+  context?: { firstName?: string; company?: string; campaignName?: string }
+) => {
+  return String(raw || "")
+    .replace(/\{\{\s*firstName\s*\}\}/gi, context?.firstName || "there")
+    .replace(/\{\{\s*company\s*\}\}/gi, context?.company || "your project")
+    .replace(/\{\{\s*campaignName\s*\}\}/gi, context?.campaignName || "this offer")
+    .replace(/\{\{[^}]+\}\}/g, "")
+    .replace(/\s+([,.!?])/g, "$1")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+};
+
+const extractOfferPresentationFromMessage = (
+  bodyHtml?: string | null,
+  context?: { firstName?: string; company?: string; campaignName?: string }
+) => {
   if (!bodyHtml) {
     return { heroBannerUrl: null as string | null, heroTitle: null as string | null, heroSubtitle: null as string | null };
   }
@@ -460,8 +477,11 @@ const extractOfferPresentationFromMessage = (bodyHtml?: string | null) => {
       rawPosterUrl && !rawPosterUrl.includes("{{") && !rawPosterUrl.startsWith("cid:")
         ? rawPosterUrl
         : null;
-    const rawTitle = firstText?.heading ? String(firstText.heading).replace(/\{\{[^}]+\}\}/g, "").trim() : "";
-    const rawSub = firstText?.body ? String(firstText.body).replace(/\{\{[^}]+\}\}/g, "").trim() : "";
+    const rawTitle = firstText?.heading ? resolveTemplateTextForOffer(String(firstText.heading), context) : "";
+    let rawSub = firstText?.body ? resolveTemplateTextForOffer(String(firstText.body), context) : "";
+    if (/^(tap the poster above|click the poster|click below)/i.test(rawSub)) {
+      rawSub = "";
+    }
     return {
       heroBannerUrl,
       heroTitle: rawTitle || null,
@@ -470,6 +490,13 @@ const extractOfferPresentationFromMessage = (bodyHtml?: string | null) => {
   } catch {
     return { heroBannerUrl: null as string | null, heroTitle: null as string | null, heroSubtitle: null as string | null };
   }
+};
+
+const sanitizePublicCatalogDescription = (raw?: string | null) => {
+  return String(raw || "")
+    .replace(/\s*\|\s*Estimated Rate:\s*[^\n|]+/gi, "")
+    .replace(/^Estimated Rate:\s*[^\n|]+\s*\|?\s*/gi, "")
+    .trim();
 };
 
 const toPublicCatalogDto = (entry: any, cfg?: PromotedProductConfig | null, forceStandardPrices = false) => {
@@ -485,7 +512,7 @@ const toPublicCatalogDto = (entry: any, cfg?: PromotedProductConfig | null, forc
     id: String(entry.id),
     sku: String(entry.sku || ""),
     name: String(entry.name || "Product"),
-    description: String(entry.description || ""),
+    description: sanitizePublicCatalogDescription(entry.description),
     category: String(entry.category || "General"),
     unitPrice: basePrice,
     promoPrice,
@@ -2015,8 +2042,19 @@ export const getPublicOfferDetails = async (token: string) => {
     }
   } catch {}
 
+  const firstName = String(lead?.firstName || payload.fn || "").trim();
+  const lastName = String(lead?.lastName || payload.ln || "").trim();
+  const fullName = [firstName, lastName].filter(Boolean).join(" ").trim();
+  const company = String(account?.name || lead?.company || payload.co || "").trim();
+  const phone = String(lead?.phone || account?.phone || payload.p || "").trim();
+  const resolvedCampaignName = String(campaign?.name || payload.cn || "Special Offer");
+
   const offerState = evaluateCampaignOfferState(campaign);
-  const presentation = extractOfferPresentationFromMessage(message?.bodyHtml);
+  const presentation = extractOfferPresentationFromMessage(message?.bodyHtml, {
+    firstName: firstName || undefined,
+    company: company || undefined,
+    campaignName: resolvedCampaignName
+  });
   const productConfigs = message
     ? extractFeaturedProductsFromMessage(message.bodyHtml, message.audienceFilter)
     : payload.fp || [];
@@ -2029,11 +2067,6 @@ export const getPublicOfferDetails = async (token: string) => {
     : await loadPublicCatalogProducts(effectiveConfigs, { forceStandardPrices: false });
   const fullCatalog = await loadAllPublicCatalogItems(promotedMap, offerState.isExpired);
 
-  const firstName = String(lead?.firstName || payload.fn || "").trim();
-  const lastName = String(lead?.lastName || payload.ln || "").trim();
-  const fullName = [firstName, lastName].filter(Boolean).join(" ").trim();
-  const company = String(account?.name || lead?.company || payload.co || "").trim();
-  const phone = String(lead?.phone || account?.phone || payload.p || "").trim();
   const waDigits = String(process.env.TWILIO_WHATSAPP_NUMBER || "").replace(/\D/g, "");
 
   return {
@@ -2044,7 +2077,7 @@ export const getPublicOfferDetails = async (token: string) => {
     expiredReason: offerState.expiredReason,
     endsAt: offerState.endsAt,
     campaignId: payload.c || null,
-    campaignName: String(campaign?.name || payload.cn || "Special Offer"),
+    campaignName: resolvedCampaignName,
     campaignCode: String(campaign?.code || payload.cc || ""),
     currency: String(campaign?.currency || "INR"),
     heroBannerUrl: presentation.heroBannerUrl,

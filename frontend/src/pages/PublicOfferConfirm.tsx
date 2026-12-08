@@ -19,7 +19,8 @@ import {
   Layers,
   Tag,
   Trash2,
-  Store
+  Store,
+  ChevronDown
 } from "lucide-react";
 
 interface PromotedProductDto {
@@ -85,6 +86,8 @@ export default function PublicOfferConfirm() {
   const [searchQuery, setSearchQuery] = useState("");
   const [bagOpen, setBagOpen] = useState(false);
   const [forceCatalogView, setForceCatalogView] = useState(false);
+  const [catMenuOpen, setCatMenuOpen] = useState(false);
+  const [catSearch, setCatSearch] = useState("");
 
   // Guest info fields when visiting /catalog without a token
   const [guestFullName, setGuestFullName] = useState("");
@@ -672,8 +675,8 @@ export default function PublicOfferConfirm() {
           <div className="flex items-center gap-3">
             {!isCatalogOnly && customer?.email && (
               <span className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-[11px] font-medium text-slate-300">
-                <Mail className="w-3 h-3 text-emerald-400" />
-                <span className="max-w-[160px] truncate">{customer.email}</span>
+                <Mail className="w-3 h-3 text-emerald-400 shrink-0" />
+                <span className="max-w-[220px] truncate">{customer.email}</span>
               </span>
             )}
             <button
@@ -690,48 +693,142 @@ export default function PublicOfferConfirm() {
           </div>
         </div>
 
-        {/* Category Filter Strip (Just like Storefront Collections) */}
+        {/* Clean Storefront Category Bar (No 45-tab horizontal overflow) */}
         <div className="bg-slate-900/95 border-t border-slate-800/80">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar text-xs font-bold">
-            {!isExpired && featuredProducts.length > 0 && (
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3 text-xs font-bold flex-wrap">
+            <div className="flex items-center gap-2 flex-wrap">
+              {!isExpired && featuredProducts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("featured");
+                    setCatMenuOpen(false);
+                  }}
+                  className={`px-3.5 py-1.5 rounded-full whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition-all ${
+                    activeTab === "featured"
+                      ? "bg-emerald-500 text-slate-950 shadow-xs"
+                      : "text-slate-300 hover:bg-slate-800"
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Featured Deals ({featuredProducts.length})</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setActiveTab("featured")}
-                className={`px-3.5 py-1.5 rounded-full whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition-all ${
-                  activeTab === "featured"
-                    ? "bg-emerald-500 text-slate-950 shadow-xs"
-                    : "text-slate-300 hover:bg-slate-800"
-                }`}
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Featured Deals ({featuredProducts.length})</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setActiveTab("all")}
-              className={`px-3.5 py-1.5 rounded-full whitespace-nowrap cursor-pointer transition-all ${
-                activeTab === "all"
-                  ? "bg-white text-slate-950 shadow-xs"
-                  : "text-slate-300 hover:bg-slate-800"
-              }`}
-            >
-              All Catalog ({catalogProducts.length || featuredProducts.length})
-            </button>
-            {categories.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setActiveTab(cat)}
+                onClick={() => {
+                  setActiveTab("all");
+                  setCatMenuOpen(false);
+                }}
                 className={`px-3.5 py-1.5 rounded-full whitespace-nowrap cursor-pointer transition-all ${
-                  activeTab === cat
+                  activeTab === "all"
                     ? "bg-white text-slate-950 shadow-xs"
                     : "text-slate-300 hover:bg-slate-800"
                 }`}
               >
-                {cat}
+                All Catalog ({catalogProducts.length || featuredProducts.length})
               </button>
-            ))}
+              {(() => {
+                const featuredCats = Array.from(
+                  new Set(featuredProducts.map((p) => p.category).filter(Boolean))
+                );
+                const topDirect =
+                  !isExpired && featuredCats.length > 0
+                    ? featuredCats.slice(0, 3)
+                    : categories.slice(0, 3);
+                if (
+                  activeTab !== "featured" &&
+                  activeTab !== "all" &&
+                  !topDirect.includes(activeTab)
+                ) {
+                  topDirect.push(activeTab);
+                }
+                return topDirect.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(cat);
+                      setCatMenuOpen(false);
+                    }}
+                    className={`hidden sm:inline-flex px-3.5 py-1.5 rounded-full whitespace-nowrap cursor-pointer transition-all ${
+                      activeTab === cat
+                        ? "bg-white text-slate-950 shadow-xs"
+                        : "text-slate-300 hover:bg-slate-800"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ));
+              })()}
+            </div>
+
+            {categories.length > 0 && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setCatMenuOpen((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border cursor-pointer transition-colors ${
+                    catMenuOpen
+                      ? "bg-slate-800 border-emerald-500 text-white"
+                      : "bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800"
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Browse Categories ({categories.length})</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${catMenuOpen ? "rotate-180" : ""}`}
+                  />
+                </button>
+
+                {catMenuOpen && (
+                  <div className="absolute right-0 mt-2 w-72 sm:w-80 bg-white text-slate-900 rounded-2xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
+                    <div className="p-2.5 border-b border-slate-100 bg-slate-50">
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                        <input
+                          type="text"
+                          value={catSearch}
+                          onChange={(e) => setCatSearch(e.target.value)}
+                          placeholder="Filter categories..."
+                          className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                    </div>
+                    <div className="max-h-72 overflow-y-auto p-1.5 space-y-0.5">
+                      {categories
+                        .filter((cat) =>
+                          cat.toLowerCase().includes(catSearch.trim().toLowerCase())
+                        )
+                        .map((cat) => {
+                          const count = catalogProducts.filter((p) => p.category === cat).length;
+                          const isActiveCat = activeTab === cat;
+                          return (
+                            <button
+                              key={cat}
+                              type="button"
+                              onClick={() => {
+                                setActiveTab(cat);
+                                setCatMenuOpen(false);
+                              }}
+                              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs font-semibold cursor-pointer ${
+                                isActiveCat
+                                  ? "bg-emerald-50 text-emerald-800 font-bold"
+                                  : "text-slate-700 hover:bg-slate-100"
+                              }`}
+                            >
+                              <span className="truncate pr-2">{cat}</span>
+                              <span className="text-[11px] text-slate-400 font-bold shrink-0">
+                                {count}
+                              </span>
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </header>
