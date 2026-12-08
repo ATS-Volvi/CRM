@@ -407,7 +407,97 @@ export const extractFeaturedProductsFromMessage = (
   return out;
 };
 
-const loadPublicCatalogProducts = async (configs: PromotedProductConfig[]) => {
+const evaluateCampaignOfferState = (campaign?: any) => {
+  if (!campaign) {
+    return { isExpired: false, expiredReason: null as string | null, endsAt: null as string | null };
+  }
+  const statusLower = String(campaign.status || "").trim().toLowerCase();
+  const endedStatuses = new Set(["completed", "paused", "cancelled", "canceled", "ended", "archived", "closed"]);
+  let endsAtIso: string | null = null;
+  if (campaign.endDate) {
+    const parsedEnd = new Date(campaign.endDate);
+    if (!Number.isNaN(parsedEnd.getTime())) {
+      // Treat date-only endDate as valid through end of that day UTC
+      const endOfDay = new Date(parsedEnd);
+      if (endOfDay.getUTCHours() === 0 && endOfDay.getUTCMinutes() === 0 && endOfDay.getUTCSeconds() === 0) {
+        endOfDay.setUTCHours(23, 59, 59, 999);
+      }
+      endsAtIso = endOfDay.toISOString();
+      if (Date.now() > endOfDay.getTime()) {
+        return {
+          isExpired: true,
+          expiredReason: `Promotional campaign ended on ${parsedEnd.toISOString().slice(0, 10)}.`,
+          endsAt: endsAtIso
+        };
+      }
+    }
+  }
+  if (endedStatuses.has(statusLower)) {
+    return {
+      isExpired: true,
+      expiredReason: `This campaign is currently ${campaign.status}.`,
+      endsAt: endsAtIso
+    };
+  }
+  return { isExpired: false, expiredReason: null, endsAt: endsAtIso };
+};
+
+const extractOfferPresentationFromMessage = (bodyHtml?: string | null) => {
+  if (!bodyHtml) {
+    return { heroBannerUrl: null as string | null, heroTitle: null as string | null, heroSubtitle: null as string | null };
+  }
+  const markerMatch = String(bodyHtml).match(/<!--\s*NEXUS_EMAIL_BUILDER_V1:([A-Za-z0-9+/=]+)\s*-->/);
+  if (!markerMatch || !markerMatch[1]) {
+    return { heroBannerUrl: null as string | null, heroTitle: null as string | null, heroSubtitle: null as string | null };
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(markerMatch[1], "base64").toString("utf8"));
+    const blocks = Array.isArray(parsed?.blocks) ? parsed.blocks : [];
+    const firstPoster = blocks.find((b: any) => b?.type === "poster" && String(b?.imageUrl || "").trim());
+    const firstText = blocks.find((b: any) => b?.type === "text" && (String(b?.heading || "").trim() || String(b?.body || "").trim()));
+    const rawPosterUrl = firstPoster ? String(firstPoster.imageUrl).trim() : "";
+    const heroBannerUrl =
+      rawPosterUrl && !rawPosterUrl.includes("{{") && !rawPosterUrl.startsWith("cid:")
+        ? rawPosterUrl
+        : null;
+    const rawTitle = firstText?.heading ? String(firstText.heading).replace(/\{\{[^}]+\}\}/g, "").trim() : "";
+    const rawSub = firstText?.body ? String(firstText.body).replace(/\{\{[^}]+\}\}/g, "").trim() : "";
+    return {
+      heroBannerUrl,
+      heroTitle: rawTitle || null,
+      heroSubtitle: rawSub || null
+    };
+  } catch {
+    return { heroBannerUrl: null as string | null, heroTitle: null as string | null, heroSubtitle: null as string | null };
+  }
+};
+
+const toPublicCatalogDto = (entry: any, cfg?: PromotedProductConfig | null, forceStandardPrices = false) => {
+  const basePrice = Number(entry.unitPrice) || 0;
+  const hasPromo =
+    !forceStandardPrices &&
+    cfg &&
+    cfg.promoPrice !== null &&
+    cfg.promoPrice !== undefined &&
+    Number.isFinite(Number(cfg.promoPrice));
+  const promoPrice = hasPromo ? Number(cfg!.promoPrice) : null;
+  return {
+    id: String(entry.id),
+    sku: String(entry.sku || ""),
+    name: String(entry.name || "Product"),
+    description: String(entry.description || ""),
+    category: String(entry.category || "General"),
+    unitPrice: basePrice,
+    promoPrice,
+    effectivePrice: promoPrice !== null ? promoPrice : basePrice,
+    promoBadge: !forceStandardPrices ? cfg?.promoBadge || null : null
+  };
+};
+
+const loadPublicCatalogProducts = async (
+  configs: PromotedProductConfig[],
+  options?: { forceStandardPrices?: boolean }
+) => {
   if (!configs || configs.length === 0 || !sequelize.models.PriceBookEntry) {
     return [];
   }
@@ -421,6 +511,7 @@ const loadPublicCatalogProducts = async (configs: PromotedProductConfig[]) => {
   const byId = new Map<string, any>();
   for (const row of rows) {
     const plain = typeof row.toJSON === "function" ? row.toJSON() : row;
+    if (plain.isActive === false) continue;
     byId.set(String(plain.id), plain);
   }
 
@@ -428,22 +519,37 @@ const loadPublicCatalogProducts = async (configs: PromotedProductConfig[]) => {
   for (const cfg of configs) {
     const entry = byId.get(cfg.productId);
     if (!entry) continue;
-    const basePrice = Number(entry.unitPrice) || 0;
-    const effectivePrice =
-      cfg.promoPrice !== null && cfg.promoPrice !== undefined ? Number(cfg.promoPrice) : basePrice;
-    ordered.push({
-      id: String(entry.id),
-      sku: String(entry.sku || ""),
-      name: String(entry.name || "Product"),
-      description: String(entry.description || ""),
-      category: String(entry.category || "General"),
-      unitPrice: basePrice,
-      promoPrice: cfg.promoPrice !== null && cfg.promoPrice !== undefined ? Number(cfg.promoPrice) : null,
-      effectivePrice,
-      promoBadge: cfg.promoBadge || null
-    });
+    ordered.push(toPublicCatalogDto(entry, cfg, Boolean(options?.forceStandardPrices)));
   }
   return ordered;
+};
+
+const loadAllPublicCatalogItems = async (
+  promotedById?: Map<string, PromotedProductConfig>,
+  forceStandardPrices = false
+) => {
+  if (!sequelize.models.PriceBookEntry) {
+    return { products: [] as any[], categories: [] as string[] };
+  }
+  const rows = (await sequelize.models.PriceBookEntry.findAll({
+    order: [["category", "ASC"], ["name", "ASC"]]
+  }).catch(() => [])) as any[];
+
+  const products: any[] = [];
+  const catSet = new Set<string>();
+  for (const row of rows) {
+    const plain = typeof row.toJSON === "function" ? row.toJSON() : row;
+    if (plain.isActive === false) continue;
+    const cfg = promotedById?.get(String(plain.id)) || null;
+    const dto = toPublicCatalogDto(plain, cfg, forceStandardPrices);
+    products.push(dto);
+    if (dto.category) catSet.add(dto.category);
+  }
+
+  return {
+    products,
+    categories: Array.from(catSet).sort((a, b) => a.localeCompare(b))
+  };
 };
 
 export const createSignedOfferToken = (payload: SignedOfferTokenPayload): string => {
@@ -1909,11 +2015,19 @@ export const getPublicOfferDetails = async (token: string) => {
     }
   } catch {}
 
+  const offerState = evaluateCampaignOfferState(campaign);
+  const presentation = extractOfferPresentationFromMessage(message?.bodyHtml);
   const productConfigs = message
     ? extractFeaturedProductsFromMessage(message.bodyHtml, message.audienceFilter)
     : payload.fp || [];
   const effectiveConfigs = productConfigs.length > 0 ? productConfigs : payload.fp || [];
-  const products = await loadPublicCatalogProducts(effectiveConfigs);
+  const promotedMap = new Map<string, PromotedProductConfig>(
+    effectiveConfigs.map((cfg) => [cfg.productId, cfg])
+  );
+  const products = offerState.isExpired
+    ? []
+    : await loadPublicCatalogProducts(effectiveConfigs, { forceStandardPrices: false });
+  const fullCatalog = await loadAllPublicCatalogItems(promotedMap, offerState.isExpired);
 
   const firstName = String(lead?.firstName || payload.fn || "").trim();
   const lastName = String(lead?.lastName || payload.ln || "").trim();
@@ -1926,14 +2040,22 @@ export const getPublicOfferDetails = async (token: string) => {
     valid: true,
     isPreview: Boolean(payload.pr),
     alreadyConfirmed,
+    isExpired: offerState.isExpired,
+    expiredReason: offerState.expiredReason,
+    endsAt: offerState.endsAt,
     campaignId: payload.c || null,
     campaignName: String(campaign?.name || payload.cn || "Special Offer"),
     campaignCode: String(campaign?.code || payload.cc || ""),
     currency: String(campaign?.currency || "INR"),
+    heroBannerUrl: presentation.heroBannerUrl,
+    heroTitle: presentation.heroTitle,
+    heroSubtitle: presentation.heroSubtitle,
     interestTag: payload.t || "",
     isExistingCustomer: Boolean(payload.a || payload.k || (lead && ["CONVERTED", "WON"].includes(String(lead.status || "").toUpperCase()))),
     whatsappBusinessNumber: waDigits || undefined,
     products,
+    catalogProducts: fullCatalog.products,
+    categories: fullCatalog.categories,
     customer: {
       firstName,
       lastName,
@@ -1945,10 +2067,313 @@ export const getPublicOfferDetails = async (token: string) => {
   };
 };
 
+export const getPublicStorefrontCatalog = async () => {
+  const fullCatalog = await loadAllPublicCatalogItems(undefined, true);
+  const waDigits = String(process.env.TWILIO_WHATSAPP_NUMBER || "").replace(/\D/g, "");
+  return {
+    brandName: process.env.COMPANY_NAME || "FACE",
+    currency: process.env.DEFAULT_CURRENCY || "SAR",
+    whatsappBusinessNumber: waDigits || undefined,
+    categories: fullCatalog.categories,
+    products: fullCatalog.products
+  };
+};
+
 export interface SelectedOfferItemInput {
   productId: string;
   quantity: number;
 }
+
+type ResolvedOfferLineItem = {
+  productId: string;
+  sku: string;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+};
+
+const resolveSelectedCatalogLineItems = async (
+  rawRequested: SelectedOfferItemInput[],
+  configByProductId?: Map<string, PromotedProductConfig>,
+  forceStandardPrices = false
+): Promise<ResolvedOfferLineItem[]> => {
+  const out: ResolvedOfferLineItem[] = [];
+  if (!Array.isArray(rawRequested) || rawRequested.length === 0 || !sequelize.models.PriceBookEntry) {
+    return out;
+  }
+  const requestedIds = rawRequested.map((i) => String(i?.productId || "").trim()).filter(Boolean);
+  if (requestedIds.length === 0) return out;
+
+  const dbEntries = (await sequelize.models.PriceBookEntry.findAll({
+    where: { id: { [Op.in]: requestedIds } }
+  }).catch(() => [])) as any[];
+  const entryMap = new Map<string, any>();
+  for (const e of dbEntries) {
+    const plain = typeof e.toJSON === "function" ? e.toJSON() : e;
+    if (plain.isActive === false) continue;
+    entryMap.set(String(plain.id), plain);
+  }
+  for (const reqItem of rawRequested) {
+    const pid = String(reqItem?.productId || "").trim();
+    const entry = entryMap.get(pid);
+    if (!entry) continue;
+    const qty = Math.min(10000, Math.max(1, Math.floor(Number(reqItem.quantity) || 1)));
+    const cfg = configByProductId?.get(pid);
+    // Server-side guard: never honor promoPrice unless actively promoted and unexpired
+    const unitPrice =
+      !forceStandardPrices && cfg?.promoPrice !== null && cfg?.promoPrice !== undefined
+        ? Number(cfg.promoPrice)
+        : Number(entry.unitPrice) || 0;
+    out.push({
+      productId: pid,
+      sku: String(entry.sku || ""),
+      name: String(entry.name || "Product"),
+      quantity: qty,
+      unitPrice,
+      totalPrice: Number((qty * unitPrice).toFixed(2))
+    });
+  }
+  return out;
+};
+
+const persistPublicQuoteOutcome = async (params: {
+  now: Date;
+  lead: any;
+  account: any;
+  accountId?: string | null;
+  campaignId?: string | null;
+  campaignName: string;
+  currencyCode: string;
+  ownerId: string | null;
+  displayName: string;
+  companyLabel: string;
+  email: string;
+  phone?: string;
+  topicLabel: string;
+  preferredContact: string;
+  notes: string;
+  resolvedLineItems: ResolvedOfferLineItem[];
+  sourceType: "CAMPAIGN_MESSAGE" | "PUBLIC_CATALOG";
+  activityPrefix: string;
+}) => {
+  const {
+    now,
+    lead,
+    account,
+    accountId,
+    campaignId,
+    campaignName,
+    currencyCode,
+    ownerId,
+    displayName,
+    companyLabel,
+    email,
+    phone,
+    topicLabel,
+    preferredContact,
+    notes,
+    resolvedLineItems,
+    sourceType,
+    activityPrefix
+  } = params;
+
+  const estimatedTotal = Number(
+    resolvedLineItems.reduce((sum, item) => sum + item.totalPrice, 0).toFixed(2)
+  );
+  const itemizedSummary = resolvedLineItems.map((i) => `${i.quantity}x ${i.name}`).join(", ");
+  const targetAccountId = account?.id || accountId || null;
+
+  if (sequelize.models.Activity && (lead?.id || targetAccountId)) {
+    await sequelize.models.Activity.create({
+      id: crypto.randomUUID(),
+      leadId: lead?.id || null,
+      customerId: targetAccountId,
+      type: "EMAIL_CLICKED",
+      title: `${activityPrefix}: ${topicLabel.slice(0, 120)}`,
+      notes: `${displayName} (${companyLabel}) requested quote/follow-up via ${
+        sourceType === "PUBLIC_CATALOG" ? "public storefront catalog" : "campaign showcase"
+      }. Preferred follow-up: ${preferredContact}.${
+        itemizedSummary ? ` Items: ${itemizedSummary} (Est. Total: ${estimatedTotal}).` : ""
+      }${notes ? ` Customer note: "${notes}"` : ""}`,
+      direction: "inbound",
+      isCompleted: true,
+      createdById: ownerId
+    } as any).catch(() => {});
+  }
+
+  let taskCreated = false;
+  if (sequelize.models.Task) {
+    const due = new Date(now.getTime() + 4 * 60 * 60 * 1000);
+    await sequelize.models.Task.create({
+      id: crypto.randomUUID(),
+      title: `Offer Confirmed: ${companyLabel} — ${topicLabel}`.slice(0, 240),
+      description: `${displayName} (${email}${phone ? ` / ${phone}` : ""}) submitted interest on "${campaignName}". Preferred channel: ${preferredContact}.${
+        itemizedSummary ? `\nSelected Products: ${itemizedSummary}\nEstimated Total: ${estimatedTotal}` : ""
+      }${notes ? `\nCustomer Note: ${notes}` : ""}`,
+      priority: "High",
+      dueDate: due,
+      status: "Pending",
+      ownerId,
+      leadId: lead?.id || null,
+      customerId: targetAccountId
+    } as any)
+      .then(() => {
+        taskCreated = true;
+      })
+      .catch(() => {});
+  }
+
+  let dealCreated = false;
+  let quoteCreated = false;
+  let createdDealId: string | null = null;
+  if (sequelize.models.Deal && (targetAccountId || lead?.id)) {
+    let stageId: string | null = null;
+    if (sequelize.models.PipelineStage) {
+      const firstStage = (await sequelize.models.PipelineStage.findOne({
+        order: [["order", "ASC"]]
+      }).catch(() => null)) as any;
+      if (firstStage?.id) stageId = String(firstStage.id);
+    }
+    const dealId = crypto.randomUUID();
+    await sequelize.models.Deal.create({
+      id: dealId,
+      name: `${companyLabel} — ${topicLabel}`.slice(0, 240),
+      amount: estimatedTotal,
+      status: "OPEN",
+      stageId,
+      leadId: lead?.id || null,
+      accountId: targetAccountId,
+      customerId: targetAccountId,
+      ownerId,
+      originalOwnerId: ownerId,
+      campaignId: campaignId || null,
+      sourceType,
+      sourceChannel: sourceType === "PUBLIC_CATALOG" ? "WEBSITE" : "EMAIL",
+      sourceName: campaignName,
+      currentActivity: itemizedSummary
+        ? `Showcase Selected: ${itemizedSummary.slice(0, 180)}`
+        : `1-Click Offer Confirmed (${topicLabel.slice(0, 180)})`,
+      nextAction: `Contact ${displayName} via ${preferredContact}`,
+      nextActionDue: new Date(now.getTime() + 24 * 60 * 60 * 1000)
+    } as any)
+      .then(() => {
+        dealCreated = true;
+        createdDealId = dealId;
+      })
+      .catch(() => {});
+  }
+
+  if (
+    resolvedLineItems.length > 0 &&
+    createdDealId &&
+    sequelize.models.Quote &&
+    sequelize.models.QuoteLineItem
+  ) {
+    try {
+      const quoteId = crypto.randomUUID();
+      const quoteNumber = `Q-CMP-${Date.now().toString().slice(-6)}`;
+      await sequelize.models.Quote.create({
+        id: quoteId,
+        dealId: createdDealId,
+        quoteNumber,
+        status: "Draft",
+        totalAmount: estimatedTotal,
+        version: 1
+      } as any);
+      for (let idx = 0; idx < resolvedLineItems.length; idx++) {
+        const li = resolvedLineItems[idx];
+        await sequelize.models.QuoteLineItem.create({
+          id: crypto.randomUUID(),
+          quoteId,
+          productId: li.productId,
+          catalogItemId: li.productId,
+          quantity: li.quantity,
+          unitPrice: li.unitPrice,
+          totalPrice: li.totalPrice,
+          totalAmount: li.totalPrice,
+          description: li.name,
+          sortOrder: idx + 1
+        } as any);
+      }
+      quoteCreated = true;
+    } catch {}
+  }
+
+  if (sequelize.models.Notification && ownerId) {
+    await sequelize.models.Notification.create({
+      id: crypto.randomUUID(),
+      userId: ownerId,
+      type: "campaign_click",
+      severity: "ACTION_REQUIRED",
+      title: `🤝 Offer Confirmed: ${displayName} (${companyLabel})`,
+      message: `${displayName} requested ${
+        itemizedSummary ? `${itemizedSummary} (${currencyCode} ${estimatedTotal.toLocaleString()})` : `"${topicLabel}"`
+      } via ${preferredContact}.${notes ? ` Note: "${notes}"` : ""} Follow up right away!`,
+      link: targetAccountId ? `/accounts/${targetAccountId}` : lead?.id ? `/leads/${lead.id}` : "/opportunities",
+      entityType: targetAccountId ? "Account" : lead?.id ? "Lead" : "Campaign",
+      entityId: targetAccountId || lead?.id || campaignId || null,
+      source: sourceType === "PUBLIC_CATALOG" ? "STOREFRONT" : "CAMPAIGN",
+      isRead: false
+    } as any).catch(() => {});
+  }
+
+  return {
+    dealCreated,
+    quoteCreated,
+    taskCreated,
+    estimatedTotal,
+    selectedCount: resolvedLineItems.reduce((sum, i) => sum + i.quantity, 0)
+  };
+};
+
+const findOrCreateFallbackLead = async (input: {
+  email: string;
+  firstName?: string;
+  lastName?: string;
+  company?: string;
+  phone?: string;
+  source: string;
+  campaignId?: string | null;
+}): Promise<any> => {
+  if (!sequelize.models.Lead) return null;
+  const emailClean = String(input.email || "").trim().toLowerCase();
+  if (!emailClean) return null;
+  let lead = await sequelize.models.Lead.findOne({ where: { email: emailClean } }).catch(() => null);
+  if (!lead) {
+    const first = String(input.firstName || emailClean.split("@")[0] || "Customer").trim().slice(0, 80);
+    const last = String(input.lastName || "Inquiry").trim().slice(0, 80);
+    lead = await sequelize.models.Lead.create({
+      id: crypto.randomUUID(),
+      firstName: first,
+      lastName: last,
+      email: emailClean,
+      company: input.company ? String(input.company).trim() : null,
+      phone: input.phone ? String(input.phone).trim() : null,
+      status: "QUALIFIED",
+      source: input.source,
+      campaignId: input.campaignId || null,
+      leadScore: 85,
+      temperature: "Hot"
+    } as any).catch(() => null);
+  }
+  return lead;
+};
+
+const resolveDefaultOwnerId = async (lead?: any, accountId?: string | null): Promise<string | null> => {
+  let ownerId: string | null =
+    (lead?.assignedToId ? String(lead.assignedToId) : null) ||
+    (await resolveAccountOwnerId(accountId || undefined)) ||
+    null;
+  if (!ownerId && sequelize.models.User) {
+    const fallbackManager = (await sequelize.models.User.findOne({
+      where: { role: { [Op.in]: ["sales_manager", "admin", "manager"] } },
+      order: [["createdAt", "ASC"]]
+    }).catch(() => null)) as any;
+    if (fallbackManager?.id) ownerId = String(fallbackManager.id);
+  }
+  return ownerId;
+};
 
 export const confirmPublicOfferInterest = async (
   token: string,
@@ -2006,6 +2431,21 @@ export const confirmPublicOfferInterest = async (
     lead = await sequelize.models.Lead.findByPk(payload.l).catch(() => null);
   }
 
+  const offerState = evaluateCampaignOfferState(campaign);
+
+  // If sent via Manual Emails / external list with no linked Lead or Account yet, find or create Lead so Deal & Quote work
+  if (!lead && !account && !payload.a && payload.e) {
+    lead = await findOrCreateFallbackLead({
+      email: payload.e,
+      firstName: payload.fn,
+      lastName: payload.ln,
+      company: payload.co,
+      phone: payload.p,
+      source: "Campaign Offer",
+      campaignId: payload.c || null
+    });
+  }
+
   // Idempotency guard: avoid duplicate Deals/Quotes/Tasks on double clicks
   if (payload.r && sequelize.models.AttributionEvent) {
     const existingConfirm = await sequelize.models.AttributionEvent.findOne({
@@ -2027,7 +2467,6 @@ export const confirmPublicOfferInterest = async (
     }
   }
 
-  // Resolve authoritative PriceBook prices for any customer-selected items (never trust client price)
   const rawRequested = Array.isArray(options?.selectedItems) ? options.selectedItems : [];
   const promoConfigs = message
     ? extractFeaturedProductsFromMessage(message.bodyHtml, message.audienceFilter)
@@ -2036,55 +2475,15 @@ export const confirmPublicOfferInterest = async (
   const configByProductId = new Map<string, PromotedProductConfig>(
     effectiveConfigs.map((c) => [c.productId, c])
   );
-
-  let resolvedLineItems: Array<{
-    productId: string;
-    sku: string;
-    name: string;
-    quantity: number;
-    unitPrice: number;
-    totalPrice: number;
-  }> = [];
-
-  if (rawRequested.length > 0 && sequelize.models.PriceBookEntry) {
-    const requestedIds = rawRequested.map((i) => String(i?.productId || "").trim()).filter(Boolean);
-    if (requestedIds.length > 0) {
-      const dbEntries = (await sequelize.models.PriceBookEntry.findAll({
-        where: { id: { [Op.in]: requestedIds } }
-      }).catch(() => [])) as any[];
-      const entryMap = new Map<string, any>();
-      for (const e of dbEntries) {
-        const plain = typeof e.toJSON === "function" ? e.toJSON() : e;
-        entryMap.set(String(plain.id), plain);
-      }
-      for (const reqItem of rawRequested) {
-        const pid = String(reqItem?.productId || "").trim();
-        const entry = entryMap.get(pid);
-        if (!entry) continue;
-        const qty = Math.min(10000, Math.max(1, Math.floor(Number(reqItem.quantity) || 1)));
-        const cfg = configByProductId.get(pid);
-        const unitPrice =
-          cfg?.promoPrice !== null && cfg?.promoPrice !== undefined
-            ? Number(cfg.promoPrice)
-            : Number(entry.unitPrice) || 0;
-        resolvedLineItems.push({
-          productId: pid,
-          sku: String(entry.sku || ""),
-          name: String(entry.name || "Product"),
-          quantity: qty,
-          unitPrice,
-          totalPrice: Number((qty * unitPrice).toFixed(2))
-        });
-      }
-    }
-  }
-
+  const resolvedLineItems = await resolveSelectedCatalogLineItems(
+    rawRequested,
+    configByProductId,
+    offerState.isExpired
+  );
   const estimatedTotal = Number(
     resolvedLineItems.reduce((sum, item) => sum + item.totalPrice, 0).toFixed(2)
   );
-  const itemizedSummary = resolvedLineItems
-    .map((i) => `${i.quantity}x ${i.name}`)
-    .join(", ");
+  const itemizedSummary = resolvedLineItems.map((i) => `${i.quantity}x ${i.name}`).join(", ");
 
   // Mark recipient clicked if not yet stamped
   if (payload.r && sequelize.models.CampaignRecipient) {
@@ -2096,19 +2495,7 @@ export const confirmPublicOfferInterest = async (
     }
   }
 
-  // Find assigned Account Owner / Sales Rep
-  let ownerId: string | null =
-    (lead?.assignedToId ? String(lead.assignedToId) : null) ||
-    (await resolveAccountOwnerId(payload.a)) ||
-    null;
-  if (!ownerId && sequelize.models.User) {
-    const fallbackManager = (await sequelize.models.User.findOne({
-      where: { role: { [Op.in]: ["sales_manager", "admin", "manager"] } },
-      order: [["createdAt", "ASC"]]
-    }).catch(() => null)) as any;
-    if (fallbackManager?.id) ownerId = String(fallbackManager.id);
-  }
-
+  const ownerId = await resolveDefaultOwnerId(lead, payload.a);
   const campaignName = String(campaign?.name || payload.cn || "Campaign Offer");
   const topicLabel = itemizedSummary || payload.t || campaignName;
   const displayName =
@@ -2139,7 +2526,8 @@ export const confirmPublicOfferInterest = async (
         preferredContact,
         notes: notes || null,
         selectedItems: resolvedLineItems,
-        estimatedTotal
+        estimatedTotal,
+        expiredFallback: offerState.isExpired
       })
     } as any).catch(() => {});
   }
@@ -2153,158 +2541,124 @@ export const confirmPublicOfferInterest = async (
       lead.whatsappConsentSource = "campaign_offer_confirm";
       lead.whatsappConsentAt = now;
     }
-    await lead.save().catch(() => {});
+    if (typeof lead.save === "function") await lead.save().catch(() => {});
   }
 
-  // Log Activity on Lead or Account
-  if (sequelize.models.Activity && (lead?.id || account?.id || payload.a)) {
-    await sequelize.models.Activity.create({
-      id: crypto.randomUUID(),
-      leadId: lead?.id || null,
-      customerId: account?.id || payload.a || null,
-      type: "EMAIL_CLICKED",
-      title: `Campaign Offer Confirmed: ${topicLabel.slice(0, 120)}`,
-      notes: `${displayName} (${companyLabel}) requested quote/follow-up via campaign showcase. Preferred follow-up: ${preferredContact}.${
-        itemizedSummary ? ` Items: ${itemizedSummary} (Est. Total: ${estimatedTotal}).` : ""
-      }${notes ? ` Customer note: "${notes}"` : ""}`,
-      direction: "inbound",
-      isCompleted: true,
-      createdById: ownerId
-    } as any).catch(() => {});
-  }
-
-  // Create High-Priority Follow-Up Task
-  let taskCreated = false;
-  if (sequelize.models.Task) {
-    const due = new Date(now.getTime() + 4 * 60 * 60 * 1000);
-    await sequelize.models.Task.create({
-      id: crypto.randomUUID(),
-      title: `Offer Confirmed: ${companyLabel} — ${topicLabel}`.slice(0, 240),
-      description: `${displayName} (${payload.e}${payload.p ? ` / ${payload.p}` : ""}) submitted interest on campaign "${campaignName}". Preferred channel: ${preferredContact}.${
-        itemizedSummary ? `\nSelected Products: ${itemizedSummary}\nEstimated Total: ${estimatedTotal}` : ""
-      }${notes ? `\nCustomer Note: ${notes}` : ""}`,
-      priority: "High",
-      dueDate: due,
-      status: "Pending",
-      ownerId,
-      leadId: lead?.id || null,
-      customerId: account?.id || payload.a || null
-    } as any)
-      .then(() => {
-        taskCreated = true;
-      })
-      .catch(() => {});
-  }
-
-  // Create Open Expansion/Renewal Deal + Draft Quote with Line Items when available
-  let dealCreated = false;
-  let quoteCreated = false;
-  let createdDealId: string | null = null;
-  if (sequelize.models.Deal && (account?.id || payload.a || lead?.id)) {
-    let stageId: string | null = null;
-    if (sequelize.models.PipelineStage) {
-      const firstStage = (await sequelize.models.PipelineStage.findOne({
-        order: [["order", "ASC"]]
-      }).catch(() => null)) as any;
-      if (firstStage?.id) stageId = String(firstStage.id);
-    }
-    const dealId = crypto.randomUUID();
-    await sequelize.models.Deal.create({
-      id: dealId,
-      name: `${companyLabel} — ${topicLabel}`.slice(0, 240),
-      amount: estimatedTotal,
-      status: "OPEN",
-      stageId,
-      leadId: lead?.id || null,
-      accountId: account?.id || payload.a || null,
-      customerId: account?.id || payload.a || null,
-      ownerId,
-      originalOwnerId: ownerId,
-      campaignId: payload.c || null,
-      sourceType: "CAMPAIGN_MESSAGE",
-      sourceChannel: "EMAIL",
-      sourceName: campaignName,
-      currentActivity: itemizedSummary
-        ? `Campaign Showcase Selected: ${itemizedSummary.slice(0, 180)}`
-        : `1-Click Offer Confirmed (${topicLabel.slice(0, 180)})`,
-      nextAction: `Contact ${displayName} via ${preferredContact}`,
-      nextActionDue: new Date(now.getTime() + 24 * 60 * 60 * 1000)
-    } as any)
-      .then(() => {
-        dealCreated = true;
-        createdDealId = dealId;
-      })
-      .catch(() => {});
-  }
-
-  if (
-    resolvedLineItems.length > 0 &&
-    createdDealId &&
-    sequelize.models.Quote &&
-    sequelize.models.QuoteLineItem
-  ) {
-    try {
-      const quoteId = crypto.randomUUID();
-      const quoteNumber = `Q-CMP-${Date.now().toString().slice(-6)}`;
-      await sequelize.models.Quote.create({
-        id: quoteId,
-        dealId: createdDealId,
-        quoteNumber,
-        status: "Draft",
-        totalAmount: estimatedTotal,
-        version: 1
-      } as any);
-      for (let idx = 0; idx < resolvedLineItems.length; idx++) {
-        const li = resolvedLineItems[idx];
-        await sequelize.models.QuoteLineItem.create({
-          id: crypto.randomUUID(),
-          quoteId,
-          productId: li.productId,
-          catalogItemId: li.productId,
-          quantity: li.quantity,
-          unitPrice: li.unitPrice,
-          totalPrice: li.totalPrice,
-          totalAmount: li.totalPrice,
-          description: li.name,
-          sortOrder: idx + 1
-        } as any);
-      }
-      quoteCreated = true;
-    } catch {}
-  }
-
-  // Send immediate Hot Notification to Account Owner / Rep
-  if (sequelize.models.Notification && ownerId) {
-    const currencyCode = String(campaign?.currency || "INR");
-    await sequelize.models.Notification.create({
-      id: crypto.randomUUID(),
-      userId: ownerId,
-      type: "campaign_click",
-      severity: "ACTION_REQUIRED",
-      title: `🤝 Offer Confirmed: ${displayName} (${companyLabel})`,
-      message: `${displayName} requested ${
-        itemizedSummary ? `${itemizedSummary} (${currencyCode} ${estimatedTotal.toLocaleString()})` : `"${topicLabel}"`
-      } via ${preferredContact}.${notes ? ` Note: "${notes}"` : ""} Follow up right away!`,
-      link: account?.id || payload.a ? `/accounts/${account?.id || payload.a}` : lead?.id ? `/leads/${lead.id}` : "/opportunities",
-      entityType: account?.id || payload.a ? "Account" : lead?.id ? "Lead" : "Campaign",
-      entityId: account?.id || payload.a || lead?.id || payload.c || null,
-      source: "CAMPAIGN",
-      isRead: false
-    } as any).catch(() => {});
-  }
+  const outcome = await persistPublicQuoteOutcome({
+    now,
+    lead,
+    account,
+    accountId: payload.a || null,
+    campaignId: payload.c || null,
+    campaignName,
+    currencyCode: String(campaign?.currency || "INR"),
+    ownerId,
+    displayName,
+    companyLabel,
+    email: payload.e,
+    phone: payload.p,
+    topicLabel,
+    preferredContact,
+    notes,
+    resolvedLineItems,
+    sourceType: "CAMPAIGN_MESSAGE",
+    activityPrefix: "Campaign Offer Confirmed"
+  });
 
   return {
     success: true,
     alreadyConfirmed: false,
-    dealCreated,
-    quoteCreated,
-    taskCreated,
-    estimatedTotal,
-    selectedCount: resolvedLineItems.reduce((sum, i) => sum + i.quantity, 0),
+    dealCreated: outcome.dealCreated,
+    quoteCreated: outcome.quoteCreated,
+    taskCreated: outcome.taskCreated,
+    estimatedTotal: outcome.estimatedTotal,
+    selectedCount: outcome.selectedCount,
     message:
       resolvedLineItems.length > 0
         ? "Thank you! Your selected items have been sent to your FACE representative to finalize your quote."
         : "Interest confirmed! Your dedicated FACE representative has been notified."
+  };
+};
+
+export const submitPublicCatalogQuote = async (input: {
+  firstName?: string;
+  lastName?: string;
+  fullName?: string;
+  email: string;
+  company?: string;
+  phone?: string;
+  notes?: string;
+  preferredContact?: string;
+  selectedItems?: SelectedOfferItemInput[];
+}) => {
+  const emailClean = String(input?.email || "").trim().toLowerCase();
+  if (!emailClean || !emailClean.includes("@")) {
+    throw new Error("Please enter a valid work email address.");
+  }
+  const rawRequested = Array.isArray(input?.selectedItems) ? input.selectedItems : [];
+  const resolvedLineItems = await resolveSelectedCatalogLineItems(rawRequested, undefined, true);
+  if (resolvedLineItems.length === 0) {
+    throw new Error("Please select at least one product before requesting a quote.");
+  }
+
+  const nameTokens = String(input?.fullName || "").trim().split(/\s+/).filter(Boolean);
+  const firstName = String(input?.firstName || nameTokens[0] || emailClean.split("@")[0] || "Customer").trim();
+  const lastName = String(input?.lastName || nameTokens.slice(1).join(" ") || "Inquiry").trim();
+  const company = String(input?.company || "").trim();
+  const phone = String(input?.phone || "").trim();
+  const notes = String(input?.notes || "").trim();
+  const preferredContact = String(input?.preferredContact || "phone").trim();
+  const now = new Date();
+
+  const lead = await findOrCreateFallbackLead({
+    email: emailClean,
+    firstName,
+    lastName,
+    company,
+    phone,
+    source: "Public Catalog"
+  });
+  if (lead) {
+    lead.leadScore = Math.min(100, Math.max(Number(lead.leadScore) || 50, 80));
+    if (!lead.temperatureOverride) lead.temperature = "Hot";
+    if (typeof lead.save === "function") await lead.save().catch(() => {});
+  }
+
+  const ownerId = await resolveDefaultOwnerId(lead, null);
+  const itemizedSummary = resolvedLineItems.map((i) => `${i.quantity}x ${i.name}`).join(", ");
+  const displayName = [firstName, lastName].filter(Boolean).join(" ").trim() || emailClean;
+  const companyLabel = company || displayName;
+
+  const outcome = await persistPublicQuoteOutcome({
+    now,
+    lead,
+    account: null,
+    accountId: null,
+    campaignId: null,
+    campaignName: "Public Storefront Catalog",
+    currencyCode: process.env.DEFAULT_CURRENCY || "SAR",
+    ownerId,
+    displayName,
+    companyLabel,
+    email: emailClean,
+    phone,
+    topicLabel: itemizedSummary,
+    preferredContact,
+    notes,
+    resolvedLineItems,
+    sourceType: "PUBLIC_CATALOG",
+    activityPrefix: "Storefront Quote Request"
+  });
+
+  return {
+    success: true,
+    alreadyConfirmed: false,
+    dealCreated: outcome.dealCreated,
+    quoteCreated: outcome.quoteCreated,
+    taskCreated: outcome.taskCreated,
+    estimatedTotal: outcome.estimatedTotal,
+    selectedCount: outcome.selectedCount,
+    message: "Thank you! Your selected catalog items have been submitted and a quote request is now open with our sales team."
   };
 };
 

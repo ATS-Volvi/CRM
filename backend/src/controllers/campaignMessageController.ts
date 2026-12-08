@@ -18,6 +18,8 @@ import {
   getCampaignEmailLogoAttachments,
   getPublicOfferDetails,
   confirmPublicOfferInterest,
+  getPublicStorefrontCatalog,
+  submitPublicCatalogQuote,
   getMessageStats,
   executeMessageSend,
   cancelMessage
@@ -931,5 +933,25 @@ export const confirmPublicOfferHandler = async (req: Request, res: Response) => 
     const msg = error?.message || "Failed to confirm offer interest.";
     const status = msg.includes("Invalid or expired") ? 404 : 400;
     return res.status(status).json({ error: msg });
+  }
+};
+
+export const getPublicCatalogHandler = async (_req: Request, res: Response) => {
+  try {
+    const catalog = await getPublicStorefrontCatalog();
+    return res.json(catalog);
+  } catch (error: any) {
+    console.error("[getPublicCatalogHandler] Error:", error?.message || error);
+    return res.status(500).json({ error: "Failed to load catalog." });
+  }
+};
+
+export const submitPublicCatalogQuoteHandler = async (req: Request, res: Response) => {
+  try {
+    const result = await submitPublicCatalogQuote(req.body || {});
+    return res.json(result);
+  } catch (error: any) {
+    const msg = error?.message || "Failed to submit quote request.";
+    return res.status(400).json({ error: msg });
   }
 };

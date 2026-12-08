@@ -8,7 +8,9 @@ import {
   extractFeaturedProductsFromMessage,
   handleClickTracking,
   getPublicOfferDetails,
-  confirmPublicOfferInterest
+  confirmPublicOfferInterest,
+  getPublicStorefrontCatalog,
+  submitPublicCatalogQuote
 } from "../../src/services/campaignMessageService";
 
 describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
@@ -471,6 +473,234 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
       models.CampaignRecipient.findByPk = origRecFind;
       models.AttributionEvent.findOne = origAttrFindOne;
       models.AttributionEvent.create = origAttrCreate;
+      models.Activity.create = origActCreate;
+      models.Task.create = origTaskCreate;
+      models.Deal.create = origDealCreate;
+      models.Quote.create = origQuoteCreate;
+      models.QuoteLineItem.create = origQuoteLineCreate;
+      models.Notification.create = origNotifCreate;
+    }
+  });
+
+  test("expired campaign drops promo prices, serves standard catalog fallback, and refuses expired discounts server-side", async () => {
+    const models = sequelize.models as any;
+    const origPriceBookFindAll = models.PriceBookEntry.findAll;
+    const origCampFind = models.Campaign.findByPk;
+    const origMsgFind = models.CampaignMessage.findByPk;
+    const origAccFind = models.Account.findByPk;
+    const origLeadFind = models.Lead.findByPk;
+    const origLeadFindOne = models.Lead.findOne;
+    const origLeadCreate = models.Lead.create;
+    const origDealFindOne = models.Deal.findOne;
+    const origStageFindOne = models.PipelineStage.findOne;
+    const origRecFind = models.CampaignRecipient.findByPk;
+    const origAttrFindOne = models.AttributionEvent.findOne;
+    const origAttrCreate = models.AttributionEvent.create;
+    const origActCreate = models.Activity.create;
+    const origTaskCreate = models.Task.create;
+    const origDealCreate = models.Deal.create;
+    const origQuoteCreate = models.Quote.create;
+    const origQuoteLineCreate = models.QuoteLineItem.create;
+    const origNotifCreate = models.Notification.create;
+
+    let createdLead: any = null;
+    let createdQuoteLines: any[] = [];
+    let createdDeal: any = null;
+
+    models.PriceBookEntry.findAll = async () => [
+      {
+        id: "prod-cabin-exp",
+        sku: "CAB-EXP-1",
+        name: "Modular Cabin",
+        description: "Insulated office cabin",
+        category: "Cabins",
+        unitPrice: 15000,
+        internalCost: 9000,
+        toJSON() {
+          return { ...this };
+        }
+      }
+    ];
+    models.Campaign.findByPk = async () => ({
+      id: "camp-expired",
+      name: "Past Flash Sale",
+      code: "EM-PAST",
+      currency: "SAR",
+      status: "Completed",
+      endDate: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000)
+    });
+    models.CampaignMessage.findByPk = async () => ({
+      id: "msg-exp",
+      campaignId: "camp-expired",
+      bodyHtml: `<!-- NEXUS_EMAIL_BUILDER_V1:${Buffer.from(
+        JSON.stringify({
+          theme: "dark_promo",
+          featuredProducts: [{ productId: "prod-cabin-exp", promoPrice: 10000, promoBadge: "Flash" }],
+          blocks: [{ id: "p1", type: "poster", imageUrl: "https://cdn.example.com/sale.jpg", clickUrl: "https://x" }]
+        })
+      ).toString("base64")} -->`,
+      audienceFilter: null
+    });
+    models.Account.findByPk = async () => null;
+    models.Lead.findByPk = async () => null;
+    models.Lead.findOne = async () => null;
+    models.Lead.create = async (p: any) => {
+      createdLead = { ...p, save: async () => {} };
+      return createdLead;
+    };
+    models.Deal.findOne = async () => ({ ownerId: "rep-1" });
+    models.PipelineStage.findOne = async () => ({ id: "stage-1" });
+    models.CampaignRecipient.findByPk = async () => null;
+    models.AttributionEvent.findOne = async () => null;
+    models.AttributionEvent.create = async (p: any) => p;
+    models.Activity.create = async (p: any) => p;
+    models.Task.create = async (p: any) => p;
+    models.Deal.create = async (p: any) => {
+      createdDeal = p;
+      return p;
+    };
+    models.Quote.create = async (p: any) => p;
+    models.QuoteLineItem.create = async (p: any) => {
+      createdQuoteLines.push(p);
+      return p;
+    };
+    models.Notification.create = async (p: any) => p;
+
+    try {
+      const token = createSignedOfferToken({
+        r: "rec-exp-1",
+        m: "msg-exp",
+        c: "camp-expired",
+        e: "manual-prospect@acme.sa"
+      });
+      const details = await getPublicOfferDetails(token);
+      assert.equal(details?.isExpired, true);
+      assert.equal(details?.products?.length, 0);
+      assert.equal(details?.catalogProducts?.length, 1);
+      assert.equal(details?.catalogProducts?.[0].effectivePrice, 15000);
+      assert.equal(details?.catalogProducts?.[0].promoPrice, null);
+      assert.equal(details?.heroBannerUrl, "https://cdn.example.com/sale.jpg");
+
+      // Server-side guard refuses expired promoPrice (10000) and charges standard unitPrice (15000)
+      const res = await confirmPublicOfferInterest(token, {
+        selectedItems: [{ productId: "prod-cabin-exp", quantity: 2 }]
+      });
+      assert.equal(res.dealCreated, true);
+      assert.equal(res.quoteCreated, true);
+      assert.equal(res.estimatedTotal, 30000);
+      assert.equal(createdLead?.email, "manual-prospect@acme.sa");
+      assert.equal(createdDeal?.amount, 30000);
+      assert.equal(createdQuoteLines[0].unitPrice, 15000);
+    } finally {
+      models.PriceBookEntry.findAll = origPriceBookFindAll;
+      models.Campaign.findByPk = origCampFind;
+      models.CampaignMessage.findByPk = origMsgFind;
+      models.Account.findByPk = origAccFind;
+      models.Lead.findByPk = origLeadFind;
+      models.Lead.findOne = origLeadFindOne;
+      models.Lead.create = origLeadCreate;
+      models.Deal.findOne = origDealFindOne;
+      models.PipelineStage.findOne = origStageFindOne;
+      models.CampaignRecipient.findByPk = origRecFind;
+      models.AttributionEvent.findOne = origAttrFindOne;
+      models.AttributionEvent.create = origAttrCreate;
+      models.Activity.create = origActCreate;
+      models.Task.create = origTaskCreate;
+      models.Deal.create = origDealCreate;
+      models.Quote.create = origQuoteCreate;
+      models.QuoteLineItem.create = origQuoteLineCreate;
+      models.Notification.create = origNotifCreate;
+    }
+  });
+
+  test("getPublicStorefrontCatalog and submitPublicCatalogQuote create Lead, Deal, and Draft Quote safely", async () => {
+    const models = sequelize.models as any;
+    const origPriceBookFindAll = models.PriceBookEntry.findAll;
+    const origLeadFindOne = models.Lead.findOne;
+    const origLeadCreate = models.Lead.create;
+    const origDealFindOne = models.Deal.findOne;
+    const origStageFindOne = models.PipelineStage.findOne;
+    const origUserFindOne = models.User.findOne;
+    const origActCreate = models.Activity.create;
+    const origTaskCreate = models.Task.create;
+    const origDealCreate = models.Deal.create;
+    const origQuoteCreate = models.Quote.create;
+    const origQuoteLineCreate = models.QuoteLineItem.create;
+    const origNotifCreate = models.Notification.create;
+
+    let createdLead: any = null;
+    let createdDeal: any = null;
+    let createdQuote: any = null;
+    let createdNotif: any = null;
+
+    models.PriceBookEntry.findAll = async () => [
+      {
+        id: "prod-bw-1",
+        sku: "BOR-1",
+        name: "Borewell Drilling",
+        description: "Deep well boring",
+        category: "Borewell & Water Treatment",
+        unitPrice: 120,
+        internalCost: 70,
+        toJSON() {
+          return { ...this };
+        }
+      }
+    ];
+    models.Lead.findOne = async () => null;
+    models.Lead.create = async (p: any) => {
+      createdLead = { ...p, save: async () => {} };
+      return createdLead;
+    };
+    models.Deal.findOne = async () => null;
+    models.PipelineStage.findOne = async () => ({ id: "stage-1" });
+    models.User.findOne = async () => ({ id: "mgr-1" });
+    models.Activity.create = async (p: any) => p;
+    models.Task.create = async (p: any) => p;
+    models.Deal.create = async (p: any) => {
+      createdDeal = p;
+      return p;
+    };
+    models.Quote.create = async (p: any) => {
+      createdQuote = p;
+      return p;
+    };
+    models.QuoteLineItem.create = async (p: any) => p;
+    models.Notification.create = async (p: any) => {
+      createdNotif = p;
+      return p;
+    };
+
+    try {
+      const cat = await getPublicStorefrontCatalog();
+      assert.equal(cat.products.length, 1);
+      assert.deepEqual(cat.categories, ["Borewell & Water Treatment"]);
+      assert.equal((cat.products[0] as any).internalCost, undefined);
+
+      const submitted = await submitPublicCatalogQuote({
+        fullName: "Nadia Al-Harbi",
+        email: "nadia@siteops.sa",
+        company: "SiteOps Contracting",
+        phone: "+966501112233",
+        preferredContact: "whatsapp",
+        selectedItems: [{ productId: "prod-bw-1", quantity: 10 }]
+      });
+
+      assert.equal(submitted.success, true);
+      assert.equal(submitted.dealCreated, true);
+      assert.equal(submitted.quoteCreated, true);
+      assert.equal(submitted.estimatedTotal, 1200);
+      assert.equal(createdLead.email, "nadia@siteops.sa");
+      assert.equal(createdDeal.sourceType, "PUBLIC_CATALOG");
+      assert.equal(createdQuote.status, "Draft");
+      assert.ok(createdNotif.title.includes("Nadia Al-Harbi"));
+    } finally {
+      models.PriceBookEntry.findAll = origPriceBookFindAll;
+      models.Lead.findOne = origLeadFindOne;
+      models.Lead.create = origLeadCreate;
+      models.Deal.findOne = origDealFindOne;
+      models.PipelineStage.findOne = origStageFindOne;
+      models.User.findOne = origUserFindOne;
       models.Activity.create = origActCreate;
       models.Task.create = origTaskCreate;
       models.Deal.create = origDealCreate;

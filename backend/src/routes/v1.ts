@@ -150,7 +150,9 @@ import {
   generateCampaignPosterHandler,
   getWhatsAppTemplatesHandler,
   getPublicOfferHandler,
-  confirmPublicOfferHandler
+  confirmPublicOfferHandler,
+  getPublicCatalogHandler,
+  submitPublicCatalogQuoteHandler
 } from "../controllers/campaignMessageController";
 
 import { getLeadSources, createLeadSource, updateLeadSource, deleteLeadSource } from "../controllers/leadSourceController";
@@ -379,9 +381,11 @@ router.post("/public/quotes/by-token/:token/express-interest", expressPublicQuot
 router.get("/public/feedback/:token", rateLimiter, getPublicFeedbackByToken);
 router.post("/public/feedback/:token", rateLimiter, submitPublicFeedbackByToken);
 
-// Customer-Facing Token-Based 1-Click CX Campaign Offer Portal
+// Customer-Facing Token-Based 1-Click CX Campaign Offer Portal & Public Catalog Storefront
 router.get("/public/offer/:token", rateLimiter, getPublicOfferHandler);
 router.post("/public/offer/:token/confirm", rateLimiter, confirmPublicOfferHandler);
+router.get("/public/catalog", rateLimiter, getPublicCatalogHandler);
+router.post("/public/catalog/quote", rateLimiter, submitPublicCatalogQuoteHandler);
 
 // ==========================================
 // QUOTE TEMPLATES & AI VISION PARSER
