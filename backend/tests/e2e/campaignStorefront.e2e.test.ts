@@ -1,0 +1,290 @@
+import request from "supertest";
+import jwt from "jsonwebtoken";
+import crypto from "crypto";
+import fs from "fs";
+import path from "path";
+import { createServer } from "../../server";
+import { sequelize } from "@nexus-crm/database";
+import { getUploadRoot } from "../../src/services/fileStorage";
+import { mergePriceBookStorefrontMeta } from "../../src/utils/priceBookMeta";
+import { createSignedOfferToken } from "../../src/services/campaignMessageService";
+
+const app = createServer();
+
+describe("E2E: Campaign Storefront, Hero Video Range Streaming, Overrides & Quote Bag Flow", () => {
+  let adminToken = "";
+  let adminId = "";
+  let campaignId = "";
+  let publicProductId = "";
+  let hiddenProductId = "";
+  const uploadedFiles: string[] = [];
+
+  beforeAll(async () => {
+    const models = sequelize.models as any;
+    adminId = crypto.randomUUID();
+    await models.User.create({
+      id: adminId,
+      name: "Storefront E2E Admin",
+      email: "storefront-e2e@face.sa",
+      password: "hashed-password",
+      role: "admin"
+    });
+    adminToken = jwt.sign(
+      { id: adminId, email: "storefront-e2e@face.sa", role: "admin" },
+      process.env.JWT_SECRET || "default_secret"
+    );
+
+    campaignId = crypto.randomUUID();
+    await models.Campaign.create({
+      id: campaignId,
+      name: "Q4 Industrial Cabin Push",
+      code: "WA-E2E-CABIN",
+      channel: "WhatsApp",
+      status: "ACTIVE",
+      currency: "SAR",
+      budget: 50000,
+      endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+    });
+
+    publicProductId = crypto.randomUUID();
+    await models.PriceBookEntry.create({
+      id: publicProductId,
+      sku: "CAB-E2E-01",
+      name: "20ft Modular Office Cabin",
+      description: "Insulated steel cabin",
+      category: "Portable Cabins",
+      unitPrice: 18000,
+      internalCost: 9000,
+      isActive: true,
+      segmentPricing: mergePriceBookStorefrontMeta("{}", {
+        imageUrl: "/api/v1/campaign-assets/sample.png",
+        showOnStorefront: true
+      })
+    });
+
+    hiddenProductId = crypto.randomUUID();
+    await models.PriceBookEntry.create({
+      id: hiddenProductId,
+      sku: "INT-E2E-99",
+      name: "Internal Site Survey Retainer",
+      description: "Internal engineering fee",
+      category: "Internal Ops",
+      unitPrice: 2500,
+      internalCost: 1200,
+      isActive: true,
+      segmentPricing: mergePriceBookStorefrontMeta("{}", {
+        showOnStorefront: false
+      })
+    });
+  });
+
+  afterAll(async () => {
+    for (const filename of uploadedFiles) {
+      try {
+        const p = path.join(getUploadRoot(), "campaign-assets", filename);
+        if (fs.existsSync(p)) fs.unlinkSync(p);
+      } catch {}
+    }
+  });
+
+  it("1. /api/v1/price-book filters SQLite ?isActive=true&storefront=true and /public/catalog hides internal items", async () => {
+    const adminPb = await request(app)
+      .get("/api/v1/price-book?isActive=true&storefront=true")
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(adminPb.status).toBe(200);
+    expect(adminPb.body.map((p: any) => p.id)).toEqual([publicProductId]);
+
+    const pubCatalog = await request(app).get("/api/v1/public/catalog");
+    expect(pubCatalog.status).toBe(200);
+    expect(pubCatalog.body.products.length).toBe(1);
+    expect(pubCatalog.body.products[0].id).toBe(publicProductId);
+    expect(pubCatalog.body.products[0].internalCost).toBeUndefined();
+    expect(pubCatalog.body.heroBannerUrl).toBeNull();
+    expect(pubCatalog.body.heroPosterUrl).toBe("/storefront-hero.jpg");
+  });
+
+  it("2. Uploads MP4 video, streams 206 Partial Content Range requests, and sets global default hero", async () => {
+    const fakeMp4Payload = Buffer.from("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", "utf8");
+    const uploadRes = await request(app)
+      .post("/api/v1/storefront/upload-hero-media")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .attach("file", fakeMp4Payload, {
+        filename: "face-industrial.mp4",
+        contentType: "video/mp4"
+      });
+
+    expect(uploadRes.status).toBe(201);
+    expect(uploadRes.body.relativeUrl).toMatch(/^\/api\/v1\/campaign-assets\/[a-f0-9-]+\.mp4$/i);
+    uploadedFiles.push(uploadRes.body.filename);
+
+    // Verify Safari/browser byte-range streaming (206 Partial Content)
+    const rangeRes = await request(app)
+      .get(uploadRes.body.relativeUrl)
+      .set("Range", "bytes=0-9");
+    expect(rangeRes.status).toBe(206);
+    expect(rangeRes.headers["accept-ranges"]).toBe("bytes");
+    expect(rangeRes.headers["content-range"]).toBe(`bytes 0-9/${fakeMp4Payload.length}`);
+    expect(rangeRes.headers["content-type"]).toContain("video/mp4");
+
+    // Save as global workspace default hero video
+    const saveDefaultRes = await request(app)
+      .put("/api/v1/storefront/default-hero")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ mediaUrl: uploadRes.body.relativeUrl, posterUrl: "/storefront-hero.jpg" });
+    expect(saveDefaultRes.status).toBe(200);
+    expect(saveDefaultRes.body.mediaUrl).toBe(uploadRes.body.relativeUrl);
+
+    // Public catalog and campaign storefront without override inherit default video
+    const pubStore = await request(app).get("/api/v1/public/campaign/WA-E2E-CABIN");
+    expect(pubStore.status).toBe(200);
+    expect(pubStore.body.heroBannerUrl).toBe(uploadRes.body.relativeUrl);
+    expect(pubStore.body.heroPosterUrl).toBe("/storefront-hero.jpg");
+  });
+
+  it("3. Overrides campaign hero with a custom poster image and configures featured promo pricing", async () => {
+    const fakePng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const posterUpload = await request(app)
+      .post(`/api/v1/campaigns/${campaignId}/messages/upload-asset`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .attach("file", fakePng, {
+        filename: "cabin-poster.png",
+        contentType: "image/png"
+      });
+    expect(posterUpload.status).toBe(201);
+    uploadedFiles.push(posterUpload.body.filename);
+
+    // First verify overrideHeroBanner=false keeps default video even when heroBannerUrl is supplied
+    await request(app)
+      .put(`/api/v1/campaigns/${campaignId}/offers`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        enabled: true,
+        overrideHeroBanner: false,
+        heroBannerUrl: posterUpload.body.relativeUrl,
+        featuredProducts: [
+          { productId: publicProductId, promoPrice: 14500, promoBadge: "20% OFF" }
+        ]
+      });
+
+    const unoverridden = await request(app).get("/api/v1/public/campaign/WA-E2E-CABIN");
+    expect(unoverridden.status).toBe(200);
+    expect(unoverridden.body.heroBannerUrl).toMatch(/\.mp4$/);
+
+    // Now enable overrideHeroBanner=true -> poster image overwrites default video for this campaign
+    const saveCfg = await request(app)
+      .put(`/api/v1/campaigns/${campaignId}/offers`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        enabled: true,
+        overrideHeroBanner: true,
+        heroBannerUrl: posterUpload.body.relativeUrl,
+        heroTitle: "Q4 Modular Cabin Showcase",
+        expiredBehavior: "catalog_fallback",
+        featuredProducts: [
+          { productId: publicProductId, promoPrice: 14500, promoBadge: "20% OFF" }
+        ]
+      });
+    expect(saveCfg.status).toBe(200);
+
+    const storeRes = await request(app).get("/api/v1/public/campaign/WA-E2E-CABIN");
+    expect(storeRes.status).toBe(200);
+    expect(storeRes.body.heroBannerUrl).toBe(posterUpload.body.relativeUrl);
+    expect(storeRes.body.heroTitle).toBe("Q4 Modular Cabin Showcase");
+    expect(storeRes.body.products.length).toBe(1);
+    expect(storeRes.body.products[0].effectivePrice).toBe(14500);
+    expect(storeRes.body.products[0].promoBadge).toBe("20% OFF");
+  });
+
+  it("4. Submitting Quote Bag creates Lead, OPEN Deal, Draft Quote Q-CMP-*, Task, Notification & receipt flag", async () => {
+    const submitRes = await request(app)
+      .post("/api/v1/public/campaign/WA-E2E-CABIN/quote")
+      .send({
+        fullName: "Tariq Al-Otaibi",
+        email: "tariq.e2e@arabiacontracting.sa",
+        company: "Arabia Contracting Co",
+        phone: "+966509998877",
+        preferredContact: "whatsapp",
+        notes: "Deliver to Jubail Industrial City",
+        selectedItems: [{ productId: publicProductId, quantity: 3 }]
+      });
+
+    expect(submitRes.status).toBe(200);
+    expect(submitRes.body.success).toBe(true);
+    expect(submitRes.body.dealCreated).toBe(true);
+    expect(submitRes.body.quoteCreated).toBe(true);
+    expect(submitRes.body.taskCreated).toBe(true);
+    expect(submitRes.body.receiptEmailSent).toBe(true);
+    expect(submitRes.body.quoteNumber).toMatch(/^Q-CMP-/);
+    expect(submitRes.body.estimatedTotal).toBe(43500); // 3 * 14,500
+
+    const models = sequelize.models as any;
+    const lead = await models.Lead.findOne({ where: { email: "tariq.e2e@arabiacontracting.sa" } });
+    expect(lead).toBeTruthy();
+    expect(lead.campaignId).toBe(campaignId);
+    expect(lead.temperature).toBe("Hot");
+
+    const deal = await models.Deal.findOne({ where: { leadId: lead.id } });
+    expect(deal).toBeTruthy();
+    expect(deal.status).toBe("OPEN");
+    expect(Number(deal.amount)).toBe(43500);
+    expect(deal.campaignId).toBe(campaignId);
+
+    const quote = await models.Quote.findOne({ where: { dealId: deal.id } });
+    expect(quote).toBeTruthy();
+    expect(quote.quoteNumber).toBe(submitRes.body.quoteNumber);
+    expect(quote.status).toBe("Draft");
+    expect(Number(quote.totalAmount)).toBe(43500);
+
+    const lineItems = await models.QuoteLineItem.findAll({ where: { quoteId: quote.id } });
+    expect(lineItems.length).toBe(1);
+    expect(Number(lineItems[0].quantity)).toBe(3);
+    expect(Number(lineItems[0].unitPrice)).toBe(14500);
+
+    const task = await models.Task.findOne({ where: { leadId: lead.id } });
+    expect(task).toBeTruthy();
+    expect(task.priority).toBe("High");
+
+    const notif = await models.Notification.findOne({ where: { entityId: lead.id } });
+    expect(notif).toBeTruthy();
+    expect(notif.severity).toBe("ACTION_REQUIRED");
+  });
+
+  it("5. Email offer token /offer/:token keeps promo while active, drops discounts when campaign expires", async () => {
+    const models = sequelize.models as any;
+    const recipientToken = createSignedOfferToken({
+      r: crypto.randomUUID(),
+      c: campaignId,
+      cn: "Q4 Industrial Cabin Push",
+      cc: "WA-E2E-CABIN",
+      e: "vip.cx@sabic-partner.sa",
+      fn: "Faisal",
+      ln: "Al-Mansoor",
+      co: "Jubail Steel Fabrication"
+    });
+
+    const activeOffer = await request(app).get(`/api/v1/public/offer/${recipientToken}`);
+    expect(activeOffer.status).toBe(200);
+    expect(activeOffer.body.isExpired).toBe(false);
+    expect(activeOffer.body.products[0].effectivePrice).toBe(14500);
+
+    // Expire campaign
+    await models.Campaign.update({ status: "Completed" }, { where: { id: campaignId } });
+
+    const expiredOffer = await request(app).get(`/api/v1/public/offer/${recipientToken}`);
+    expect(expiredOffer.status).toBe(200);
+    expect(expiredOffer.body.isExpired).toBe(true);
+    expect(expiredOffer.body.products).toEqual([]);
+    expect(expiredOffer.body.catalogProducts[0].effectivePrice).toBe(18000);
+
+    // Submitting against expired campaign refuses promo pricing and charges standard 18,000/unit
+    const confirmExpired = await request(app)
+      .post(`/api/v1/public/offer/${recipientToken}/confirm`)
+      .send({
+        preferredContact: "email",
+        selectedItems: [{ productId: publicProductId, quantity: 2 }]
+      });
+    expect(confirmExpired.status).toBe(200);
+    expect(confirmExpired.body.estimatedTotal).toBe(36000);
+    expect(confirmExpired.body.quoteNumber).toMatch(/^Q-CMP-/);
+  });
+});
