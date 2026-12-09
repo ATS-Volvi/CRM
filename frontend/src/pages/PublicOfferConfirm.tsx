@@ -887,52 +887,41 @@ export default function PublicOfferConfirm() {
       {/* 2. ONE UNIFIED FULL-BLEED EDGE-TO-EDGE HERO BANNER */}
       {!isExpired && (
         <section className="w-full border-b border-neutral-200">
-          <div className="relative w-full min-h-[380px] lg:min-h-[460px] bg-[#141413] text-white overflow-hidden flex items-center">
-            {offer?.heroBannerUrl && (
-              <>
-                <img
-                  src={offer.heroBannerUrl}
-                  alt={displayTopic}
-                  className="absolute inset-0 w-full h-full object-cover object-center"
-                />
-                <div className="absolute inset-0 bg-gradient-to-r from-neutral-950/90 via-neutral-950/60 to-neutral-950/25" />
-              </>
-            )}
+          <div className="relative w-full min-h-[420px] lg:min-h-[500px] bg-[#111318] text-white overflow-hidden flex items-end">
+            <img
+              src={offer?.heroBannerUrl || "/storefront-hero.jpg"}
+              alt={displayTopic}
+              className="absolute inset-0 w-full h-full object-cover object-center"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-neutral-950/85 via-neutral-950/40 to-transparent" />
+            <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-neutral-950/60 to-transparent" />
 
-            <div className="relative z-10 max-w-[1320px] w-full mx-auto px-6 sm:px-10 py-16 lg:py-20">
-              <div className={offer?.heroBannerUrl ? "max-w-2xl" : "max-w-3xl mx-auto text-center"}>
+            <div className="relative z-10 max-w-[1320px] w-full mx-auto px-6 sm:px-10 pb-12 pt-20 lg:pb-16">
+              <div className="max-w-lg">
                 <div className="text-[10px] font-bold tracking-[0.28em] uppercase text-emerald-400">
                   {isCatalogOnly ? "FACE SOLUTIONS STOREFRONT" : displayTopic}
                   {endedDateLabel ? ` · VALID UNTIL ${endedDateLabel}` : ""}
                 </div>
 
-                <h1 className="font-serif text-4xl sm:text-5xl lg:text-[56px] font-normal tracking-tight leading-[1.06] text-white mt-4">
+                <h1 className="font-serif text-3xl sm:text-5xl font-normal tracking-tight leading-[1.06] text-white mt-3">
                   {isCatalogOnly
                     ? "Commercial & Industrial Solutions"
                     : offer?.heroTitle || `Welcome back, ${greetingName}`}
                 </h1>
 
-                <p
-                  className={`text-sm sm:text-base text-neutral-200 font-light leading-relaxed mt-4 ${
-                    offer?.heroBannerUrl ? "max-w-lg" : "max-w-xl mx-auto"
-                  }`}
-                >
+                <p className="text-xs sm:text-sm text-neutral-200 font-light leading-relaxed mt-3 max-w-md">
                   {isCatalogOnly
                     ? "Explore curated engineering and site infrastructure systems with direct commercial quoting."
                     : offer?.heroSubtitle ||
-                      "Curated campaign solutions with direct commercial pricing — select quantities and submit your quote request in seconds."}
+                      "Curated campaign solutions with direct commercial pricing — select quantities and request your quote in seconds."}
                 </p>
 
-                <div
-                  className={`flex items-center gap-3 pt-7 flex-wrap ${
-                    offer?.heroBannerUrl ? "" : "justify-center"
-                  }`}
-                >
+                <div className="flex items-center gap-3 pt-6 flex-wrap">
                   {featuredProducts.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setActiveTab("featured")}
-                      className="px-7 py-3.5 bg-white text-neutral-950 hover:bg-neutral-200 text-[11px] font-bold tracking-[0.18em] uppercase transition-colors cursor-pointer"
+                      className="px-6 py-3 bg-white text-neutral-950 hover:bg-neutral-200 text-[10px] font-bold tracking-[0.18em] uppercase transition-colors cursor-pointer"
                     >
                       Explore Featured ({featuredProducts.length})
                     </button>
@@ -941,7 +930,7 @@ export default function PublicOfferConfirm() {
                     <button
                       type="button"
                       onClick={() => setActiveTab("all")}
-                      className="px-6 py-3.5 border border-white/50 bg-neutral-950/30 backdrop-blur-xs text-white hover:bg-white hover:text-neutral-950 text-[11px] font-bold tracking-[0.18em] uppercase transition-colors cursor-pointer"
+                      className="px-5 py-3 border border-white/60 bg-neutral-950/35 backdrop-blur-xs text-white hover:bg-white hover:text-neutral-950 text-[10px] font-bold tracking-[0.18em] uppercase transition-colors cursor-pointer"
                     >
                       Full Catalog ({catalogProducts.length})
                     </button>
