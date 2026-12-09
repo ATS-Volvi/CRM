@@ -14,9 +14,13 @@ import {
   Clock,
   Sparkles,
   Image as ImageIcon,
+  Film,
   Globe,
   Save
 } from "lucide-react";
+
+const isVideoUrl = (url?: string | null) =>
+  Boolean(url && /\.(mp4|webm|mov)(?:$|\?|#)/i.test(String(url).trim()));
 
 interface CampaignOffersTabProps {
   campaignId: string;
@@ -50,6 +54,12 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
   const [heroBannerUrl, setHeroBannerUrl] = useState("");
   const [heroTitle, setHeroTitle] = useState("");
   const [heroSubtitle, setHeroSubtitle] = useState("");
+  const [defaultHeroUrl, setDefaultHeroUrl] = useState<string | null>(null);
+  const [defaultHeroPoster, setDefaultHeroPoster] = useState<string>("/storefront-hero.jpg");
+  const [showDefaultHeroEditor, setShowDefaultHeroEditor] = useState(false);
+  const [defaultHeroDraft, setDefaultHeroDraft] = useState("");
+  const [uploadingDefaultHero, setUploadingDefaultHero] = useState(false);
+  const [savingDefaultHero, setSavingDefaultHero] = useState(false);
   const [expiredBehavior, setExpiredBehavior] = useState<"catalog_fallback" | "redirect_url" | "closed_message">("catalog_fallback");
   const [expiredRedirectUrl, setExpiredRedirectUrl] = useState("https://face-website-fawn.vercel.app/quote.html");
   const [featuredProducts, setFeaturedProducts] = useState<FeaturedItem[]>([]);
@@ -71,10 +81,17 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
     const loadData = async () => {
       setLoading(true);
       try {
-        const [offerRes, pbRes] = await Promise.all([
+        const [offerRes, pbRes, defaultHeroRes] = await Promise.all([
           apiClient(`/api/v1/campaigns/${campaignId}/offers`),
-          apiClient("/api/v1/price-book")
+          apiClient("/api/v1/price-book"),
+          apiClient("/api/v1/storefront/default-hero")
         ]);
+        if (defaultHeroRes.ok && active) {
+          const dh = await defaultHeroRes.json();
+          setDefaultHeroUrl(dh?.mediaUrl || null);
+          setDefaultHeroDraft(dh?.mediaUrl || "");
+          if (dh?.posterUrl) setDefaultHeroPoster(dh.posterUrl);
+        }
         if (offerRes.ok && active) {
           const data = await offerRes.json();
           setCampaignMeta({
@@ -153,6 +170,60 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
       setSaveNotice({ type: "err", text: err?.message || "Banner upload failed" });
     }
     setUploadingBanner(false);
+  };
+
+  const handleSaveDefaultHero = async (nextMediaUrl: string | null) => {
+    setSavingDefaultHero(true);
+    setSaveNotice(null);
+    try {
+      const res = await apiClient("/api/v1/storefront/default-hero", {
+        method: "PUT",
+        body: JSON.stringify({
+          mediaUrl: nextMediaUrl ? nextMediaUrl.trim() : null,
+          posterUrl: defaultHeroPoster || "/storefront-hero.jpg"
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Failed to update default storefront hero");
+      setDefaultHeroUrl(data?.mediaUrl || null);
+      setDefaultHeroDraft(data?.mediaUrl || "");
+      setSaveNotice({
+        type: "ok",
+        text: data?.mediaUrl
+          ? "Default storefront hero updated! All pages without an override now use this media."
+          : "Reset to built-in FACE Services Hero Video across all default storefronts."
+      });
+    } catch (err: any) {
+      setSaveNotice({ type: "err", text: err?.message || "Failed to save default hero" });
+    }
+    setSavingDefaultHero(false);
+  };
+
+  const handleDefaultHeroUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadingDefaultHero(true);
+    setSaveNotice(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const headers: Record<string, string> = {};
+      const authToken = token || localStorage.getItem("token") || localStorage.getItem("nexus_token");
+      if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+      const uploadRes = await fetch("/api/v1/storefront/upload-hero-media", {
+        method: "POST",
+        headers,
+        body: formData
+      });
+      const uploadData = await uploadRes.json();
+      if (!uploadRes.ok) throw new Error(uploadData?.error || "Default hero video upload failed");
+      const uploadedUrl = uploadData?.relativeUrl || uploadData?.url;
+      if (uploadedUrl) {
+        await handleSaveDefaultHero(uploadedUrl);
+      }
+    } catch (err: any) {
+      setSaveNotice({ type: "err", text: err?.message || "Default hero video upload failed" });
+    }
+    setUploadingDefaultHero(false);
   };
 
   const handleSave = async () => {
@@ -432,8 +503,12 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                <ImageIcon className="w-4 h-4 text-emerald-600" />
-                <span>Storefront Hero Banner &amp; Headline</span>
+                {overrideHeroBanner && heroBannerUrl.trim() ? (
+                  <ImageIcon className="w-4 h-4 text-emerald-600" />
+                ) : (
+                  <Film className="w-4 h-4 text-emerald-600" />
+                )}
+                <span>Storefront Hero Video &amp; Override</span>
               </h4>
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
@@ -442,22 +517,52 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
                     : "bg-slate-100 text-slate-600 border border-slate-200"
                 }`}
               >
-                {overrideHeroBanner && heroBannerUrl.trim() ? "Custom Override" : "Default Hero"}
+                {overrideHeroBanner && heroBannerUrl.trim() ? "Campaign Override" : "Default Video Hero"}
               </span>
             </div>
 
-            <div className="relative overflow-hidden rounded-xl border border-slate-200">
-              <img
-                src={overrideHeroBanner && heroBannerUrl.trim() ? heroBannerUrl : "/storefront-hero.jpg"}
-                alt={overrideHeroBanner && heroBannerUrl.trim() ? "Custom Campaign Hero Banner" : "Default Storefront Hero Banner"}
-                className="w-full h-36 object-cover"
-              />
-              <div className="absolute bottom-2 left-2 bg-black/70 text-white text-[10px] font-semibold px-2.5 py-1 rounded-md">
-                {overrideHeroBanner && heroBannerUrl.trim()
-                  ? "Using custom campaign hero image"
-                  : "Using default architectural hero banner"}
-              </div>
-            </div>
+            {(() => {
+              const activePreviewUrl =
+                overrideHeroBanner && heroBannerUrl.trim()
+                  ? heroBannerUrl.trim()
+                  : defaultHeroUrl || "/storefront-hero.mp4";
+              const isVideo = isVideoUrl(activePreviewUrl);
+              return (
+                <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
+                  {isVideo ? (
+                    <video
+                      key={activePreviewUrl}
+                      src={activePreviewUrl}
+                      poster={defaultHeroPoster || "/storefront-hero.jpg"}
+                      autoPlay
+                      muted
+                      loop
+                      playsInline
+                      className="w-full h-36 object-cover"
+                    />
+                  ) : (
+                    <img
+                      src={activePreviewUrl}
+                      alt={
+                        overrideHeroBanner && heroBannerUrl.trim()
+                          ? "Custom Campaign Hero Poster"
+                          : "Default Storefront Hero"
+                      }
+                      className="w-full h-36 object-cover"
+                    />
+                  )}
+                  <div className="absolute bottom-2 left-2 bg-black/75 text-white text-[10px] font-semibold px-2.5 py-1 rounded-md">
+                    {overrideHeroBanner && heroBannerUrl.trim()
+                      ? isVideo
+                        ? "Overriding with custom campaign video"
+                        : "Overriding with custom campaign poster"
+                      : defaultHeroUrl
+                      ? "Using custom workspace default hero"
+                      : "Using default FACE Services hero video"}
+                  </div>
+                </div>
+              );
+            })()}
 
             <label className="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 cursor-pointer">
               <input
@@ -468,10 +573,10 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
               />
               <div className="text-xs">
                 <span className="font-bold text-slate-800 dark:text-slate-100 block">
-                  Override default hero banner for this campaign
+                  Override default hero video for this campaign
                 </span>
                 <span className="text-[11px] text-slate-500">
-                  Leave unchecked to always show your brand&apos;s signature architectural hero across email &amp; campaign links.
+                  Leave unchecked to play your default hero video. Check this to overwrite with a campaign poster image (or custom video).
                 </span>
               </div>
             </label>
@@ -482,21 +587,73 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
                   type="text"
                   value={heroBannerUrl}
                   onChange={(e) => setHeroBannerUrl(e.target.value)}
-                  placeholder="Paste banner image URL or upload..."
+                  placeholder="Paste campaign poster/video URL or upload..."
                   className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
                 />
                 <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer shrink-0">
                   {uploadingBanner ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                  <span>Upload</span>
+                  <span>Upload Poster</span>
                   <input
                     type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
                     className="hidden"
                     onChange={(e) => handleBannerUpload(e.target.files?.[0])}
                   />
                 </label>
               </div>
             )}
+
+            <div className="pt-1 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setShowDefaultHeroEditor((prev) => !prev)}
+                className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 cursor-pointer"
+              >
+                {showDefaultHeroEditor ? "Hide global default hero video settings" : "Change global default hero video (all pages)"}
+              </button>
+
+              {showDefaultHeroEditor && (
+                <div className="mt-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 space-y-2">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={defaultHeroDraft}
+                      onChange={(e) => setDefaultHeroDraft(e.target.value)}
+                      placeholder="Custom default .mp4 URL (blank = FACE Services video)"
+                      className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                    <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-bold text-slate-700 cursor-pointer shrink-0">
+                      {uploadingDefaultHero ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
+                      <span>Upload MP4</span>
+                      <input
+                        type="file"
+                        accept="video/mp4,video/webm,video/quicktime,image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(e) => handleDefaultHeroUpload(e.target.files?.[0])}
+                      />
+                    </label>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      disabled={savingDefaultHero}
+                      onClick={() => handleSaveDefaultHero(null)}
+                      className="text-[11px] font-semibold text-slate-500 hover:text-slate-700 cursor-pointer"
+                    >
+                      Reset to built-in FACE video
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingDefaultHero}
+                      onClick={() => handleSaveDefaultHero(defaultHeroDraft || null)}
+                      className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      {savingDefaultHero ? "Saving..." : "Save Default Video"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
 
             <input
               type="text"

@@ -50,6 +50,7 @@ interface PublicOfferData {
   campaignCode: string;
   currency?: string;
   heroBannerUrl?: string | null;
+  heroPosterUrl?: string | null;
   heroTitle?: string | null;
   heroSubtitle?: string | null;
   interestTag: string;
@@ -67,6 +68,9 @@ interface PublicOfferData {
     phone: string;
   };
 }
+
+const isVideoMediaUrl = (url?: string | null) =>
+  Boolean(url && /\.(mp4|webm|mov)(?:$|\?|#)/i.test(String(url).trim()));
 
 export default function PublicOfferConfirm() {
   const { token, code } = useParams<{ token?: string; code?: string }>();
@@ -93,6 +97,7 @@ export default function PublicOfferConfirm() {
   const [forceCatalogView, setForceCatalogView] = useState(false);
   const [catMenuOpen, setCatMenuOpen] = useState(false);
   const [catSearch, setCatSearch] = useState("");
+  const [heroVideoFailed, setHeroVideoFailed] = useState(false);
 
   // Guest info fields when visiting /catalog without a token
   const [guestFullName, setGuestFullName] = useState("");
@@ -131,6 +136,8 @@ export default function PublicOfferConfirm() {
               campaignName: `${data?.brandName || "FACE"} Product Catalog`,
               campaignCode: "",
               currency: data?.currency || "SAR",
+              heroBannerUrl: data?.heroBannerUrl || null,
+              heroPosterUrl: data?.heroPosterUrl || null,
               interestTag: "",
               isExistingCustomer: false,
               whatsappBusinessNumber: data?.whatsappBusinessNumber,
@@ -162,6 +169,7 @@ export default function PublicOfferConfirm() {
         }
 
         if (active) {
+          setHeroVideoFailed(false);
           setOffer(data);
           const featured: PromotedProductDto[] = Array.isArray(data.products) ? data.products : [];
           if (!data.isExpired && featured.length > 0) {
@@ -888,11 +896,38 @@ export default function PublicOfferConfirm() {
       {!isExpired && (
         <section className="w-full border-b border-neutral-200">
           <div className="relative w-full min-h-[420px] lg:min-h-[500px] bg-[#111318] text-white overflow-hidden flex items-end">
-            <img
-              src={offer?.heroBannerUrl || "/storefront-hero.jpg"}
-              alt={displayTopic}
-              className="absolute inset-0 w-full h-full object-cover object-center"
-            />
+            {(() => {
+              const mediaUrl = offer?.heroBannerUrl || "/storefront-hero.mp4";
+              const posterUrl = offer?.heroPosterUrl || "/storefront-hero.jpg";
+              const prefersReducedMotion =
+                typeof window !== "undefined" &&
+                typeof window.matchMedia === "function" &&
+                window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+              if (isVideoMediaUrl(mediaUrl) && !heroVideoFailed && !prefersReducedMotion) {
+                return (
+                  <video
+                    key={mediaUrl}
+                    src={mediaUrl}
+                    poster={posterUrl}
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    preload="auto"
+                    aria-hidden="true"
+                    onError={() => setHeroVideoFailed(true)}
+                    className="absolute inset-0 w-full h-full object-cover object-center"
+                  />
+                );
+              }
+              return (
+                <img
+                  src={isVideoMediaUrl(mediaUrl) ? posterUrl : mediaUrl}
+                  alt={displayTopic}
+                  className="absolute inset-0 w-full h-full object-cover object-center"
+                />
+              );
+            })()}
             <div className="absolute inset-0 bg-gradient-to-r from-neutral-950/85 via-neutral-950/40 to-transparent" />
             <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-neutral-950/60 to-transparent" />
 

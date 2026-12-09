@@ -37,7 +37,7 @@ export interface FileStorage {
   getSignedUploadUrl(key: string, options: FileStoragePresignUploadOptions): Promise<string>;
   getSignedDownloadUrl(key: string, options?: FileStoragePresignDownloadOptions): Promise<string>;
   deleteObject(key: string): Promise<void>;
-  createReadStream?(key: string): NodeJS.ReadableStream;
+  createReadStream?(key: string, options?: { start?: number; end?: number }): NodeJS.ReadableStream;
 }
 
 export function getUploadRoot(): string {
@@ -118,12 +118,12 @@ export class LocalFileStorage implements FileStorage {
     }
   }
 
-  createReadStream(key: string): NodeJS.ReadableStream {
+  createReadStream(key: string, options?: { start?: number; end?: number }): NodeJS.ReadableStream {
     const fullPath = this.resolveSafePath(key);
     if (!fs.existsSync(fullPath)) {
       throw new Error(`File not found: ${key}`);
     }
-    return fs.createReadStream(fullPath);
+    return fs.createReadStream(fullPath, options);
   }
 }
 

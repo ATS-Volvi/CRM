@@ -13,6 +13,8 @@ import {
   submitPublicCatalogQuote,
   getCampaignOfferConfig,
   saveCampaignOfferConfig,
+  getStorefrontDefaultHeroConfig,
+  saveStorefrontDefaultHeroConfig,
   getPublicCampaignStorefront,
   submitPublicCampaignStorefrontQuote
 } from "../../src/services/campaignMessageService";
@@ -830,6 +832,14 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
     ];
 
     try {
+      await saveStorefrontDefaultHeroConfig(
+        {
+          mediaUrl: "https://cdn.example.com/face-services.mp4",
+          posterUrl: "/storefront-hero.jpg"
+        },
+        "admin-1"
+      );
+
       await saveCampaignOfferConfig(
         campRecord.id,
         {
@@ -845,7 +855,11 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
       );
 
       const defaultHeroStore = await getPublicCampaignStorefront("EM-MODULAR");
-      assert.equal(defaultHeroStore?.heroBannerUrl, null);
+      assert.equal(defaultHeroStore?.heroBannerUrl, "https://cdn.example.com/face-services.mp4");
+      assert.equal(defaultHeroStore?.heroPosterUrl, "/storefront-hero.jpg");
+
+      const publicCat = await getPublicStorefrontCatalog();
+      assert.equal(publicCat.heroBannerUrl, "https://cdn.example.com/face-services.mp4");
 
       const saved = await saveCampaignOfferConfig(
         campRecord.id,

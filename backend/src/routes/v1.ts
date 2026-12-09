@@ -155,6 +155,8 @@ import {
   submitPublicCatalogQuoteHandler,
   getCampaignOfferConfigHandler,
   updateCampaignOfferConfigHandler,
+  getStorefrontDefaultHeroHandler,
+  updateStorefrontDefaultHeroHandler,
   getPublicCampaignStorefrontHandler,
   submitPublicCampaignStorefrontQuoteHandler
 } from "../controllers/campaignMessageController";
@@ -1051,8 +1053,17 @@ router.post("/campaigns/:id/messages", authMiddleware, requireAdminOrManager, cr
 router.post("/campaigns/:id/messages/preview-audience", authMiddleware, requireAdminOrManager, previewAudience);
 const campaignAssetUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 }
+  limits: { fileSize: 25 * 1024 * 1024 }
 });
+router.get("/storefront/default-hero", authMiddleware, getStorefrontDefaultHeroHandler);
+router.put("/storefront/default-hero", authMiddleware, requireAdminOrManager, updateStorefrontDefaultHeroHandler);
+router.post(
+  "/storefront/upload-hero-media",
+  authMiddleware,
+  requireAdminOrManager,
+  campaignAssetUpload.single("file"),
+  uploadCampaignAsset
+);
 router.post(
   "/campaigns/:id/messages/upload-asset",
   authMiddleware,

@@ -22,6 +22,8 @@ import {
   submitPublicCatalogQuote,
   getCampaignOfferConfig,
   saveCampaignOfferConfig,
+  getStorefrontDefaultHeroConfig,
+  saveStorefrontDefaultHeroConfig,
   getPublicCampaignStorefront,
   submitPublicCampaignStorefrontQuote,
   getMessageStats,
@@ -702,7 +704,7 @@ export const trackClick = async (req: Request, res: Response) => {
   }
 };
 
-const ALLOWED_ASSET_MIMES: Record<string, string> = {
+const ALLOWED_IMAGE_MIMES: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
   "image/jpg": "jpg",
@@ -710,27 +712,47 @@ const ALLOWED_ASSET_MIMES: Record<string, string> = {
   "image/gif": "gif"
 };
 
+const ALLOWED_VIDEO_MIMES: Record<string, string> = {
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "video/quicktime": "mov"
+};
+
+const ALLOWED_ASSET_MIMES: Record<string, string> = {
+  ...ALLOWED_IMAGE_MIMES,
+  ...ALLOWED_VIDEO_MIMES
+};
+
 const EXT_TO_MIME: Record<string, string> = {
   png: "image/png",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
   webp: "image/webp",
-  gif: "image/gif"
+  gif: "image/gif",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime"
 };
 
 export const uploadCampaignAsset = async (req: Request, res: Response) => {
   try {
     const file = (req as any).file;
     if (!file || !file.buffer) {
-      return res.status(400).json({ error: "No image file provided" });
+      return res.status(400).json({ error: "No media file provided" });
     }
     const mime = String(file.mimetype || "").toLowerCase();
     const ext = ALLOWED_ASSET_MIMES[mime];
     if (!ext) {
-      return res.status(400).json({ error: "Only PNG, JPG, WEBP, and GIF images are supported" });
+      return res.status(400).json({
+        error: "Only PNG, JPG, WEBP, GIF images and MP4, WEBM, MOV videos are supported"
+      });
     }
-    if (file.size > 5 * 1024 * 1024) {
-      return res.status(400).json({ error: "Image must be 5 MB or smaller" });
+    const isVideo = Boolean(ALLOWED_VIDEO_MIMES[mime]);
+    const maxBytes = isVideo ? 25 * 1024 * 1024 : 5 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      return res.status(400).json({
+        error: isVideo ? "Video must be 25 MB or smaller" : "Image must be 5 MB or smaller"
+      });
     }
 
     const filename = `${crypto.randomUUID()}.${ext}`;
@@ -763,7 +785,7 @@ export const uploadCampaignAsset = async (req: Request, res: Response) => {
 export const serveCampaignAsset = async (req: Request, res: Response) => {
   try {
     const filename = String(req.params.filename || "").trim();
-    if (!/^[a-f0-9-]+\.(png|jpg|jpeg|webp|gif)$/i.test(filename)) {
+    if (!/^[a-f0-9-]+\.(png|jpg|jpeg|webp|gif|mp4|webm|mov)$/i.test(filename)) {
       return res.status(400).json({ error: "Invalid asset filename" });
     }
     const ext = filename.split(".").pop()?.toLowerCase() || "png";
@@ -773,8 +795,37 @@ export const serveCampaignAsset = async (req: Request, res: Response) => {
 
     if (typeof storage.createReadStream === "function") {
       try {
+        const rangeHeader = typeof req.headers.range === "string" ? req.headers.range : "";
+        if (rangeHeader) {
+          const head = await storage.getObjectHead(storageKey, 0);
+          const total = head.contentLength;
+          const match = /bytes=(\d*)-(\d*)/.exec(rangeHeader);
+          if (match && total > 0) {
+            const start = match[1] ? parseInt(match[1], 10) : 0;
+            const end = match[2] ? Math.min(parseInt(match[2], 10), total - 1) : total - 1;
+            if (start >= total || start < 0 || start > end) {
+              res.setHeader("Content-Range", `bytes */${total}`);
+              return res.status(416).end();
+            }
+            const chunkSize = end - start + 1;
+            const rangeStream = storage.createReadStream(storageKey, { start, end });
+            res.status(206);
+            res.setHeader("Content-Range", `bytes ${start}-${end}/${total}`);
+            res.setHeader("Accept-Ranges", "bytes");
+            res.setHeader("Content-Length", String(chunkSize));
+            res.setHeader("Content-Type", contentType);
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+            res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+            rangeStream.on("error", () => {
+              if (!res.headersSent) res.status(404).end();
+            });
+            return rangeStream.pipe(res);
+          }
+        }
+
         const stream = storage.createReadStream(storageKey);
         res.setHeader("Content-Type", contentType);
+        res.setHeader("Accept-Ranges", "bytes");
         res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
         res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
         stream.on("error", () => {
@@ -995,6 +1046,25 @@ export const updateCampaignOfferConfigHandler = async (req: Request, res: Respon
     });
   } catch (error: any) {
     return res.status(500).json({ error: error?.message || "Failed to save campaign offer config" });
+  }
+};
+
+export const getStorefrontDefaultHeroHandler = async (_req: Request, res: Response) => {
+  try {
+    const config = await getStorefrontDefaultHeroConfig();
+    return res.json(config);
+  } catch (error: any) {
+    return res.status(500).json({ error: error?.message || "Failed to load default hero settings" });
+  }
+};
+
+export const updateStorefrontDefaultHeroHandler = async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user?.id || null;
+    const config = await saveStorefrontDefaultHeroConfig(req.body || {}, userId);
+    return res.json(config);
+  } catch (error: any) {
+    return res.status(500).json({ error: error?.message || "Failed to save default hero settings" });
   }
 };
 

@@ -612,6 +612,81 @@ export const saveCampaignOfferConfig = async (
   return normalized;
 };
 
+export interface StorefrontDefaultHeroConfig {
+  mediaUrl: string | null;
+  posterUrl: string | null;
+  updatedAt?: string;
+}
+
+const DEFAULT_STOREFRONT_HERO_KEY = "storefront_default_hero";
+
+const DEFAULT_STOREFRONT_HERO_CONFIG: StorefrontDefaultHeroConfig = {
+  mediaUrl: null,
+  posterUrl: "/storefront-hero.jpg"
+};
+
+const normalizeStorefrontDefaultHeroConfig = (raw: any): StorefrontDefaultHeroConfig => {
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_STOREFRONT_HERO_CONFIG };
+  const mediaUrl = typeof raw.mediaUrl === "string" && raw.mediaUrl.trim() ? raw.mediaUrl.trim() : null;
+  const posterUrl =
+    typeof raw.posterUrl === "string" && raw.posterUrl.trim()
+      ? raw.posterUrl.trim()
+      : "/storefront-hero.jpg";
+  return {
+    mediaUrl,
+    posterUrl,
+    updatedAt: raw.updatedAt || undefined
+  };
+};
+
+export const getStorefrontDefaultHeroConfig = async (): Promise<StorefrontDefaultHeroConfig> => {
+  if (!sequelize.models.WorkspaceSetting) {
+    return { ...DEFAULT_STOREFRONT_HERO_CONFIG };
+  }
+  try {
+    const row = (await sequelize.models.WorkspaceSetting.findOne({
+      where: { key: DEFAULT_STOREFRONT_HERO_KEY }
+    }).catch(() => null)) as any;
+    if (!row?.value) return { ...DEFAULT_STOREFRONT_HERO_CONFIG };
+    const parsed = typeof row.value === "string" ? JSON.parse(row.value) : row.value;
+    return normalizeStorefrontDefaultHeroConfig(parsed);
+  } catch {
+    return { ...DEFAULT_STOREFRONT_HERO_CONFIG };
+  }
+};
+
+export const saveStorefrontDefaultHeroConfig = async (
+  input: Partial<StorefrontDefaultHeroConfig>,
+  updatedBy?: string | null
+): Promise<StorefrontDefaultHeroConfig> => {
+  if (!sequelize.models.WorkspaceSetting) {
+    throw new Error("WorkspaceSettings model is unavailable");
+  }
+  const normalized = normalizeStorefrontDefaultHeroConfig({
+    ...input,
+    updatedAt: new Date().toISOString()
+  });
+  const serialized = JSON.stringify(normalized);
+  const existing = (await sequelize.models.WorkspaceSetting.findOne({
+    where: { key: DEFAULT_STOREFRONT_HERO_KEY }
+  })) as any;
+  if (existing) {
+    await existing.update({
+      value: serialized,
+      updatedBy: updatedBy || existing.updatedBy || null
+    });
+  } else {
+    await sequelize.models.WorkspaceSetting.create({
+      id: crypto.randomUUID(),
+      key: DEFAULT_STOREFRONT_HERO_KEY,
+      value: serialized,
+      description: "Default storefront hero video / fallback media for public catalog and campaign pages",
+      updatedBy: updatedBy || null
+    });
+  }
+  return normalized;
+};
+
 const toPublicCatalogDto = (entry: any, cfg?: PromotedProductConfig | null, forceStandardPrices = false) => {
   const basePrice = Number(entry.unitPrice) || 0;
   const hasPromo =
@@ -2260,10 +2335,11 @@ export const getPublicOfferDetails = async (token: string) => {
   const fullCatalog = await loadAllPublicCatalogItems(promotedMap, offerState.isExpired);
 
   const waDigits = String(process.env.TWILIO_WHATSAPP_NUMBER || "").replace(/\D/g, "");
+  const defaultHero = await getStorefrontDefaultHeroConfig();
   const effectiveBanner =
     campaignOfferConfig?.overrideHeroBanner && campaignOfferConfig?.heroBannerUrl
       ? campaignOfferConfig.heroBannerUrl
-      : null;
+      : defaultHero.mediaUrl || null;
   const effectiveHeroTitle = campaignOfferConfig?.heroTitle || presentation.heroTitle;
   const effectiveHeroSubtitle = campaignOfferConfig?.heroSubtitle || presentation.heroSubtitle;
 
@@ -2281,6 +2357,7 @@ export const getPublicOfferDetails = async (token: string) => {
     campaignCode: String(campaign?.code || payload.cc || ""),
     currency: String(campaign?.currency || "INR"),
     heroBannerUrl: effectiveBanner,
+    heroPosterUrl: defaultHero.posterUrl || "/storefront-hero.jpg",
     heroTitle: effectiveHeroTitle,
     heroSubtitle: effectiveHeroSubtitle,
     interestTag: payload.t || "",
@@ -2327,6 +2404,7 @@ export const getPublicCampaignStorefront = async (codeOrId: string) => {
     : await loadPublicCatalogProducts(config.featuredProducts, { forceStandardPrices: false });
   const fullCatalog = await loadAllPublicCatalogItems(promotedMap, effectiveExpired);
   const waDigits = String(process.env.TWILIO_WHATSAPP_NUMBER || "").replace(/\D/g, "");
+  const defaultHero = await getStorefrontDefaultHeroConfig();
 
   return {
     valid: true,
@@ -2343,7 +2421,10 @@ export const getPublicCampaignStorefront = async (codeOrId: string) => {
     campaignCode: String(campaign.code || ""),
     currency: String(campaign.currency || "SAR"),
     heroBannerUrl:
-      config.overrideHeroBanner && config.heroBannerUrl ? config.heroBannerUrl : null,
+      config.overrideHeroBanner && config.heroBannerUrl
+        ? config.heroBannerUrl
+        : defaultHero.mediaUrl || null,
+    heroPosterUrl: defaultHero.posterUrl || "/storefront-hero.jpg",
     heroTitle: config.heroTitle || String(campaign.name || "Exclusive Campaign Offer"),
     heroSubtitle:
       config.heroSubtitle ||
@@ -2368,9 +2449,12 @@ export const getPublicCampaignStorefront = async (codeOrId: string) => {
 export const getPublicStorefrontCatalog = async () => {
   const fullCatalog = await loadAllPublicCatalogItems(undefined, true);
   const waDigits = String(process.env.TWILIO_WHATSAPP_NUMBER || "").replace(/\D/g, "");
+  const defaultHero = await getStorefrontDefaultHeroConfig();
   return {
     brandName: process.env.COMPANY_NAME || "FACE",
     currency: process.env.DEFAULT_CURRENCY || "SAR",
+    heroBannerUrl: defaultHero.mediaUrl || null,
+    heroPosterUrl: defaultHero.posterUrl || "/storefront-hero.jpg",
     whatsappBusinessNumber: waDigits || undefined,
     categories: fullCatalog.categories,
     products: fullCatalog.products
