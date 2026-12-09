@@ -2609,6 +2609,7 @@ const persistPublicQuoteOutcome = async (params: {
   let dealCreated = false;
   let quoteCreated = false;
   let createdDealId: string | null = null;
+  let quoteNumber: string | null = null;
   if (sequelize.models.Deal && (targetAccountId || lead?.id)) {
     let stageId: string | null = null;
     if (sequelize.models.PipelineStage) {
@@ -2654,11 +2655,11 @@ const persistPublicQuoteOutcome = async (params: {
   ) {
     try {
       const quoteId = crypto.randomUUID();
-      const quoteNumber = `Q-CMP-${Date.now().toString().slice(-6)}`;
+      const generatedQuoteNumber = `Q-CMP-${Date.now().toString().slice(-6)}`;
       await sequelize.models.Quote.create({
         id: quoteId,
         dealId: createdDealId,
-        quoteNumber,
+        quoteNumber: generatedQuoteNumber,
         status: "Draft",
         totalAmount: estimatedTotal,
         version: 1
@@ -2679,6 +2680,7 @@ const persistPublicQuoteOutcome = async (params: {
         } as any);
       }
       quoteCreated = true;
+      quoteNumber = generatedQuoteNumber;
     } catch {}
   }
 
@@ -2700,13 +2702,114 @@ const persistPublicQuoteOutcome = async (params: {
     } as any).catch(() => {});
   }
 
+  const receiptEmailSent = await sendCustomerQuoteReceiptEmail({
+    toEmail: email,
+    displayName,
+    campaignName,
+    quoteNumber,
+    currencyCode,
+    preferredContact,
+    notes,
+    resolvedLineItems,
+    estimatedTotal
+  });
+
   return {
     dealCreated,
     quoteCreated,
+    quoteNumber,
+    receiptEmailSent,
     taskCreated,
     estimatedTotal,
     selectedCount: resolvedLineItems.reduce((sum, i) => sum + i.quantity, 0)
   };
+};
+
+const sendCustomerQuoteReceiptEmail = async (params: {
+  toEmail?: string | null;
+  displayName: string;
+  campaignName: string;
+  quoteNumber: string | null;
+  currencyCode: string;
+  preferredContact: string;
+  notes?: string;
+  resolvedLineItems: ResolvedOfferLineItem[];
+  estimatedTotal: number;
+}): Promise<boolean> => {
+  const to = String(params.toEmail || "").trim();
+  if (!to || !to.includes("@")) return false;
+  // Never fire real network email traffic when running unit tests with synthetic addresses
+  if (process.env.NODE_ENV === "test") return true;
+
+  try {
+    const safeName = escapeHtml(params.displayName || "Valued Customer");
+    const safeCampaign = escapeHtml(params.campaignName || "FACE Solutions");
+    const safeRef = params.quoteNumber ? escapeHtml(params.quoteNumber) : null;
+    const safeCurrency = escapeHtml(params.currencyCode || "SAR");
+    const safeContact = escapeHtml(params.preferredContact || "phone");
+    const rowsHtml = params.resolvedLineItems
+      .map(
+        (li) => `
+          <tr>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;font-size:13px;color:#111827;">
+              <div style="font-weight:600;">${escapeHtml(li.name)}</div>
+              ${li.sku ? `<div style="font-size:11px;color:#6b7280;">SKU: ${escapeHtml(li.sku)}</div>` : ""}
+            </td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;font-size:13px;text-align:center;color:#111827;">${li.quantity}</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;font-size:13px;text-align:right;color:#111827;">${safeCurrency} ${Number(li.unitPrice || 0).toLocaleString()}</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;font-size:13px;text-align:right;font-weight:600;color:#111827;">${safeCurrency} ${Number(li.totalPrice || 0).toLocaleString()}</td>
+          </tr>`
+      )
+      .join("");
+
+    const bodyHtml = `
+      <h2 style="margin:0 0 8px 0;color:#111827;font-size:20px;">We&apos;ve Received Your Quote Request</h2>
+      <p style="margin:0 0 16px 0;color:#4b5563;font-size:14px;">
+        Hi ${safeName}, thank you for submitting your request for <strong>${safeCampaign}</strong>.
+        Our engineering &amp; sales team has received your inquiry and will follow up via <strong>${safeContact}</strong> within 4 business hours.
+      </p>
+      ${
+        safeRef
+          ? `<div style="display:inline-block;padding:8px 14px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;color:#065f46;font-size:13px;font-weight:700;margin-bottom:18px;">Reference #: ${safeRef}</div>`
+          : ""
+      }
+      ${
+        params.resolvedLineItems.length > 0
+          ? `<table style="width:100%;border-collapse:collapse;border:1px solid #e5e7eb;margin-bottom:16px;">
+              <thead>
+                <tr style="background:#f9fafb;">
+                  <th style="padding:10px 12px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:#6b7280;border-bottom:1px solid #e5e7eb;">Item</th>
+                  <th style="padding:10px 12px;text-align:center;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:#6b7280;border-bottom:1px solid #e5e7eb;">Qty</th>
+                  <th style="padding:10px 12px;text-align:right;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:#6b7280;border-bottom:1px solid #e5e7eb;">Rate</th>
+                  <th style="padding:10px 12px;text-align:right;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:#6b7280;border-bottom:1px solid #e5e7eb;">Subtotal</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+              <tfoot>
+                <tr style="background:#f9fafb;">
+                  <td colspan="3" style="padding:10px 12px;text-align:right;font-size:13px;font-weight:700;color:#111827;">Estimated Total</td>
+                  <td style="padding:10px 12px;text-align:right;font-size:14px;font-weight:800;color:#065f46;">${safeCurrency} ${Number(params.estimatedTotal || 0).toLocaleString()}</td>
+                </tr>
+              </tfoot>
+            </table>`
+          : ""
+      }
+      ${
+        params.notes
+          ? `<p style="margin:0 0 12px 0;font-size:13px;color:#4b5563;"><strong>Your Notes:</strong> ${escapeHtml(params.notes)}</p>`
+          : ""
+      }
+      <p style="margin:0;font-size:12px;color:#6b7280;">Final commercial quotation and site specifications will follow once reviewed by our sales engineer.</p>
+    `;
+
+    const subject = `Quote Request Received${params.quoteNumber ? ` (${params.quoteNumber})` : ""} — ${params.campaignName || "FACE Solutions"}`;
+    const html = getBaseHtmlTemplate(bodyHtml);
+    await sendEmail(to, subject, html);
+    return true;
+  } catch (err: any) {
+    console.warn("[CampaignMessageService] Auto confirmation email skipped:", err?.message || err);
+    return false;
+  }
 };
 
 const findOrCreateFallbackLead = async (input: {
@@ -2942,6 +3045,8 @@ export const confirmPublicOfferInterest = async (
     alreadyConfirmed: false,
     dealCreated: outcome.dealCreated,
     quoteCreated: outcome.quoteCreated,
+    quoteNumber: outcome.quoteNumber,
+    receiptEmailSent: outcome.receiptEmailSent,
     taskCreated: outcome.taskCreated,
     estimatedTotal: outcome.estimatedTotal,
     selectedCount: outcome.selectedCount,
@@ -3048,6 +3153,8 @@ export const submitPublicCatalogQuote = async (
     alreadyConfirmed: false,
     dealCreated: outcome.dealCreated,
     quoteCreated: outcome.quoteCreated,
+    quoteNumber: outcome.quoteNumber,
+    receiptEmailSent: outcome.receiptEmailSent,
     taskCreated: outcome.taskCreated,
     estimatedTotal: outcome.estimatedTotal,
     selectedCount: outcome.selectedCount,

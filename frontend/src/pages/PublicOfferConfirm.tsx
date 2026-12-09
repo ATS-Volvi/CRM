@@ -88,6 +88,8 @@ export default function PublicOfferConfirm() {
   const [submitting, setSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [confirmMessage, setConfirmMessage] = useState("");
+  const [confirmQuoteNumber, setConfirmQuoteNumber] = useState<string | null>(null);
+  const [confirmReceiptSent, setConfirmReceiptSent] = useState(false);
   const [selectedQtyMap, setSelectedQtyMap] = useState<Record<string, number>>({});
 
   // Storefront navigation & Quote Bag state
@@ -345,6 +347,8 @@ export default function PublicOfferConfirm() {
       }
       setBagOpen(false);
       setConfirmed(true);
+      setConfirmQuoteNumber(data?.quoteNumber || null);
+      setConfirmReceiptSent(Boolean(data?.receiptEmailSent));
       setConfirmMessage(
         data?.message || "Interest confirmed! Your dedicated FACE representative has been notified."
       );
@@ -446,7 +450,18 @@ export default function PublicOfferConfirm() {
           <h1 className="text-2xl font-extrabold text-slate-900 mb-2">
             Thank you, {greetingName}!
           </h1>
-          <p className="text-sm text-slate-600 leading-relaxed mb-6">{confirmMessage}</p>
+          {confirmQuoteNumber && (
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-slate-950 text-white text-xs font-bold tracking-wider uppercase mb-3">
+              <span>Reference:</span>
+              <span className="text-emerald-400">{confirmQuoteNumber}</span>
+            </div>
+          )}
+          <p className="text-sm text-slate-600 leading-relaxed mb-4">{confirmMessage}</p>
+          {confirmReceiptSent && (customer?.email || guestEmail) && (
+            <p className="text-xs text-emerald-700 font-medium mb-6">
+              A confirmation summary has been emailed to {customer?.email || guestEmail}.
+            </p>
+          )}
           {offer?.isPreview && (
             <div className="mb-5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 font-medium">
               Test Preview Mode: no CRM deal or rep alert was saved for this preview test.

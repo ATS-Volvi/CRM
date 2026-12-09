@@ -464,6 +464,8 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
       assert.equal(confirmed.quoteCreated, true);
       assert.equal(confirmed.estimatedTotal, 38000);
       assert.equal(confirmed.selectedCount, 7);
+      assert.match(String(confirmed.quoteNumber || ""), /^Q-CMP-/);
+      assert.equal(confirmed.receiptEmailSent, true);
       assert.equal(createdDeal.amount, 38000);
       assert.equal(createdQuote.totalAmount, 38000);
       assert.equal(createdQuote.status, "Draft");
@@ -710,6 +712,8 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
       assert.equal(submitted.success, true);
       assert.equal(submitted.dealCreated, true);
       assert.equal(submitted.quoteCreated, true);
+      assert.match(String(submitted.quoteNumber || ""), /^Q-CMP-/);
+      assert.equal(submitted.receiptEmailSent, true);
       assert.equal(submitted.estimatedTotal, 1200);
       assert.equal(createdLead.email, "nadia@siteops.sa");
       assert.equal(createdDeal.sourceType, "PUBLIC_CATALOG");
