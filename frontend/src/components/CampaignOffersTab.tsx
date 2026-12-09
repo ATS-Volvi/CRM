@@ -46,6 +46,7 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
   } | null>(null);
 
   const [enabled, setEnabled] = useState(true);
+  const [overrideHeroBanner, setOverrideHeroBanner] = useState(false);
   const [heroBannerUrl, setHeroBannerUrl] = useState("");
   const [heroTitle, setHeroTitle] = useState("");
   const [heroSubtitle, setHeroSubtitle] = useState("");
@@ -86,6 +87,7 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
           });
           const cfg = data.config || {};
           setEnabled(cfg.enabled !== false);
+          setOverrideHeroBanner(Boolean(cfg.overrideHeroBanner));
           setHeroBannerUrl(cfg.heroBannerUrl || "");
           setHeroTitle(cfg.heroTitle || "");
           setHeroSubtitle(cfg.heroSubtitle || "");
@@ -143,7 +145,10 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
     try {
       const res = await campaignsApi.uploadCampaignAsset(campaignId, file, token);
       const url = res?.relativeUrl || res?.url;
-      if (url) setHeroBannerUrl(url);
+      if (url) {
+        setHeroBannerUrl(url);
+        setOverrideHeroBanner(true);
+      }
     } catch (err: any) {
       setSaveNotice({ type: "err", text: err?.message || "Banner upload failed" });
     }
@@ -158,6 +163,7 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
         method: "PUT",
         body: JSON.stringify({
           enabled,
+          overrideHeroBanner,
           heroBannerUrl: heroBannerUrl.trim() || null,
           heroTitle: heroTitle.trim() || null,
           heroSubtitle: heroSubtitle.trim() || null,
@@ -424,38 +430,73 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
         <div className="lg:col-span-5 space-y-5">
           {/* Hero Banner Card */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-3">
-            <h4 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-              <ImageIcon className="w-4 h-4 text-emerald-600" />
-              <span>Storefront Hero Banner &amp; Headline</span>
-            </h4>
-
-            {heroBannerUrl && (
-              <img
-                src={heroBannerUrl}
-                alt="Campaign Hero Banner"
-                className="w-full h-36 object-cover rounded-xl border border-slate-200"
-              />
-            )}
-
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={heroBannerUrl}
-                onChange={(e) => setHeroBannerUrl(e.target.value)}
-                placeholder="Paste banner image URL or upload..."
-                className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-              />
-              <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer shrink-0">
-                {uploadingBanner ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                <span>Upload</span>
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,image/gif"
-                  className="hidden"
-                  onChange={(e) => handleBannerUpload(e.target.files?.[0])}
-                />
-              </label>
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                <ImageIcon className="w-4 h-4 text-emerald-600" />
+                <span>Storefront Hero Banner &amp; Headline</span>
+              </h4>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                  overrideHeroBanner && heroBannerUrl.trim()
+                    ? "bg-amber-50 text-amber-700 border border-amber-200"
+                    : "bg-slate-100 text-slate-600 border border-slate-200"
+                }`}
+              >
+                {overrideHeroBanner && heroBannerUrl.trim() ? "Custom Override" : "Default Hero"}
+              </span>
             </div>
+
+            <div className="relative overflow-hidden rounded-xl border border-slate-200">
+              <img
+                src={overrideHeroBanner && heroBannerUrl.trim() ? heroBannerUrl : "/storefront-hero.jpg"}
+                alt={overrideHeroBanner && heroBannerUrl.trim() ? "Custom Campaign Hero Banner" : "Default Storefront Hero Banner"}
+                className="w-full h-36 object-cover"
+              />
+              <div className="absolute bottom-2 left-2 bg-black/70 text-white text-[10px] font-semibold px-2.5 py-1 rounded-md">
+                {overrideHeroBanner && heroBannerUrl.trim()
+                  ? "Using custom campaign hero image"
+                  : "Using default architectural hero banner"}
+              </div>
+            </div>
+
+            <label className="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={overrideHeroBanner}
+                onChange={(e) => setOverrideHeroBanner(e.target.checked)}
+                className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+              />
+              <div className="text-xs">
+                <span className="font-bold text-slate-800 dark:text-slate-100 block">
+                  Override default hero banner for this campaign
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  Leave unchecked to always show your brand&apos;s signature architectural hero across email &amp; campaign links.
+                </span>
+              </div>
+            </label>
+
+            {overrideHeroBanner && (
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={heroBannerUrl}
+                  onChange={(e) => setHeroBannerUrl(e.target.value)}
+                  placeholder="Paste banner image URL or upload..."
+                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+                <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer shrink-0">
+                  {uploadingBanner ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                  <span>Upload</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    className="hidden"
+                    onChange={(e) => handleBannerUpload(e.target.files?.[0])}
+                  />
+                </label>
+              </div>
+            )}
 
             <input
               type="text"

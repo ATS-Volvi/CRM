@@ -504,6 +504,7 @@ export type CampaignExpiredBehavior = "catalog_fallback" | "redirect_url" | "clo
 
 export interface CampaignOfferConfig {
   enabled: boolean;
+  overrideHeroBanner?: boolean;
   heroBannerUrl?: string | null;
   heroTitle?: string | null;
   heroSubtitle?: string | null;
@@ -515,6 +516,7 @@ export interface CampaignOfferConfig {
 
 const DEFAULT_CAMPAIGN_OFFER_CONFIG: CampaignOfferConfig = {
   enabled: true,
+  overrideHeroBanner: false,
   heroBannerUrl: null,
   heroTitle: null,
   heroSubtitle: null,
@@ -551,6 +553,7 @@ const normalizeCampaignOfferConfig = (raw: any): CampaignOfferConfig => {
     cleanRedirect && /^https?:\/\//i.test(cleanRedirect) ? cleanRedirect : null;
   return {
     enabled: raw.enabled !== false,
+    overrideHeroBanner: Boolean(raw.overrideHeroBanner),
     heroBannerUrl: raw.heroBannerUrl ? String(raw.heroBannerUrl).trim() : null,
     heroTitle: raw.heroTitle ? String(raw.heroTitle).trim() : null,
     heroSubtitle: raw.heroSubtitle ? String(raw.heroSubtitle).trim() : null,
@@ -2257,7 +2260,10 @@ export const getPublicOfferDetails = async (token: string) => {
   const fullCatalog = await loadAllPublicCatalogItems(promotedMap, offerState.isExpired);
 
   const waDigits = String(process.env.TWILIO_WHATSAPP_NUMBER || "").replace(/\D/g, "");
-  const effectiveBanner = campaignOfferConfig?.heroBannerUrl || presentation.heroBannerUrl;
+  const effectiveBanner =
+    campaignOfferConfig?.overrideHeroBanner && campaignOfferConfig?.heroBannerUrl
+      ? campaignOfferConfig.heroBannerUrl
+      : null;
   const effectiveHeroTitle = campaignOfferConfig?.heroTitle || presentation.heroTitle;
   const effectiveHeroSubtitle = campaignOfferConfig?.heroSubtitle || presentation.heroSubtitle;
 
@@ -2336,7 +2342,8 @@ export const getPublicCampaignStorefront = async (codeOrId: string) => {
     campaignName: String(campaign.name || "Special Offer"),
     campaignCode: String(campaign.code || ""),
     currency: String(campaign.currency || "SAR"),
-    heroBannerUrl: config.heroBannerUrl || null,
+    heroBannerUrl:
+      config.overrideHeroBanner && config.heroBannerUrl ? config.heroBannerUrl : null,
     heroTitle: config.heroTitle || String(campaign.name || "Exclusive Campaign Offer"),
     heroSubtitle:
       config.heroSubtitle ||

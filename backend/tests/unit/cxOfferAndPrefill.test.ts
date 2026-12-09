@@ -595,7 +595,7 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
       assert.equal(details?.catalogProducts?.length, 1);
       assert.equal(details?.catalogProducts?.[0].effectivePrice, 15000);
       assert.equal(details?.catalogProducts?.[0].promoPrice, null);
-      assert.equal(details?.heroBannerUrl, "https://cdn.example.com/sale.jpg");
+      assert.equal(details?.heroBannerUrl, null);
       assert.equal(details?.heroTitle, "Hi there, don't miss this exclusive offer!");
       assert.equal(details?.heroSubtitle, null);
 
@@ -830,10 +830,28 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
     ];
 
     try {
+      await saveCampaignOfferConfig(
+        campRecord.id,
+        {
+          enabled: true,
+          overrideHeroBanner: false,
+          heroBannerUrl: "https://cdn.example.com/hero.jpg",
+          heroTitle: "Q4 Cabin Madness",
+          expiredBehavior: "redirect_url",
+          expiredRedirectUrl: "https://face-website-fawn.vercel.app/quote.html",
+          featuredProducts: [{ productId: "prod-mod-1", promoPrice: 16000, promoBadge: "20% OFF" }]
+        },
+        "admin-1"
+      );
+
+      const defaultHeroStore = await getPublicCampaignStorefront("EM-MODULAR");
+      assert.equal(defaultHeroStore?.heroBannerUrl, null);
+
       const saved = await saveCampaignOfferConfig(
         campRecord.id,
         {
           enabled: true,
+          overrideHeroBanner: true,
           heroBannerUrl: "https://cdn.example.com/hero.jpg",
           heroTitle: "Q4 Cabin Madness",
           expiredBehavior: "redirect_url",
@@ -846,6 +864,7 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
 
       const loadedCfg = await getCampaignOfferConfig(campRecord.id);
       assert.equal(loadedCfg.heroTitle, "Q4 Cabin Madness");
+      assert.equal(loadedCfg.overrideHeroBanner, true);
 
       const activeStore = await getPublicCampaignStorefront("EM-MODULAR");
       assert.equal(activeStore?.isExpired, false);
