@@ -29,6 +29,7 @@ interface PromotedProductDto {
   name: string;
   description: string;
   category: string;
+  imageUrl?: string | null;
   unitPrice: number;
   promoPrice: number | null;
   effectivePrice: number;
@@ -41,6 +42,8 @@ interface PublicOfferData {
   alreadyConfirmed: boolean;
   isExpired?: boolean;
   expiredReason?: string | null;
+  expiredBehavior?: "catalog_fallback" | "redirect_url" | "closed_message";
+  expiredRedirectUrl?: string | null;
   endsAt?: string | null;
   campaignId: string | null;
   campaignName: string;
@@ -66,10 +69,12 @@ interface PublicOfferData {
 }
 
 export default function PublicOfferConfirm() {
-  const { token } = useParams<{ token: string }>();
+  const { token, code } = useParams<{ token?: string; code?: string }>();
   const [searchParams] = useSearchParams();
   const urlInterest = searchParams.get("interest") || "";
-  const isCatalogOnly = !token;
+  const isCampaignSlug = !token && Boolean(code);
+  const isCatalogOnly = !token && !code;
+  const requiresGuestIdentity = !token;
 
   const [offer, setOffer] = useState<PublicOfferData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -101,12 +106,19 @@ export default function PublicOfferConfirm() {
       setLoading(true);
       setError("");
       try {
+        const apiUrl = isCatalogOnly
+          ? "/api/v1/public/catalog"
+          : isCampaignSlug
+          ? `/api/v1/public/campaign/${encodeURIComponent(code!)}`
+          : `/api/v1/public/offer/${encodeURIComponent(token!)}`;
+
+        const res = await fetch(apiUrl);
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error || "This offer link is invalid or has expired.");
+        }
+
         if (isCatalogOnly) {
-          const res = await fetch("/api/v1/public/catalog");
-          const data = await res.json();
-          if (!res.ok) {
-            throw new Error(data?.error || "Unable to load catalog.");
-          }
           if (active) {
             const catalogProducts: PromotedProductDto[] = Array.isArray(data?.products)
               ? data.products
@@ -139,11 +151,16 @@ export default function PublicOfferConfirm() {
           return;
         }
 
-        const res = await fetch(`/api/v1/public/offer/${encodeURIComponent(token)}`);
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data?.error || "This offer link is invalid or has expired.");
+        if (
+          data.isExpired &&
+          data.expiredBehavior === "redirect_url" &&
+          data.expiredRedirectUrl &&
+          /^https?:\/\//i.test(String(data.expiredRedirectUrl))
+        ) {
+          window.location.replace(String(data.expiredRedirectUrl));
+          return;
         }
+
         if (active) {
           setOffer(data);
           const featured: PromotedProductDto[] = Array.isArray(data.products) ? data.products : [];
@@ -156,7 +173,7 @@ export default function PublicOfferConfirm() {
               }
               setSelectedQtyMap(initial);
             }
-          } else if (data.isExpired) {
+          } else if (data.isExpired || isCampaignSlug) {
             setActiveTab("all");
           }
           if (data.alreadyConfirmed) {
@@ -176,7 +193,7 @@ export default function PublicOfferConfirm() {
     return () => {
       active = false;
     };
-  }, [token, isCatalogOnly]);
+  }, [token, code, isCatalogOnly, isCampaignSlug]);
 
   const featuredProducts = offer?.products || [];
   const catalogProducts = offer?.catalogProducts || [];
@@ -196,6 +213,7 @@ export default function PublicOfferConfirm() {
 
   const useStorefrontLayout =
     isCatalogOnly ||
+    isCampaignSlug ||
     isExpired ||
     featuredProducts.length > 0 ||
     forceCatalogView;
@@ -268,7 +286,7 @@ export default function PublicOfferConfirm() {
       return;
     }
 
-    if (isCatalogOnly) {
+    if (requiresGuestIdentity) {
       if (!guestEmail.trim() || !guestEmail.includes("@")) {
         setError("Please enter a valid work email address so our sales team can send your quote.");
         setBagOpen(true);
@@ -281,9 +299,11 @@ export default function PublicOfferConfirm() {
     try {
       const endpoint = isCatalogOnly
         ? "/api/v1/public/catalog/quote"
+        : isCampaignSlug
+        ? `/api/v1/public/campaign/${encodeURIComponent(code!)}/quote`
         : `/api/v1/public/offer/${encodeURIComponent(token!)}/confirm`;
 
-      const payloadBody = isCatalogOnly
+      const payloadBody = requiresGuestIdentity
         ? {
             fullName: guestFullName.trim(),
             email: guestEmail.trim(),
@@ -621,6 +641,36 @@ export default function PublicOfferConfirm() {
         year: "numeric"
       })
     : null;
+
+  if (isExpired && offer?.expiredBehavior === "closed_message") {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white rounded-3xl shadow-xl p-8 text-center border border-slate-200 space-y-4">
+          <Clock className="w-12 h-12 text-amber-500 mx-auto" />
+          <h1 className="text-xl font-extrabold text-slate-900">This Offer Has Ended</h1>
+          <p className="text-sm text-slate-600">
+            {offer?.expiredReason || "This promotional campaign is no longer active."}
+          </p>
+          <div className="flex flex-col gap-2.5 pt-2">
+            <Link
+              to="/catalog"
+              className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700"
+            >
+              <Store className="w-4 h-4" />
+              <span>Browse Live Product Catalog</span>
+            </Link>
+            <Link
+              to={`/quote?${quoteFallbackParams.toString()}`}
+              className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50"
+            >
+              <span>Request Custom Quote</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
@@ -1014,28 +1064,55 @@ export default function PublicOfferConfirm() {
                 >
                   {/* Visual Product Card Header */}
                   <div>
-                    <div className="relative h-28 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 px-5 py-4 flex flex-col justify-between">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 text-slate-200 text-[10px] font-bold">
-                          <Layers className="w-3 h-3 text-emerald-400" />
-                          {p.category || "Solutions"}
-                        </span>
-                        {!isExpired && (p.promoBadge || discountPct > 0) && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase">
-                            <Tag className="w-3 h-3" />
-                            {p.promoBadge || `${discountPct}% OFF`}
+                    {p.imageUrl ? (
+                      <div className="relative h-44 bg-slate-100 overflow-hidden">
+                        <img
+                          src={p.imageUrl}
+                          alt={p.name}
+                          className="w-full h-full object-cover"
+                        />
+                        <div className="absolute inset-x-0 top-0 p-3 flex items-center justify-between gap-2 bg-gradient-to-b from-slate-950/60 to-transparent">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/75 text-white text-[10px] font-bold backdrop-blur-xs">
+                            <Layers className="w-3 h-3 text-emerald-400" />
+                            {p.category || "Solutions"}
                           </span>
-                        )}
-                      </div>
-                      <div className="flex items-center justify-between text-slate-400 text-[11px] font-mono">
-                        <span>{p.sku || "CATALOG"}</span>
+                          {!isExpired && (p.promoBadge || discountPct > 0) && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase shadow-xs">
+                              <Tag className="w-3 h-3" />
+                              {p.promoBadge || `${discountPct}% OFF`}
+                            </span>
+                          )}
+                        </div>
                         {isSelected && (
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black">
+                          <span className="absolute bottom-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black shadow-sm">
                             IN BAG ×{qty}
                           </span>
                         )}
                       </div>
-                    </div>
+                    ) : (
+                      <div className="relative h-28 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 px-5 py-4 flex flex-col justify-between">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 text-slate-200 text-[10px] font-bold">
+                            <Layers className="w-3 h-3 text-emerald-400" />
+                            {p.category || "Solutions"}
+                          </span>
+                          {!isExpired && (p.promoBadge || discountPct > 0) && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase">
+                              <Tag className="w-3 h-3" />
+                              {p.promoBadge || `${discountPct}% OFF`}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between text-slate-400 text-[11px] font-mono">
+                          <span>{p.sku || "CATALOG"}</span>
+                          {isSelected && (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black">
+                              IN BAG ×{qty}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Product Body */}
                     <div className="p-5 space-y-2">
@@ -1277,7 +1354,7 @@ export default function PublicOfferConfirm() {
               )}
 
               {/* Customer Identity (Saved vs Guest Catalog Input) */}
-              {isCatalogOnly ? (
+              {requiresGuestIdentity ? (
                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     Your Contact Details

@@ -10,8 +10,16 @@ import {
   getPublicOfferDetails,
   confirmPublicOfferInterest,
   getPublicStorefrontCatalog,
-  submitPublicCatalogQuote
+  submitPublicCatalogQuote,
+  getCampaignOfferConfig,
+  saveCampaignOfferConfig,
+  getPublicCampaignStorefront,
+  submitPublicCampaignStorefrontQuote
 } from "../../src/services/campaignMessageService";
+import {
+  extractPriceBookStorefrontMeta,
+  mergePriceBookStorefrontMeta
+} from "../../src/utils/priceBookMeta";
 
 describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
   test("createSignedOfferToken and verifySignedOfferToken verify payloads and reject tampered/expired tokens", () => {
@@ -718,6 +726,148 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
       models.Quote.create = origQuoteCreate;
       models.QuoteLineItem.create = origQuoteLineCreate;
       models.Notification.create = origNotifCreate;
+    }
+  });
+
+  test("priceBookMeta preserves existing segmentPricing and filters hidden items out of /catalog", async () => {
+    const merged = mergePriceBookStorefrontMeta(
+      JSON.stringify({ enterprise: 9000 }),
+      { imageUrl: "https://cdn.example.com/cabin.jpg", showOnStorefront: false }
+    );
+    const parsedBack = JSON.parse(merged);
+    assert.equal(parsedBack.enterprise, 9000);
+    const extracted = extractPriceBookStorefrontMeta({ segmentPricing: merged });
+    assert.equal(extracted.imageUrl, "https://cdn.example.com/cabin.jpg");
+    assert.equal(extracted.showOnStorefront, false);
+
+    const models = sequelize.models as any;
+    const origFindAll = models.PriceBookEntry.findAll;
+    models.PriceBookEntry.findAll = async () => [
+      {
+        id: "pub-1",
+        sku: "PUB-1",
+        name: "Modular Cabin",
+        description: "Public cabin",
+        category: "Portable Cabins",
+        unitPrice: 12000,
+        segmentPricing: mergePriceBookStorefrontMeta("{}", {
+          imageUrl: "/api/v1/campaign-assets/cabin.png",
+          showOnStorefront: true
+        }),
+        toJSON() {
+          return { ...this };
+        }
+      },
+      {
+        id: "int-1",
+        sku: "INT-1",
+        name: "Internal Engineering Fee",
+        description: "Back office",
+        category: "AI Addons",
+        unitPrice: 500,
+        segmentPricing: mergePriceBookStorefrontMeta("{}", { showOnStorefront: false }),
+        toJSON() {
+          return { ...this };
+        }
+      }
+    ];
+    try {
+      const cat = await getPublicStorefrontCatalog();
+      assert.equal(cat.products.length, 1);
+      assert.equal(cat.products[0].id, "pub-1");
+      assert.equal(cat.products[0].imageUrl, "/api/v1/campaign-assets/cabin.png");
+      assert.deepEqual(cat.categories, ["Portable Cabins"]);
+    } finally {
+      models.PriceBookEntry.findAll = origFindAll;
+    }
+  });
+
+  test("Campaign Offers tab config powers /c/:code storefront and expires to redirect_url or catalog fallback", async () => {
+    const models = sequelize.models as any;
+    const origWsFindOne = models.WorkspaceSetting.findOne;
+    const origWsCreate = models.WorkspaceSetting.create;
+    const origCampFindPk = models.Campaign.findByPk;
+    const origCampFindOne = models.Campaign.findOne;
+    const origPbFindAll = models.PriceBookEntry.findAll;
+
+    const wsStore = new Map<string, any>();
+    models.WorkspaceSetting.findOne = async ({ where }: any) => wsStore.get(where.key) || null;
+    models.WorkspaceSetting.create = async (p: any) => {
+      const row = {
+        ...p,
+        async update(patch: any) {
+          Object.assign(this, patch);
+          return this;
+        }
+      };
+      wsStore.set(p.key, row);
+      return row;
+    };
+
+    const campRecord: any = {
+      id: "camp-slug-1",
+      name: "Q4 Modular Sale",
+      code: "EM-MODULAR",
+      currency: "SAR",
+      status: "ACTIVE",
+      endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+    };
+    models.Campaign.findByPk = async (id: string) => (id === campRecord.id ? campRecord : null);
+    models.Campaign.findOne = async () => campRecord;
+    models.PriceBookEntry.findAll = async () => [
+      {
+        id: "prod-mod-1",
+        sku: "MOD-1",
+        name: "Executive Cabin",
+        description: "Insulated office unit",
+        category: "Portable Cabins",
+        unitPrice: 20000,
+        segmentPricing: "{}",
+        toJSON() {
+          return { ...this };
+        }
+      }
+    ];
+
+    try {
+      const saved = await saveCampaignOfferConfig(
+        campRecord.id,
+        {
+          enabled: true,
+          heroBannerUrl: "https://cdn.example.com/hero.jpg",
+          heroTitle: "Q4 Cabin Madness",
+          expiredBehavior: "redirect_url",
+          expiredRedirectUrl: "https://face-website-fawn.vercel.app/quote.html",
+          featuredProducts: [{ productId: "prod-mod-1", promoPrice: 16000, promoBadge: "20% OFF" }]
+        },
+        "admin-1"
+      );
+      assert.equal(saved.featuredProducts.length, 1);
+
+      const loadedCfg = await getCampaignOfferConfig(campRecord.id);
+      assert.equal(loadedCfg.heroTitle, "Q4 Cabin Madness");
+
+      const activeStore = await getPublicCampaignStorefront("EM-MODULAR");
+      assert.equal(activeStore?.isExpired, false);
+      assert.equal(activeStore?.products.length, 1);
+      assert.equal(activeStore?.products[0].effectivePrice, 16000);
+      assert.equal(activeStore?.products[0].promoBadge, "20% OFF");
+      assert.equal(activeStore?.heroBannerUrl, "https://cdn.example.com/hero.jpg");
+
+      // Now expire the campaign
+      campRecord.status = "Completed";
+      const expiredStore = await getPublicCampaignStorefront("EM-MODULAR");
+      assert.equal(expiredStore?.isExpired, true);
+      assert.equal(expiredStore?.products.length, 0);
+      assert.equal(expiredStore?.expiredBehavior, "redirect_url");
+      assert.equal(expiredStore?.expiredRedirectUrl, "https://face-website-fawn.vercel.app/quote.html");
+      assert.equal(expiredStore?.catalogProducts?.[0].effectivePrice, 20000);
+    } finally {
+      models.WorkspaceSetting.findOne = origWsFindOne;
+      models.WorkspaceSetting.create = origWsCreate;
+      models.Campaign.findByPk = origCampFindPk;
+      models.Campaign.findOne = origCampFindOne;
+      models.PriceBookEntry.findAll = origPbFindAll;
     }
   });
 });

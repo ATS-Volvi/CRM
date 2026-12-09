@@ -1,0 +1,557 @@
+import { useState, useEffect, useMemo } from "react";
+import { useAuth } from "../context/AuthContext";
+import { campaignsApi } from "../api/marketing";
+import { apiClient } from "../lib/apiClient";
+import {
+  ShoppingBag,
+  Copy,
+  CheckCircle2,
+  ExternalLink,
+  Upload,
+  Search,
+  Trash2,
+  Loader2,
+  Clock,
+  Sparkles,
+  Image as ImageIcon,
+  Globe,
+  Save
+} from "lucide-react";
+
+interface CampaignOffersTabProps {
+  campaignId: string;
+}
+
+interface FeaturedItem {
+  productId: string;
+  promoPrice?: number | null;
+  promoBadge?: string | null;
+}
+
+export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
+  const { token } = useAuth();
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [saveNotice, setSaveNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const [campaignMeta, setCampaignMeta] = useState<{
+    campaignName: string;
+    campaignCode: string;
+    currency: string;
+    status: string;
+    endDate: string | null;
+    storefrontPath: string;
+  } | null>(null);
+
+  const [enabled, setEnabled] = useState(true);
+  const [heroBannerUrl, setHeroBannerUrl] = useState("");
+  const [heroTitle, setHeroTitle] = useState("");
+  const [heroSubtitle, setHeroSubtitle] = useState("");
+  const [expiredBehavior, setExpiredBehavior] = useState<"catalog_fallback" | "redirect_url" | "closed_message">("catalog_fallback");
+  const [expiredRedirectUrl, setExpiredRedirectUrl] = useState("https://face-website-fawn.vercel.app/quote.html");
+  const [featuredProducts, setFeaturedProducts] = useState<FeaturedItem[]>([]);
+
+  const [catalogItems, setCatalogItems] = useState<
+    Array<{
+      id: string;
+      sku: string;
+      name: string;
+      category?: string;
+      unitPrice: number;
+      imageUrl?: string | null;
+    }>
+  >([]);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    const loadData = async () => {
+      setLoading(true);
+      try {
+        const [offerRes, pbRes] = await Promise.all([
+          apiClient(`/api/v1/campaigns/${campaignId}/offers`),
+          apiClient("/api/v1/price-book")
+        ]);
+        if (offerRes.ok && active) {
+          const data = await offerRes.json();
+          setCampaignMeta({
+            campaignName: data.campaignName || "Campaign",
+            campaignCode: data.campaignCode || campaignId,
+            currency: data.currency || "SAR",
+            status: data.status || "DRAFT",
+            endDate: data.endDate || null,
+            storefrontPath: data.storefrontPath || `/c/${campaignId}`
+          });
+          const cfg = data.config || {};
+          setEnabled(cfg.enabled !== false);
+          setHeroBannerUrl(cfg.heroBannerUrl || "");
+          setHeroTitle(cfg.heroTitle || "");
+          setHeroSubtitle(cfg.heroSubtitle || "");
+          setExpiredBehavior(cfg.expiredBehavior || "catalog_fallback");
+          if (cfg.expiredRedirectUrl) setExpiredRedirectUrl(cfg.expiredRedirectUrl);
+          setFeaturedProducts(Array.isArray(cfg.featuredProducts) ? cfg.featuredProducts : []);
+        }
+        if (pbRes.ok && active) {
+          const pb = await pbRes.json();
+          if (Array.isArray(pb)) {
+            setCatalogItems(pb.filter((i: any) => i?.isActive !== false));
+          }
+        }
+      } catch {}
+      if (active) setLoading(false);
+    };
+    loadData();
+    return () => {
+      active = false;
+    };
+  }, [campaignId]);
+
+  const filteredCatalog = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return catalogItems;
+    return catalogItems.filter(
+      (i) =>
+        String(i.name || "").toLowerCase().includes(q) ||
+        String(i.sku || "").toLowerCase().includes(q) ||
+        String(i.category || "").toLowerCase().includes(q)
+    );
+  }, [catalogItems, searchQuery]);
+
+  const publicUrl = `${typeof window !== "undefined" ? window.location.origin : ""}${
+    campaignMeta?.storefrontPath || `/c/${campaignId}`
+  }`;
+
+  const toggleProduct = (productId: string) => {
+    setFeaturedProducts((prev) => {
+      const exists = prev.some((p) => p.productId === productId);
+      if (exists) return prev.filter((p) => p.productId !== productId);
+      return [...prev, { productId, promoPrice: null, promoBadge: "Featured Offer" }];
+    });
+  };
+
+  const updateProductMeta = (productId: string, patch: Partial<FeaturedItem>) => {
+    setFeaturedProducts((prev) =>
+      prev.map((p) => (p.productId === productId ? { ...p, ...patch } : p))
+    );
+  };
+
+  const handleBannerUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadingBanner(true);
+    try {
+      const res = await campaignsApi.uploadCampaignAsset(campaignId, file, token);
+      const url = res?.relativeUrl || res?.url;
+      if (url) setHeroBannerUrl(url);
+    } catch (err: any) {
+      setSaveNotice({ type: "err", text: err?.message || "Banner upload failed" });
+    }
+    setUploadingBanner(false);
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    setSaveNotice(null);
+    try {
+      const res = await apiClient(`/api/v1/campaigns/${campaignId}/offers`, {
+        method: "PUT",
+        body: JSON.stringify({
+          enabled,
+          heroBannerUrl: heroBannerUrl.trim() || null,
+          heroTitle: heroTitle.trim() || null,
+          heroSubtitle: heroSubtitle.trim() || null,
+          expiredBehavior,
+          expiredRedirectUrl: expiredRedirectUrl.trim() || null,
+          featuredProducts
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Failed to save campaign offer");
+      setSaveNotice({
+        type: "ok",
+        text: "Saved! Email links, WhatsApp broadcasts, and your /c/ storefront now use these offer settings."
+      });
+    } catch (err: any) {
+      setSaveNotice({ type: "err", text: err?.message || "Failed to save changes" });
+    }
+    setSaving(false);
+  };
+
+  if (loading) {
+    return (
+      <div className="p-10 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-center">
+        <Loader2 className="w-6 h-6 animate-spin text-emerald-600 mx-auto mb-2" />
+        <span className="text-xs text-slate-500">Loading campaign offers...</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Top Shareable Storefront Link + Live Switch */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <ShoppingBag className="w-5 h-5 text-emerald-600" />
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                Campaign Storefront &amp; Promoted Offers
+              </h3>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                  enabled
+                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                    : "bg-slate-100 text-slate-500 border border-slate-200"
+                }`}
+              >
+                {enabled ? "Offer Active" : "Paused / Closed"}
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Configure promoted products, promo pricing, banner, and expiry behavior once for this campaign — reusable across Email, WhatsApp, and Social Ads.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={enabled}
+                onChange={(e) => setEnabled(e.target.checked)}
+                className="rounded text-emerald-600"
+              />
+              <span>Enable Campaign Offer</span>
+            </label>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer shadow-xs"
+            >
+              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+              <span>{saving ? "Saving..." : "Save Campaign Offer"}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Shareable /c/:code link bar */}
+        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Shareable Campaign Storefront URL (WhatsApp, Ads &amp; Email)
+            </div>
+            <div className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200 truncate mt-0.5">
+              {publicUrl}
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(publicUrl);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1800);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer"
+            >
+              {copied ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copied ? "Copied" : "Copy Link"}</span>
+            </button>
+            <a
+              href={campaignMeta?.storefrontPath || `/c/${campaignId}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Open Storefront</span>
+            </a>
+          </div>
+        </div>
+
+        {saveNotice && (
+          <div
+            className={`p-3 rounded-xl text-xs font-semibold flex items-center gap-2 ${
+              saveNotice.type === "ok"
+                ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                : "bg-rose-50 text-rose-700 border border-rose-200"
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{saveNotice.text}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Main Grid: Products Picker (Left) + Hero Banner & Expiry Rule (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left: Featured Products from Price Book */}
+        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-emerald-600" />
+                <span>Featured Campaign Products ({featuredProducts.length})</span>
+              </h4>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Pick items from Master Data → Price Lists and set optional campaign-only offer prices.
+              </p>
+            </div>
+          </div>
+
+          {featuredProducts.length > 0 && (
+            <div className="space-y-2">
+              {featuredProducts.map((sel) => {
+                const entry = catalogItems.find((i) => i.id === sel.productId);
+                return (
+                  <div
+                    key={sel.productId}
+                    className="flex flex-wrap items-center gap-2.5 p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs"
+                  >
+                    {entry?.imageUrl ? (
+                      <img
+                        src={entry.imageUrl}
+                        alt={entry.name}
+                        className="w-9 h-9 rounded-lg object-cover border border-emerald-200 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-9 h-9 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-[10px] shrink-0">
+                        {entry?.sku ? entry.sku.split("-")[0] : "SKU"}
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-[140px]">
+                      <div className="font-bold text-slate-900 dark:text-white truncate">
+                        {entry?.name || sel.productId}
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        {entry?.sku ? `${entry.sku} · ` : ""}
+                        Std: {campaignMeta?.currency || "SAR"} {Number(entry?.unitPrice || 0).toLocaleString()}
+                      </div>
+                    </div>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={sel.promoPrice ?? ""}
+                      onChange={(e) =>
+                        updateProductMeta(sel.productId, {
+                          promoPrice: e.target.value === "" ? null : Number(e.target.value)
+                        })
+                      }
+                      placeholder="Offer price"
+                      className="w-24 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                    />
+                    <input
+                      type="text"
+                      value={sel.promoBadge || ""}
+                      onChange={(e) =>
+                        updateProductMeta(sel.productId, { promoBadge: e.target.value })
+                      }
+                      placeholder="Badge (e.g. 15% OFF)"
+                      className="w-28 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => toggleProduct(sel.productId)}
+                      className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                      title="Remove"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Price Book Search & Tick List */}
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search Price Book by name, SKU, or category..."
+              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+            />
+          </div>
+
+          <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl">
+            {filteredCatalog.slice(0, 60).map((item) => {
+              const checked = featuredProducts.some((p) => p.productId === item.id);
+              return (
+                <label
+                  key={item.id}
+                  className={`flex items-center justify-between gap-3 px-3 py-2.5 cursor-pointer text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60 ${
+                    checked ? "bg-emerald-50/50 dark:bg-emerald-950/20" : ""
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleProduct(item.id)}
+                      className="rounded border-slate-300 text-emerald-600"
+                    />
+                    {item.imageUrl && (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.name}
+                        className="w-7 h-7 rounded object-cover border border-slate-200 shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900 dark:text-white truncate">
+                        {item.name}
+                      </div>
+                      <div className="text-[10px] text-slate-400 truncate">
+                        {item.sku ? `${item.sku} · ` : ""}
+                        {item.category || "General"}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="font-bold text-slate-700 dark:text-slate-200 shrink-0">
+                    {campaignMeta?.currency || "SAR"} {Number(item.unitPrice || 0).toLocaleString()}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Right: Hero Banner & Expiry Fallback Rules */}
+        <div className="lg:col-span-5 space-y-5">
+          {/* Hero Banner Card */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-3">
+            <h4 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+              <ImageIcon className="w-4 h-4 text-emerald-600" />
+              <span>Storefront Hero Banner &amp; Headline</span>
+            </h4>
+
+            {heroBannerUrl && (
+              <img
+                src={heroBannerUrl}
+                alt="Campaign Hero Banner"
+                className="w-full h-36 object-cover rounded-xl border border-slate-200"
+              />
+            )}
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={heroBannerUrl}
+                onChange={(e) => setHeroBannerUrl(e.target.value)}
+                placeholder="Paste banner image URL or upload..."
+                className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+              <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer shrink-0">
+                {uploadingBanner ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                <span>Upload</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  className="hidden"
+                  onChange={(e) => handleBannerUpload(e.target.files?.[0])}
+                />
+              </label>
+            </div>
+
+            <input
+              type="text"
+              value={heroTitle}
+              onChange={(e) => setHeroTitle(e.target.value)}
+              placeholder={`Headline (default: ${campaignMeta?.campaignName || "Campaign Offer"})`}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+            />
+            <textarea
+              rows={2}
+              value={heroSubtitle}
+              onChange={(e) => setHeroSubtitle(e.target.value)}
+              placeholder="Storefront subheadline (shown right below your campaign title)..."
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs resize-none"
+            />
+          </div>
+
+          {/* Campaign End / Expiry Rule Card */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-3">
+            <h4 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-500" />
+              <span>When This Campaign Ends</span>
+            </h4>
+            <p className="text-[11px] text-slate-500">
+              Applies automatically when Campaign Status is set to <strong>Completed / Paused</strong> or past End Date
+              {campaignMeta?.endDate ? ` (${new Date(campaignMeta.endDate).toLocaleDateString()})` : ""}.
+            </p>
+
+            <div className="space-y-2 text-xs">
+              <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50">
+                <input
+                  type="radio"
+                  name="expiredBehavior"
+                  checked={expiredBehavior === "catalog_fallback"}
+                  onChange={() => setExpiredBehavior("catalog_fallback")}
+                  className="mt-0.5 text-emerald-600"
+                />
+                <div>
+                  <div className="font-bold text-slate-900 dark:text-white">
+                    Show Standard Catalog (Souled Store Fallback)
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Removes promo prices &amp; opens your public Storefront catalog at standard rates.
+                  </div>
+                </div>
+              </label>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50">
+                <input
+                  type="radio"
+                  name="expiredBehavior"
+                  checked={expiredBehavior === "redirect_url"}
+                  onChange={() => setExpiredBehavior("redirect_url")}
+                  className="mt-0.5 text-emerald-600"
+                />
+                <div className="flex-1 space-y-1.5">
+                  <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <Globe className="w-3.5 h-3.5 text-blue-500" />
+                    <span>Redirect to External Website URL</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Send late clickers straight to your main website or quote form.
+                  </div>
+                  {expiredBehavior === "redirect_url" && (
+                    <input
+                      type="url"
+                      value={expiredRedirectUrl}
+                      onChange={(e) => setExpiredRedirectUrl(e.target.value)}
+                      placeholder="https://face-website-fawn.vercel.app/quote.html"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                    />
+                  )}
+                </div>
+              </label>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50">
+                <input
+                  type="radio"
+                  name="expiredBehavior"
+                  checked={expiredBehavior === "closed_message"}
+                  onChange={() => setExpiredBehavior("closed_message")}
+                  className="mt-0.5 text-emerald-600"
+                />
+                <div>
+                  <div className="font-bold text-slate-900 dark:text-white">
+                    Show Offer Closed Notice Only
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Displays a polite closed notice with buttons to open /catalog or /quote.
+                  </div>
+                </div>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

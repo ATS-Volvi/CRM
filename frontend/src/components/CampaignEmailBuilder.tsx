@@ -553,7 +553,7 @@ export function CampaignEmailBuilder({
   };
 
   const buildDestinationPreset = (
-    kind: "face_quote" | "crm_quote" | "cx_offer" | "whatsapp",
+    kind: "face_quote" | "crm_quote" | "cx_offer" | "campaign_storefront" | "whatsapp",
     tag?: string
   ): string => {
     const codeOrSlug = (campaignCode || campaignName || "campaign").trim();
@@ -567,11 +567,18 @@ export function CampaignEmailBuilder({
       return `https://wa.me/${cleanDigits}?text=${encodeURIComponent(greeting)}`;
     }
 
+    const origin =
+      typeof window !== "undefined" && window.location?.origin
+        ? window.location.origin
+        : "http://localhost:5173";
+
     const base =
       kind === "crm_quote"
         ? getDefaultCrmQuoteBase()
         : kind === "cx_offer"
         ? getDefaultCxOfferBase()
+        : kind === "campaign_storefront"
+        ? `${origin}/c/${encodeURIComponent(codeOrSlug)}`
         : "https://face-website-fawn.vercel.app/quote.html";
 
     let url = buildTrackedCampaignUrl(codeOrSlug, "email", "newsletter", base);
@@ -1273,6 +1280,15 @@ export function CampaignEmailBuilder({
                             <button
                               type="button"
                               onClick={() =>
+                                updateBlock(block.id, { url: buildDestinationPreset("campaign_storefront", block.label) })
+                              }
+                              className="px-2 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 text-[10px] font-bold hover:bg-teal-100 cursor-pointer"
+                            >
+                              Campaign Storefront
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
                                 updateBlock(block.id, { url: buildDestinationPreset("face_quote", block.label) })
                               }
                               className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-[10px] font-bold hover:bg-slate-200 cursor-pointer"
@@ -1399,8 +1415,8 @@ export function CampaignEmailBuilder({
                       </div>
                       <div className="text-[10px] text-slate-500 dark:text-slate-400">
                         {selectedFeatured.length > 0
-                          ? "Clicking the poster or CTA opens an interactive catalog where buyers tick items & quantities."
-                          : "Optional: attach products this campaign pushes so clicks open a custom product picker page."}
+                          ? "Clicking the poster or CTA opens your branded storefront with these featured items."
+                          : "Optional override: leave blank to automatically use products from the Campaign Offers tab."}
                       </div>
                     </div>
                   </div>

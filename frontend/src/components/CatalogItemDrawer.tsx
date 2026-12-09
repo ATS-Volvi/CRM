@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../context/AuthContext";
-import { X, Save, Loader2, EyeOff, TrendingUp, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { X, Save, Loader2, EyeOff, TrendingUp, AlertTriangle, CheckCircle2, Image as ImageIcon, Upload, Store } from "lucide-react";
 
 interface CatalogItemDrawerProps {
   item: any | null;        // null = add new
@@ -29,10 +29,13 @@ export function CatalogItemDrawer({ item, isOpen, onClose, userRole }: CatalogIt
     targetMarginPct: "",
     tax: "18",
     isActive: true,
+    imageUrl: "",
+    showOnStorefront: true,
   };
 
   const [form, setForm] = useState<any>(defaultForm);
   const [computedMargin, setComputedMargin] = useState<number | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
 
   useEffect(() => {
     if (item) {
@@ -48,11 +51,34 @@ export function CatalogItemDrawer({ item, isOpen, onClose, userRole }: CatalogIt
         targetMarginPct: item.targetMarginPct != null ? String(item.targetMarginPct) : "",
         tax: item.tax != null ? String(item.tax) : "18",
         isActive: item.isActive !== false,
+        imageUrl: item.imageUrl || "",
+        showOnStorefront: item.showOnStorefront !== false,
       });
     } else {
       setForm(defaultForm);
     }
   }, [item]);
+
+  const handleImageUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadingImage(true);
+    try {
+      const fd = new FormData();
+      fd.append("image", file);
+      const res = await fetch("/api/v1/price-book/upload-image", {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: fd,
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const data = await res.json();
+      const uploadedUrl = data?.relativeUrl || data?.url;
+      if (uploadedUrl) {
+        setForm((prev: any) => ({ ...prev, imageUrl: uploadedUrl }));
+      }
+    } catch {}
+    setUploadingImage(false);
+  };
 
   // Live margin calculation
   useEffect(() => {
@@ -283,6 +309,63 @@ export function CatalogItemDrawer({ item, isOpen, onClose, userRole }: CatalogIt
                   )}
                 </div>
               )}
+            </div>
+          </div>
+
+          <hr className="border-slate-100" />
+
+          {/* Storefront Photo & Public Visibility */}
+          <div className="space-y-4">
+            <Field label="Product Photo (Storefront & Campaign Offers)">
+              <div className="space-y-2">
+                {form.imageUrl && (
+                  <img
+                    src={form.imageUrl}
+                    alt={form.name || "Product"}
+                    className="w-full h-32 object-cover rounded-xl border border-slate-200"
+                  />
+                )}
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={form.imageUrl || ""}
+                    onChange={e => setForm({ ...form, imageUrl: e.target.value })}
+                    placeholder="Paste image URL or upload..."
+                    className={inputCls}
+                  />
+                  <label className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer inline-flex items-center gap-1.5 shrink-0">
+                    {uploadingImage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                    <span>Upload</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      className="hidden"
+                      onChange={e => handleImageUpload(e.target.files?.[0])}
+                    />
+                  </label>
+                </div>
+              </div>
+            </Field>
+
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Store className="w-4 h-4 text-emerald-600" />
+                <div>
+                  <p className="text-xs font-bold text-slate-800">Show on Public Storefront</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">Appear in /catalog and campaign All Catalog view</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, showOnStorefront: !form.showOnStorefront })}
+                className={`relative w-10 h-5 rounded-full transition-colors cursor-pointer ${
+                  form.showOnStorefront ? "bg-emerald-500" : "bg-slate-300"
+                }`}
+              >
+                <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
+                  form.showOnStorefront ? "translate-x-5" : ""
+                }`} />
+              </button>
             </div>
           </div>
 

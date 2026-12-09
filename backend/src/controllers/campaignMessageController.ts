@@ -20,6 +20,10 @@ import {
   confirmPublicOfferInterest,
   getPublicStorefrontCatalog,
   submitPublicCatalogQuote,
+  getCampaignOfferConfig,
+  saveCampaignOfferConfig,
+  getPublicCampaignStorefront,
+  submitPublicCampaignStorefrontQuote,
   getMessageStats,
   executeMessageSend,
   cancelMessage
@@ -953,5 +957,69 @@ export const submitPublicCatalogQuoteHandler = async (req: Request, res: Respons
   } catch (error: any) {
     const msg = error?.message || "Failed to submit quote request.";
     return res.status(400).json({ error: msg });
+  }
+};
+
+export const getCampaignOfferConfigHandler = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const campaign = (await sequelize.models.Campaign.findByPk(String(id))) as any;
+    if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+    const config = await getCampaignOfferConfig(String(id));
+    return res.json({
+      campaignId: String(campaign.id),
+      campaignName: campaign.name,
+      campaignCode: campaign.code,
+      currency: campaign.currency || "SAR",
+      status: campaign.status,
+      endDate: campaign.endDate || null,
+      storefrontPath: `/c/${encodeURIComponent(String(campaign.code || campaign.id))}`,
+      config
+    });
+  } catch (error: any) {
+    return res.status(500).json({ error: error?.message || "Failed to load campaign offer config" });
+  }
+};
+
+export const updateCampaignOfferConfigHandler = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const campaign = (await sequelize.models.Campaign.findByPk(String(id))) as any;
+    if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+    const userId = (req as any).user?.id || null;
+    const config = await saveCampaignOfferConfig(String(id), req.body || {}, userId);
+    return res.json({
+      campaignId: String(campaign.id),
+      storefrontPath: `/c/${encodeURIComponent(String(campaign.code || campaign.id))}`,
+      config
+    });
+  } catch (error: any) {
+    return res.status(500).json({ error: error?.message || "Failed to save campaign offer config" });
+  }
+};
+
+export const getPublicCampaignStorefrontHandler = async (req: Request, res: Response) => {
+  try {
+    const code = String(req.params.code || "").trim();
+    const details = await getPublicCampaignStorefront(code);
+    if (!details) {
+      return res.status(404).json({ error: "Campaign storefront not found." });
+    }
+    return res.json(details);
+  } catch (error: any) {
+    console.error("[getPublicCampaignStorefrontHandler] Error:", error?.message || error);
+    return res.status(500).json({ error: "Failed to load campaign storefront." });
+  }
+};
+
+export const submitPublicCampaignStorefrontQuoteHandler = async (req: Request, res: Response) => {
+  try {
+    const code = String(req.params.code || "").trim();
+    const result = await submitPublicCampaignStorefrontQuote(code, req.body || {});
+    return res.json(result);
+  } catch (error: any) {
+    const msg = error?.message || "Failed to submit campaign quote request.";
+    const status = msg.includes("not found") ? 404 : 400;
+    return res.status(status).json({ error: msg });
   }
 };

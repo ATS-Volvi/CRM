@@ -7,6 +7,7 @@ import { sendEmail, getBaseHtmlTemplate, EmailInlineAttachment } from "./emailSe
 import { getUploadRoot } from "./fileStorage";
 import { sendWhatsAppTemplateMessage } from "./whatsappService";
 import { createSignedOptOutToken } from "./workOrderNotificationService";
+import { extractPriceBookStorefrontMeta } from "../utils/priceBookMeta";
 
 export type AudienceScope =
   | "CAMPAIGN"
@@ -499,6 +500,115 @@ const sanitizePublicCatalogDescription = (raw?: string | null) => {
     .trim();
 };
 
+export type CampaignExpiredBehavior = "catalog_fallback" | "redirect_url" | "closed_message";
+
+export interface CampaignOfferConfig {
+  enabled: boolean;
+  heroBannerUrl?: string | null;
+  heroTitle?: string | null;
+  heroSubtitle?: string | null;
+  expiredBehavior: CampaignExpiredBehavior;
+  expiredRedirectUrl?: string | null;
+  featuredProducts: PromotedProductConfig[];
+  updatedAt?: string;
+}
+
+const DEFAULT_CAMPAIGN_OFFER_CONFIG: CampaignOfferConfig = {
+  enabled: true,
+  heroBannerUrl: null,
+  heroTitle: null,
+  heroSubtitle: null,
+  expiredBehavior: "catalog_fallback",
+  expiredRedirectUrl: null,
+  featuredProducts: []
+};
+
+const normalizeCampaignOfferConfig = (raw: any): CampaignOfferConfig => {
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_CAMPAIGN_OFFER_CONFIG };
+  const behavior: CampaignExpiredBehavior =
+    raw.expiredBehavior === "redirect_url" || raw.expiredBehavior === "closed_message"
+      ? raw.expiredBehavior
+      : "catalog_fallback";
+  const seen = new Set<string>();
+  const products: PromotedProductConfig[] = [];
+  if (Array.isArray(raw.featuredProducts)) {
+    for (const item of raw.featuredProducts) {
+      const pid = String(item?.productId || item?.id || "").trim();
+      if (!pid || seen.has(pid)) continue;
+      seen.add(pid);
+      const rawPrice = item?.promoPrice;
+      const parsedPrice =
+        rawPrice !== undefined && rawPrice !== null && rawPrice !== "" ? Number(rawPrice) : null;
+      products.push({
+        productId: pid,
+        promoPrice: parsedPrice !== null && Number.isFinite(parsedPrice) && parsedPrice >= 0 ? parsedPrice : null,
+        promoBadge: item?.promoBadge ? String(item.promoBadge).trim().slice(0, 40) : null
+      });
+    }
+  }
+  const cleanRedirect = raw.expiredRedirectUrl ? String(raw.expiredRedirectUrl).trim() : null;
+  const safeRedirect =
+    cleanRedirect && /^https?:\/\//i.test(cleanRedirect) ? cleanRedirect : null;
+  return {
+    enabled: raw.enabled !== false,
+    heroBannerUrl: raw.heroBannerUrl ? String(raw.heroBannerUrl).trim() : null,
+    heroTitle: raw.heroTitle ? String(raw.heroTitle).trim() : null,
+    heroSubtitle: raw.heroSubtitle ? String(raw.heroSubtitle).trim() : null,
+    expiredBehavior: behavior,
+    expiredRedirectUrl: safeRedirect,
+    featuredProducts: products,
+    updatedAt: raw.updatedAt || undefined
+  };
+};
+
+export const getCampaignOfferConfig = async (campaignId?: string | null): Promise<CampaignOfferConfig> => {
+  if (!campaignId || !sequelize.models.WorkspaceSetting) {
+    return { ...DEFAULT_CAMPAIGN_OFFER_CONFIG };
+  }
+  try {
+    const row = (await sequelize.models.WorkspaceSetting.findOne({
+      where: { key: `campaign_offer:${String(campaignId)}` }
+    }).catch(() => null)) as any;
+    if (!row?.value) return { ...DEFAULT_CAMPAIGN_OFFER_CONFIG };
+    const parsed = typeof row.value === "string" ? JSON.parse(row.value) : row.value;
+    return normalizeCampaignOfferConfig(parsed);
+  } catch {
+    return { ...DEFAULT_CAMPAIGN_OFFER_CONFIG };
+  }
+};
+
+export const saveCampaignOfferConfig = async (
+  campaignId: string,
+  input: Partial<CampaignOfferConfig>,
+  updatedBy?: string | null
+): Promise<CampaignOfferConfig> => {
+  if (!sequelize.models.WorkspaceSetting) {
+    throw new Error("WorkspaceSettings model is unavailable");
+  }
+  const normalized = normalizeCampaignOfferConfig({
+    ...input,
+    updatedAt: new Date().toISOString()
+  });
+  const key = `campaign_offer:${String(campaignId)}`;
+  const serialized = JSON.stringify(normalized);
+  const existing = (await sequelize.models.WorkspaceSetting.findOne({ where: { key } })) as any;
+  if (existing) {
+    await existing.update({
+      value: serialized,
+      updatedBy: updatedBy || existing.updatedBy || null
+    });
+  } else {
+    await sequelize.models.WorkspaceSetting.create({
+      id: crypto.randomUUID(),
+      key,
+      value: serialized,
+      description: `Campaign storefront & featured offers config for campaign ${campaignId}`,
+      updatedBy: updatedBy || null
+    });
+  }
+  return normalized;
+};
+
 const toPublicCatalogDto = (entry: any, cfg?: PromotedProductConfig | null, forceStandardPrices = false) => {
   const basePrice = Number(entry.unitPrice) || 0;
   const hasPromo =
@@ -508,12 +618,14 @@ const toPublicCatalogDto = (entry: any, cfg?: PromotedProductConfig | null, forc
     cfg.promoPrice !== undefined &&
     Number.isFinite(Number(cfg.promoPrice));
   const promoPrice = hasPromo ? Number(cfg!.promoPrice) : null;
+  const meta = extractPriceBookStorefrontMeta(entry);
   return {
     id: String(entry.id),
     sku: String(entry.sku || ""),
     name: String(entry.name || "Product"),
     description: sanitizePublicCatalogDescription(entry.description),
     category: String(entry.category || "General"),
+    imageUrl: meta.imageUrl,
     unitPrice: basePrice,
     promoPrice,
     effectivePrice: promoPrice !== null ? promoPrice : basePrice,
@@ -567,6 +679,8 @@ const loadAllPublicCatalogItems = async (
   for (const row of rows) {
     const plain = typeof row.toJSON === "function" ? row.toJSON() : row;
     if (plain.isActive === false) continue;
+    const meta = extractPriceBookStorefrontMeta(plain);
+    if (!meta.showOnStorefront) continue;
     const cfg = promotedById?.get(String(plain.id)) || null;
     const dto = toPublicCatalogDto(plain, cfg, forceStandardPrices);
     products.push(dto);
@@ -1965,16 +2079,23 @@ export const handleClickTracking = async (
   );
 
   // Zero-friction CX Offer / Campaign Product Showcase redirect:
-  // If destination is /offer, OR campaign message has featured products, OR an Existing Customer (CX) clicks CRM /quote -> /offer/:token
-  const featuredProducts = extractFeaturedProductsFromMessage(
+  // If destination is /offer or /c/:code, OR campaign/message has featured products, OR an Existing Customer (CX) clicks CRM /quote -> /offer/:token
+  let featuredProducts = extractFeaturedProductsFromMessage(
     recipient.message?.bodyHtml,
     recipient.message?.audienceFilter
   );
+  if (featuredProducts.length === 0 && campaignId) {
+    const campCfg = await getCampaignOfferConfig(String(campaignId));
+    if (campCfg.enabled && campCfg.featuredProducts.length > 0) {
+      featuredProducts = campCfg.featuredProducts;
+    }
+  }
   try {
     const parsedFinal = new URL(finalRedirectUrl);
     const cleanPath = parsedFinal.pathname.replace(/\/+$/, "");
     const shouldUseCxOffer =
       cleanPath === "/offer" ||
+      cleanPath.startsWith("/c/") ||
       ((Boolean(cxProfile?.isCx) || featuredProducts.length > 0) && cleanPath === "/quote");
 
     if (shouldUseCxOffer) {
@@ -2111,15 +2232,22 @@ export const getPublicOfferDetails = async (token: string) => {
   const resolvedCampaignName = String(campaign?.name || payload.cn || "Special Offer");
 
   const offerState = evaluateCampaignOfferState(campaign);
+  const campaignOfferConfig = payload.c ? await getCampaignOfferConfig(payload.c) : null;
   const presentation = extractOfferPresentationFromMessage(message?.bodyHtml, {
     firstName: firstName || undefined,
     company: company || undefined,
     campaignName: resolvedCampaignName
   });
-  const productConfigs = message
+  const msgConfigs = message
     ? extractFeaturedProductsFromMessage(message.bodyHtml, message.audienceFilter)
     : payload.fp || [];
-  const effectiveConfigs = productConfigs.length > 0 ? productConfigs : payload.fp || [];
+  const baseConfigs = msgConfigs.length > 0 ? msgConfigs : payload.fp || [];
+  const effectiveConfigs =
+    baseConfigs.length > 0
+      ? baseConfigs
+      : campaignOfferConfig?.enabled
+      ? campaignOfferConfig.featuredProducts
+      : [];
   const promotedMap = new Map<string, PromotedProductConfig>(
     effectiveConfigs.map((cfg) => [cfg.productId, cfg])
   );
@@ -2129,6 +2257,9 @@ export const getPublicOfferDetails = async (token: string) => {
   const fullCatalog = await loadAllPublicCatalogItems(promotedMap, offerState.isExpired);
 
   const waDigits = String(process.env.TWILIO_WHATSAPP_NUMBER || "").replace(/\D/g, "");
+  const effectiveBanner = campaignOfferConfig?.heroBannerUrl || presentation.heroBannerUrl;
+  const effectiveHeroTitle = campaignOfferConfig?.heroTitle || presentation.heroTitle;
+  const effectiveHeroSubtitle = campaignOfferConfig?.heroSubtitle || presentation.heroSubtitle;
 
   return {
     valid: true,
@@ -2136,14 +2267,16 @@ export const getPublicOfferDetails = async (token: string) => {
     alreadyConfirmed,
     isExpired: offerState.isExpired,
     expiredReason: offerState.expiredReason,
+    expiredBehavior: campaignOfferConfig?.expiredBehavior || "catalog_fallback",
+    expiredRedirectUrl: campaignOfferConfig?.expiredRedirectUrl || null,
     endsAt: offerState.endsAt,
     campaignId: payload.c || null,
     campaignName: resolvedCampaignName,
     campaignCode: String(campaign?.code || payload.cc || ""),
     currency: String(campaign?.currency || "INR"),
-    heroBannerUrl: presentation.heroBannerUrl,
-    heroTitle: presentation.heroTitle,
-    heroSubtitle: presentation.heroSubtitle,
+    heroBannerUrl: effectiveBanner,
+    heroTitle: effectiveHeroTitle,
+    heroSubtitle: effectiveHeroSubtitle,
     interestTag: payload.t || "",
     isExistingCustomer: Boolean(payload.a || payload.k || (lead && ["CONVERTED", "WON"].includes(String(lead.status || "").toUpperCase()))),
     whatsappBusinessNumber: waDigits || undefined,
@@ -2157,6 +2290,70 @@ export const getPublicOfferDetails = async (token: string) => {
       company,
       email: payload.e,
       phone
+    }
+  };
+};
+
+const findCampaignByCodeOrId = async (codeOrId: string) => {
+  if (!codeOrId || !sequelize.models.Campaign) return null;
+  const clean = String(codeOrId).trim();
+  const byId = await sequelize.models.Campaign.findByPk(clean).catch(() => null);
+  if (byId) return byId;
+  return await sequelize.models.Campaign.findOne({
+    where: sequelize.where(sequelize.fn("LOWER", sequelize.col("code")), clean.toLowerCase())
+  }).catch(() => null);
+};
+
+export const getPublicCampaignStorefront = async (codeOrId: string) => {
+  const campaign = (await findCampaignByCodeOrId(codeOrId)) as any;
+  if (!campaign) return null;
+
+  const campaignId = String(campaign.id);
+  const config = await getCampaignOfferConfig(campaignId);
+  const offerState = evaluateCampaignOfferState(campaign);
+  const effectiveExpired = offerState.isExpired || !config.enabled;
+
+  const promotedMap = new Map<string, PromotedProductConfig>(
+    config.featuredProducts.map((cfg) => [cfg.productId, cfg])
+  );
+  const products = effectiveExpired
+    ? []
+    : await loadPublicCatalogProducts(config.featuredProducts, { forceStandardPrices: false });
+  const fullCatalog = await loadAllPublicCatalogItems(promotedMap, effectiveExpired);
+  const waDigits = String(process.env.TWILIO_WHATSAPP_NUMBER || "").replace(/\D/g, "");
+
+  return {
+    valid: true,
+    isPreview: false,
+    alreadyConfirmed: false,
+    isExpired: effectiveExpired,
+    expiredReason:
+      offerState.expiredReason || (!config.enabled ? "This promotional offer has closed." : null),
+    expiredBehavior: config.expiredBehavior || "catalog_fallback",
+    expiredRedirectUrl: config.expiredRedirectUrl || null,
+    endsAt: offerState.endsAt,
+    campaignId,
+    campaignName: String(campaign.name || "Special Offer"),
+    campaignCode: String(campaign.code || ""),
+    currency: String(campaign.currency || "SAR"),
+    heroBannerUrl: config.heroBannerUrl || null,
+    heroTitle: config.heroTitle || String(campaign.name || "Exclusive Campaign Offer"),
+    heroSubtitle:
+      config.heroSubtitle ||
+      (campaign.description ? String(campaign.description) : null),
+    interestTag: String(campaign.name || ""),
+    isExistingCustomer: false,
+    whatsappBusinessNumber: waDigits || undefined,
+    products,
+    catalogProducts: fullCatalog.products,
+    categories: fullCatalog.categories,
+    customer: {
+      firstName: "",
+      lastName: "",
+      fullName: "",
+      company: "",
+      email: "",
+      phone: ""
     }
   };
 };
@@ -2556,7 +2753,13 @@ export const confirmPublicOfferInterest = async (
   const promoConfigs = message
     ? extractFeaturedProductsFromMessage(message.bodyHtml, message.audienceFilter)
     : payload.fp || [];
-  const effectiveConfigs = promoConfigs.length > 0 ? promoConfigs : payload.fp || [];
+  let effectiveConfigs = promoConfigs.length > 0 ? promoConfigs : payload.fp || [];
+  if (effectiveConfigs.length === 0 && payload.c) {
+    const campCfg = await getCampaignOfferConfig(payload.c);
+    if (campCfg.enabled && campCfg.featuredProducts.length > 0) {
+      effectiveConfigs = campCfg.featuredProducts;
+    }
+  }
   const configByProductId = new Map<string, PromotedProductConfig>(
     effectiveConfigs.map((c) => [c.productId, c])
   );
@@ -2658,23 +2861,43 @@ export const confirmPublicOfferInterest = async (
   };
 };
 
-export const submitPublicCatalogQuote = async (input: {
-  firstName?: string;
-  lastName?: string;
-  fullName?: string;
-  email: string;
-  company?: string;
-  phone?: string;
-  notes?: string;
-  preferredContact?: string;
-  selectedItems?: SelectedOfferItemInput[];
-}) => {
+export const submitPublicCatalogQuote = async (
+  input: {
+    firstName?: string;
+    lastName?: string;
+    fullName?: string;
+    email: string;
+    company?: string;
+    phone?: string;
+    notes?: string;
+    preferredContact?: string;
+    selectedItems?: SelectedOfferItemInput[];
+  },
+  campaignContext?: {
+    campaign: any;
+    config: CampaignOfferConfig;
+  }
+) => {
   const emailClean = String(input?.email || "").trim().toLowerCase();
   if (!emailClean || !emailClean.includes("@")) {
     throw new Error("Please enter a valid work email address.");
   }
   const rawRequested = Array.isArray(input?.selectedItems) ? input.selectedItems : [];
-  const resolvedLineItems = await resolveSelectedCatalogLineItems(rawRequested, undefined, true);
+
+  const camp = campaignContext?.campaign || null;
+  const offerState = evaluateCampaignOfferState(camp);
+  const campaignExpired = camp ? offerState.isExpired || !campaignContext?.config?.enabled : true;
+  const configByProductId = campaignContext?.config?.featuredProducts?.length
+    ? new Map<string, PromotedProductConfig>(
+        campaignContext.config.featuredProducts.map((c) => [c.productId, c])
+      )
+    : undefined;
+
+  const resolvedLineItems = await resolveSelectedCatalogLineItems(
+    rawRequested,
+    configByProductId,
+    campaignExpired
+  );
   if (resolvedLineItems.length === 0) {
     throw new Error("Please select at least one product before requesting a quote.");
   }
@@ -2694,7 +2917,8 @@ export const submitPublicCatalogQuote = async (input: {
     lastName,
     company,
     phone,
-    source: "Public Catalog"
+    source: camp ? "Campaign Storefront" : "Public Catalog",
+    campaignId: camp ? String(camp.id) : null
   });
   if (lead) {
     lead.leadScore = Math.min(100, Math.max(Number(lead.leadScore) || 50, 80));
@@ -2712,9 +2936,9 @@ export const submitPublicCatalogQuote = async (input: {
     lead,
     account: null,
     accountId: null,
-    campaignId: null,
-    campaignName: "Public Storefront Catalog",
-    currencyCode: process.env.DEFAULT_CURRENCY || "SAR",
+    campaignId: camp ? String(camp.id) : null,
+    campaignName: camp ? String(camp.name || "Campaign Storefront") : "Public Storefront Catalog",
+    currencyCode: camp?.currency ? String(camp.currency) : process.env.DEFAULT_CURRENCY || "SAR",
     ownerId,
     displayName,
     companyLabel,
@@ -2724,8 +2948,8 @@ export const submitPublicCatalogQuote = async (input: {
     preferredContact,
     notes,
     resolvedLineItems,
-    sourceType: "PUBLIC_CATALOG",
-    activityPrefix: "Storefront Quote Request"
+    sourceType: camp ? "CAMPAIGN_MESSAGE" : "PUBLIC_CATALOG",
+    activityPrefix: camp ? "Campaign Storefront Quote" : "Storefront Quote Request"
   });
 
   return {
@@ -2736,8 +2960,20 @@ export const submitPublicCatalogQuote = async (input: {
     taskCreated: outcome.taskCreated,
     estimatedTotal: outcome.estimatedTotal,
     selectedCount: outcome.selectedCount,
-    message: "Thank you! Your selected catalog items have been submitted and a quote request is now open with our sales team."
+    message: "Thank you! Your selected items have been submitted and a quote request is now open with our sales team."
   };
+};
+
+export const submitPublicCampaignStorefrontQuote = async (
+  codeOrId: string,
+  input: Parameters<typeof submitPublicCatalogQuote>[0]
+) => {
+  const campaign = (await findCampaignByCodeOrId(codeOrId)) as any;
+  if (!campaign) {
+    throw new Error("Campaign storefront not found.");
+  }
+  const config = await getCampaignOfferConfig(String(campaign.id));
+  return submitPublicCatalogQuote(input, { campaign, config });
 };
 
 export const getMessageStats = async (messageId: string) => {

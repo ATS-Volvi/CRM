@@ -127,6 +127,7 @@ function App() {
             <Routes>
           <Route path="/quote" element={<PublicQuoteRequest />} />
           <Route path="/catalog" element={<PublicOfferConfirm />} />
+          <Route path="/c/:code" element={<PublicOfferConfirm />} />
           <Route path="/offer/:token" element={<PublicOfferConfirm />} />
           <Route path="/q/:token" element={<PublicQuoteReview />} />
           <Route path="/feedback/:token" element={<PublicFeedback />} />

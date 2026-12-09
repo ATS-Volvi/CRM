@@ -39,7 +39,7 @@ import {
   getLeadDiscoveredContacts,
   recordWhatsAppConsent
 } from "../controllers/leadController";
-import { getPriceBookEntries, createPriceBookEntry, updatePriceBookEntry, deletePriceBookEntry, importPriceBookEntries, getPriceSuggestion, importPriceBookEntriesPreview, getCatalogCategories, getCatalogUoms } from '../controllers/priceBookController';
+import { getPriceBookEntries, createPriceBookEntry, updatePriceBookEntry, deletePriceBookEntry, importPriceBookEntries, getPriceSuggestion, importPriceBookEntriesPreview, getCatalogCategories, getCatalogUoms, updateStorefrontVisibility } from '../controllers/priceBookController';
 import {
   getProjectSiteLocations,
   getProjectSiteLocationById,
@@ -152,7 +152,11 @@ import {
   getPublicOfferHandler,
   confirmPublicOfferHandler,
   getPublicCatalogHandler,
-  submitPublicCatalogQuoteHandler
+  submitPublicCatalogQuoteHandler,
+  getCampaignOfferConfigHandler,
+  updateCampaignOfferConfigHandler,
+  getPublicCampaignStorefrontHandler,
+  submitPublicCampaignStorefrontQuoteHandler
 } from "../controllers/campaignMessageController";
 
 import { getLeadSources, createLeadSource, updateLeadSource, deleteLeadSource } from "../controllers/leadSourceController";
@@ -386,6 +390,8 @@ router.get("/public/offer/:token", rateLimiter, getPublicOfferHandler);
 router.post("/public/offer/:token/confirm", rateLimiter, confirmPublicOfferHandler);
 router.get("/public/catalog", rateLimiter, getPublicCatalogHandler);
 router.post("/public/catalog/quote", rateLimiter, submitPublicCatalogQuoteHandler);
+router.get("/public/campaign/:code", rateLimiter, getPublicCampaignStorefrontHandler);
+router.post("/public/campaign/:code/quote", rateLimiter, submitPublicCampaignStorefrontQuoteHandler);
 
 // ==========================================
 // QUOTE TEMPLATES & AI VISION PARSER
@@ -634,6 +640,8 @@ router.get("/price-book", authMiddleware, getPriceBookEntries);
 router.post("/price-book", authMiddleware, createPriceBookEntry);
 router.post("/price-book/import-preview", authMiddleware, importPriceBookEntriesPreview);
 router.post("/price-book/import", authMiddleware, importPriceBookEntries);
+router.post("/price-book/storefront-visibility", authMiddleware, updateStorefrontVisibility);
+router.post("/price-book/upload-image", authMiddleware, upload.single("image"), uploadCampaignAsset);
 router.get("/price-book/suggest/:id", authMiddleware, getPriceSuggestion);
 router.put("/price-book/:id", authMiddleware, updatePriceBookEntry);
 router.delete("/price-book/:id", authMiddleware, deletePriceBookEntry);
@@ -1031,6 +1039,10 @@ router.delete("/campaigns/:id/ads/:adId", authMiddleware, deleteCampaignAd);
 router.get("/campaigns/:id/leads", authMiddleware, getCampaignLeads);
 router.get("/campaigns/:id/opportunities", authMiddleware, getCampaignOpportunities);
 router.get("/campaigns/:id/performance", authMiddleware, getCampaignPerformanceReport);
+
+// Campaign Offers & Storefront Configuration
+router.get("/campaigns/:id/offers", authMiddleware, getCampaignOfferConfigHandler);
+router.put("/campaigns/:id/offers", authMiddleware, updateCampaignOfferConfigHandler);
 
 // Campaign Messages & Email Execution
 router.get("/campaigns/:id/messages/config", authMiddleware, requireAdminOrManager, getCampaignMessageConfigHandler);

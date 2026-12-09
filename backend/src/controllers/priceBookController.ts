@@ -2,6 +2,10 @@ import { Request, Response } from "express";
 import { sequelize } from "@nexus-crm/database";
 import { Op } from "sequelize";
 import crypto from "crypto";
+import {
+  extractPriceBookStorefrontMeta,
+  mergePriceBookStorefrontMeta
+} from "../utils/priceBookMeta";
 
 // Roles that can see internal cost and margin
 const COST_VISIBLE_ROLES = ["team_lead", "sales_manager", "sales_director", "admin", "management"];
@@ -30,7 +34,7 @@ function computeMargin(item: any) {
 // ──────────────────────────────────────────────────────────────
 export const getPriceBookEntries = async (req: Request, res: Response) => {
   try {
-    const { category, uom, isActive, search } = req.query;
+    const { category, uom, isActive, search, storefront } = req.query;
     const userRole: string = (req as any).user?.role || "sales_rep";
     const where: any = {};
 
@@ -40,10 +44,12 @@ export const getPriceBookEntries = async (req: Request, res: Response) => {
     if (uom && uom !== "all") {
       where.uom = uom;
     }
-    if (isActive === "true") {
-      where.isActive = true;
-    } else if (isActive === "false") {
-      where.isActive = false;
+    if (sequelize.getDialect() !== "sqlite") {
+      if (isActive === "true") {
+        where.isActive = true;
+      } else if (isActive === "false") {
+        where.isActive = false;
+      }
     }
     if (search) {
       where[Op.or] = [
@@ -59,11 +65,21 @@ export const getPriceBookEntries = async (req: Request, res: Response) => {
       order: [["category", "ASC"], ["name", "ASC"]],
     });
 
-    const result = items.map((i: any) => {
+    const mapped = items.map((i: any) => {
       const json = i.toJSON();
+      const meta = extractPriceBookStorefrontMeta(json);
+      json.imageUrl = meta.imageUrl;
+      json.showOnStorefront = meta.showOnStorefront;
       computeMargin(json);
       stripCostFields(json, userRole);
       return json;
+    });
+
+    const result = mapped.filter((json: any) => {
+      if (isActive === "true" && json.isActive === false) return false;
+      if (isActive === "false" && json.isActive !== false) return false;
+      if (storefront === "true" && !json.showOnStorefront) return false;
+      return true;
     });
 
     res.json(result);
@@ -116,8 +132,9 @@ export const createPriceBookEntry = async (req: Request, res: Response) => {
 
     const {
       sku, name, category, description, uom,
-      internalCost, unitPrice, minSellingPrice, targetMarginPct, tax,
-      minPrice, maxPrice, segmentPricing, startDate, endDate, isActive
+      internalCost, unitPrice, msrp, minSellingPrice, targetMarginPct, tax,
+      minPrice, floor_price, maxPrice, segmentPricing, startDate, endDate, isActive,
+      imageUrl, showOnStorefront
     } = req.body;
 
     // Only cost-visible roles can set internalCost / targetMarginPct
@@ -128,6 +145,14 @@ export const createPriceBookEntry = async (req: Request, res: Response) => {
         }
       : {};
 
+    const serializedSegmentPricing = mergePriceBookStorefrontMeta(segmentPricing, {
+      imageUrl: imageUrl !== undefined ? imageUrl : undefined,
+      showOnStorefront: showOnStorefront !== undefined ? Boolean(showOnStorefront) : true,
+    });
+
+    const resolvedUnitPrice = unitPrice ?? msrp;
+    const resolvedMinPrice = minPrice ?? floor_price;
+
     const entry = await sequelize.models.PriceBookEntry.create({
       id: crypto.randomUUID(),
       sku: sku || `SKU-${Date.now()}`,
@@ -135,12 +160,12 @@ export const createPriceBookEntry = async (req: Request, res: Response) => {
       category: category || null,
       description: description || null,
       uom: uom || "nos",
-      unitPrice: parseFloat(unitPrice) || 0,
+      unitPrice: parseFloat(resolvedUnitPrice) || 0,
       minSellingPrice: minSellingPrice != null ? parseFloat(minSellingPrice) : null,
       tax: tax != null ? parseFloat(tax) : 0,
-      minPrice: minPrice || null,
-      maxPrice: maxPrice || null,
-      segmentPricing: segmentPricing ? JSON.stringify(segmentPricing) : "{}",
+      minPrice: resolvedMinPrice != null && resolvedMinPrice !== "" ? parseFloat(resolvedMinPrice) : null,
+      maxPrice: maxPrice != null && maxPrice !== "" ? parseFloat(maxPrice) : null,
+      segmentPricing: serializedSegmentPricing,
       startDate: startDate || null,
       endDate: endDate || null,
       isActive: isActive !== false,
@@ -149,6 +174,9 @@ export const createPriceBookEntry = async (req: Request, res: Response) => {
     });
 
     const json = (entry as any).toJSON();
+    const meta = extractPriceBookStorefrontMeta(json);
+    json.imageUrl = meta.imageUrl;
+    json.showOnStorefront = meta.showOnStorefront;
     computeMargin(json);
     stripCostFields(json, userRole);
     res.status(201).json(json);
@@ -170,6 +198,31 @@ export const updatePriceBookEntry = async (req: Request, res: Response) => {
     if (!entry) return res.status(404).json({ error: "Item not found" });
 
     const updateData: any = { ...req.body, updatedById: userId };
+    const { imageUrl, showOnStorefront } = updateData;
+    delete updateData.imageUrl;
+    delete updateData.showOnStorefront;
+    delete updateData.currentMarginPct;
+    delete updateData.listPrice;
+    delete updateData.itemCode;
+
+    if (updateData.unitPrice == null && updateData.msrp != null && updateData.msrp !== "") {
+      updateData.unitPrice = updateData.msrp;
+    }
+    if (updateData.minPrice == null && updateData.floor_price != null && updateData.floor_price !== "") {
+      updateData.minPrice = updateData.floor_price;
+    }
+    delete updateData.msrp;
+    delete updateData.floor_price;
+
+    if (imageUrl !== undefined || showOnStorefront !== undefined) {
+      updateData.segmentPricing = mergePriceBookStorefrontMeta(
+        updateData.segmentPricing !== undefined ? updateData.segmentPricing : (entry as any).segmentPricing,
+        {
+          imageUrl: imageUrl !== undefined ? imageUrl : undefined,
+          showOnStorefront: showOnStorefront !== undefined ? Boolean(showOnStorefront) : undefined,
+        }
+      );
+    }
 
     // Strip cost fields if not permitted
     if (!COST_VISIBLE_ROLES.includes(userRole)) {
@@ -179,6 +232,7 @@ export const updatePriceBookEntry = async (req: Request, res: Response) => {
 
     // Sanitize numeric fields
     if (updateData.unitPrice != null) updateData.unitPrice = parseFloat(updateData.unitPrice);
+    if (updateData.minPrice != null && updateData.minPrice !== "") updateData.minPrice = parseFloat(updateData.minPrice);
     if (updateData.internalCost != null) updateData.internalCost = parseFloat(updateData.internalCost);
     if (updateData.minSellingPrice != null) updateData.minSellingPrice = parseFloat(updateData.minSellingPrice);
     if (updateData.targetMarginPct != null) updateData.targetMarginPct = parseFloat(updateData.targetMarginPct);
@@ -186,6 +240,9 @@ export const updatePriceBookEntry = async (req: Request, res: Response) => {
 
     await entry.update(updateData);
     const json = (entry as any).toJSON();
+    const meta = extractPriceBookStorefrontMeta(json);
+    json.imageUrl = meta.imageUrl;
+    json.showOnStorefront = meta.showOnStorefront;
     computeMargin(json);
     stripCostFields(json, userRole);
     res.json(json);
@@ -355,6 +412,59 @@ export const getPriceSuggestion = async (req: Request, res: Response) => {
     const { getPriceWinRateSuggestion } = require("../services/pricingEngine");
     const suggestion = await getPriceWinRateSuggestion(id);
     res.json(suggestion);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// ──────────────────────────────────────────────────────────────
+// POST /api/v1/price-book/storefront-visibility
+// ──────────────────────────────────────────────────────────────
+export const updateStorefrontVisibility = async (req: Request, res: Response) => {
+  try {
+    const { mode, productId, category, visibleCategories, showOnStorefront } = req.body || {};
+
+    if (mode === "item" && productId) {
+      const entry = (await sequelize.models.PriceBookEntry.findByPk(String(productId))) as any;
+      if (!entry) return res.status(404).json({ error: "Item not found" });
+      const nextSegment = mergePriceBookStorefrontMeta(entry.segmentPricing, {
+        showOnStorefront: Boolean(showOnStorefront),
+      });
+      await entry.update({ segmentPricing: nextSegment });
+      return res.json({ updated: 1, showOnStorefront: Boolean(showOnStorefront) });
+    }
+
+    if (mode === "category" && category) {
+      const rows = (await sequelize.models.PriceBookEntry.findAll({
+        where: { category: String(category) },
+      })) as any[];
+      let updated = 0;
+      for (const row of rows) {
+        const nextSegment = mergePriceBookStorefrontMeta(row.segmentPricing, {
+          showOnStorefront: Boolean(showOnStorefront),
+        });
+        await row.update({ segmentPricing: nextSegment });
+        updated++;
+      }
+      return res.json({ updated, category, showOnStorefront: Boolean(showOnStorefront) });
+    }
+
+    if (mode === "bulk_categories" && Array.isArray(visibleCategories)) {
+      const allowedSet = new Set(visibleCategories.map((c: any) => String(c || "").trim()));
+      const rows = (await sequelize.models.PriceBookEntry.findAll()) as any[];
+      let updated = 0;
+      for (const row of rows) {
+        const isVisible = allowedSet.has(String(row.category || "").trim());
+        const nextSegment = mergePriceBookStorefrontMeta(row.segmentPricing, {
+          showOnStorefront: isVisible,
+        });
+        await row.update({ segmentPricing: nextSegment });
+        updated++;
+      }
+      return res.json({ updated, visibleCount: allowedSet.size });
+    }
+
+    return res.status(400).json({ error: "Invalid storefront visibility update payload" });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }

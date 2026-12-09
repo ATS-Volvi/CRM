@@ -39,8 +39,10 @@ import {
   Trash2,
   Download,
   Link2,
-  X
+  X,
+  ShoppingBag
 } from "lucide-react";
+import { CampaignOffersTab } from "../components/CampaignOffersTab";
 import {
   ResponsiveContainer,
   LineChart,
@@ -87,7 +89,7 @@ export default function CampaignDetail() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const [activeTab, setActiveTab] = useState<"overview" | "performance" | "leads" | "opportunities" | "ads" | "messages">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "performance" | "leads" | "opportunities" | "ads" | "messages" | "offers">("overview");
 
   // Timeseries granularity & query
   const [timeseriesGranularity, setTimeseriesGranularity] = useState<"day" | "week">("day");
@@ -496,6 +498,18 @@ export default function CampaignDetail() {
         >
           <Mail className="w-4 h-4" />
           <span>Messages & Broadcasts</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab("offers")}
+          className={`px-4 py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+            activeTab === "offers"
+              ? "border-emerald-600 text-emerald-600 dark:text-emerald-400"
+              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300"
+          }`}
+        >
+          <ShoppingBag className="w-4 h-4" />
+          <span>Campaign Offers</span>
         </button>
       </div>
 
@@ -1565,6 +1579,11 @@ export default function CampaignDetail() {
       {/* ── 8. TAB 6: MESSAGES & BROADCASTS ── */}
       {activeTab === "messages" && id && (
         <CampaignMessagesTab campaignId={id} campaignName={campaign.name} campaignCode={campaign.code} />
+      )}
+
+      {/* ── 9. TAB 7: CAMPAIGN OFFERS & STOREFRONT ── */}
+      {activeTab === "offers" && id && (
+        <CampaignOffersTab campaignId={id} />
       )}
 
       {/* ── CREATE / EDIT CAMPAIGN AD MODAL ── */}
