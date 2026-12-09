@@ -884,90 +884,50 @@ export default function PublicOfferConfirm() {
         </div>
       )}
 
-      {/* 2. GRAND FULL-BLEED EDGE-TO-EDGE EDITORIAL HERO */}
+      {/* 2. ONE UNIFIED FULL-BLEED EDGE-TO-EDGE HERO BANNER */}
       {!isExpired && (
         <section className="w-full border-b border-neutral-200">
-          {offer?.heroBannerUrl ? (
-            <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[380px] lg:min-h-[450px]">
-              {/* Left Obsidian Editorial Typography Panel */}
-              <div className="lg:col-span-6 bg-[#141413] text-white px-8 sm:px-14 lg:px-20 py-14 flex flex-col justify-center">
-                <div className="flex items-center gap-3 flex-wrap">
-                  <span className="text-[10px] font-bold tracking-[0.26em] uppercase text-emerald-400">
-                    {isCatalogOnly ? "COMMERCIAL SOLUTIONS" : displayTopic}
-                  </span>
-                  {endedDateLabel && (
-                    <span className="text-[10px] tracking-[0.16em] uppercase text-neutral-400">
-                      · VALID UNTIL {endedDateLabel}
-                    </span>
-                  )}
-                </div>
-
-                <h1 className="font-serif text-4xl sm:text-5xl lg:text-[54px] font-normal tracking-tight leading-[1.06] text-white mt-4">
-                  {isCatalogOnly
-                    ? "Commercial & Industrial Solutions"
-                    : offer?.heroTitle || `Welcome back, ${greetingName}`}
-                </h1>
-
-                <p className="text-sm sm:text-[15px] text-neutral-300 font-light max-w-lg leading-relaxed mt-4">
-                  {isCatalogOnly
-                    ? "Explore curated engineering and site infrastructure systems with direct commercial quoting."
-                    : offer?.heroSubtitle ||
-                      "Curated campaign solutions with direct commercial pricing — select quantities and submit your quote request in seconds."}
-                </p>
-
-                <div className="flex items-center gap-3 pt-7 flex-wrap">
-                  {featuredProducts.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("featured")}
-                      className="px-7 py-3.5 bg-white text-neutral-950 hover:bg-neutral-200 text-[11px] font-bold tracking-[0.18em] uppercase transition-colors cursor-pointer"
-                    >
-                      Explore Featured ({featuredProducts.length})
-                    </button>
-                  )}
-                  {categories.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("all")}
-                      className="px-6 py-3.5 border border-white/40 text-white hover:bg-white hover:text-neutral-950 text-[11px] font-bold tracking-[0.18em] uppercase transition-colors cursor-pointer"
-                    >
-                      Full Catalog ({catalogProducts.length})
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Right Clean Gallery Visual Seam */}
-              <div className="lg:col-span-6 bg-[#F6F5F0] relative min-h-[280px] flex items-center justify-center p-10 sm:p-16 border-t lg:border-t-0 lg:border-l border-neutral-200">
+          <div className="relative w-full min-h-[380px] lg:min-h-[460px] bg-[#141413] text-white overflow-hidden flex items-center">
+            {offer?.heroBannerUrl && (
+              <>
                 <img
                   src={offer.heroBannerUrl}
                   alt={displayTopic}
-                  className="max-h-[300px] lg:max-h-[360px] w-full object-contain"
+                  className="absolute inset-0 w-full h-full object-cover object-center"
                 />
-                <span className="absolute bottom-4 right-6 text-[9px] font-semibold tracking-[0.26em] uppercase text-neutral-400">
-                  CAMPAIGN SHOWCASE
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div className="bg-[#141413] text-white px-6 sm:px-12 py-16 sm:py-20 text-center">
-              <div className="max-w-3xl mx-auto space-y-4">
+                <div className="absolute inset-0 bg-gradient-to-r from-neutral-950/90 via-neutral-950/60 to-neutral-950/25" />
+              </>
+            )}
+
+            <div className="relative z-10 max-w-[1320px] w-full mx-auto px-6 sm:px-10 py-16 lg:py-20">
+              <div className={offer?.heroBannerUrl ? "max-w-2xl" : "max-w-3xl mx-auto text-center"}>
                 <div className="text-[10px] font-bold tracking-[0.28em] uppercase text-emerald-400">
                   {isCatalogOnly ? "FACE SOLUTIONS STOREFRONT" : displayTopic}
                   {endedDateLabel ? ` · VALID UNTIL ${endedDateLabel}` : ""}
                 </div>
-                <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-normal tracking-tight leading-[1.06]">
+
+                <h1 className="font-serif text-4xl sm:text-5xl lg:text-[56px] font-normal tracking-tight leading-[1.06] text-white mt-4">
                   {isCatalogOnly
                     ? "Commercial & Industrial Solutions"
                     : offer?.heroTitle || `Welcome back, ${greetingName}`}
                 </h1>
-                <p className="text-sm sm:text-base text-neutral-300 font-light max-w-xl mx-auto leading-relaxed">
+
+                <p
+                  className={`text-sm sm:text-base text-neutral-200 font-light leading-relaxed mt-4 ${
+                    offer?.heroBannerUrl ? "max-w-lg" : "max-w-xl mx-auto"
+                  }`}
+                >
                   {isCatalogOnly
                     ? "Explore curated engineering and site infrastructure systems with direct commercial quoting."
                     : offer?.heroSubtitle ||
                       "Curated campaign solutions with direct commercial pricing — select quantities and submit your quote request in seconds."}
                 </p>
-                <div className="flex items-center justify-center gap-3 pt-4 flex-wrap">
+
+                <div
+                  className={`flex items-center gap-3 pt-7 flex-wrap ${
+                    offer?.heroBannerUrl ? "" : "justify-center"
+                  }`}
+                >
                   {featuredProducts.length > 0 && (
                     <button
                       type="button"
@@ -981,7 +941,7 @@ export default function PublicOfferConfirm() {
                     <button
                       type="button"
                       onClick={() => setActiveTab("all")}
-                      className="px-6 py-3.5 border border-white/40 text-white hover:bg-white hover:text-neutral-950 text-[11px] font-bold tracking-[0.18em] uppercase transition-colors cursor-pointer"
+                      className="px-6 py-3.5 border border-white/50 bg-neutral-950/30 backdrop-blur-xs text-white hover:bg-white hover:text-neutral-950 text-[11px] font-bold tracking-[0.18em] uppercase transition-colors cursor-pointer"
                     >
                       Full Catalog ({catalogProducts.length})
                     </button>
@@ -989,7 +949,7 @@ export default function PublicOfferConfirm() {
                 </div>
               </div>
             </div>
-          )}
+          </div>
 
           {/* 3. Signature Full-Bleed Architectural Statement Band (Souled Store Echo) */}
           <div className="w-full bg-[#0F4C3A] text-white py-3 px-4 text-center">
