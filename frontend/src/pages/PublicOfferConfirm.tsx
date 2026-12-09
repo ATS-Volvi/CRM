@@ -673,322 +673,342 @@ export default function PublicOfferConfirm() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      {/* Sticky Branded Storefront Top Navbar */}
-      <header className="sticky top-0 z-30 bg-slate-950 text-white border-b border-slate-800 shadow-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 shrink-0">
+    <div className="min-h-screen bg-white text-neutral-900 flex flex-col">
+      {/* 1. Minimalist Luxury White Header */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-neutral-200">
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-8 h-[68px] flex items-center justify-between gap-4">
+          {/* Left: Tracked Uppercase Nav Links */}
+          <nav className="flex items-center gap-5 sm:gap-7 flex-1 min-w-0">
+            {!isExpired && featuredProducts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("featured");
+                  setCatMenuOpen(false);
+                }}
+                className={`relative py-5 text-[11px] font-bold tracking-[0.16em] uppercase whitespace-nowrap cursor-pointer transition-colors ${
+                  activeTab === "featured"
+                    ? "text-neutral-950"
+                    : "text-neutral-500 hover:text-neutral-900"
+                }`}
+              >
+                <span>Featured ({featuredProducts.length})</span>
+                {activeTab === "featured" && (
+                  <span className="absolute inset-x-0 bottom-0 h-[2px] bg-neutral-950" />
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("all");
+                setCatMenuOpen(false);
+              }}
+              className={`relative py-5 text-[11px] font-bold tracking-[0.16em] uppercase whitespace-nowrap cursor-pointer transition-colors ${
+                activeTab === "all"
+                  ? "text-neutral-950"
+                  : "text-neutral-500 hover:text-neutral-900"
+              }`}
+            >
+              <span>Catalog ({catalogProducts.length || featuredProducts.length})</span>
+              {activeTab === "all" && (
+                <span className="absolute inset-x-0 bottom-0 h-[2px] bg-neutral-950" />
+              )}
+            </button>
+            {categories.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setCatMenuOpen((prev) => !prev)}
+                className={`hidden sm:inline-flex items-center gap-1 py-5 text-[11px] font-bold tracking-[0.16em] uppercase whitespace-nowrap cursor-pointer transition-colors ${
+                  catMenuOpen || (activeTab !== "featured" && activeTab !== "all")
+                    ? "text-neutral-950"
+                    : "text-neutral-500 hover:text-neutral-900"
+                }`}
+              >
+                <span>Collections</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${catMenuOpen ? "rotate-180" : ""}`}
+                />
+              </button>
+            )}
+          </nav>
+
+          {/* Center: Centered Brand Wordmark */}
+          <div className="shrink-0 flex items-center justify-center">
             <img
-              src="/face-logo-dark.png"
+              src="/face-logo.png"
               alt="FACE"
-              className="h-7 object-contain cursor-pointer"
+              className="h-8 sm:h-9 object-contain cursor-pointer"
               onClick={() => {
                 setActiveTab(!isExpired && featuredProducts.length > 0 ? "featured" : "all");
                 setSearchQuery("");
+                setCatMenuOpen(false);
               }}
               onError={(e) => {
                 (e.currentTarget as HTMLImageElement).style.display = "none";
               }}
             />
-            <span className="hidden sm:inline-block h-5 w-px bg-slate-700" />
-            <span className="hidden sm:inline-block text-xs font-bold tracking-wide text-emerald-400 uppercase">
-              {isCatalogOnly
-                ? "Solutions Catalog"
-                : isExpired
-                ? "Standard Catalog"
-                : "Exclusive Campaign Store"}
-            </span>
           </div>
 
-          {/* Search Bar (Desktop) */}
-          <div className="hidden md:flex flex-1 max-w-md relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search products, SKUs, or categories..."
-              className="w-full pl-10 pr-8 py-2 rounded-full bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                className="absolute right-2.5 top-2 text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
+          {/* Right: Minimal Search + Customer + Architectural Quote Bag */}
+          <div className="flex items-center justify-end gap-4 flex-1 min-w-0">
+            <div className="hidden lg:flex items-center relative w-48 focus-within:w-64 transition-all">
+              <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-0" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search solutions, SKU..."
+                className="w-full pl-5 pr-5 py-1.5 border-b border-neutral-300 focus:border-neutral-900 bg-transparent text-xs text-neutral-900 placeholder-neutral-400 focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-0 text-neutral-400 hover:text-neutral-900 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
 
-          {/* Customer Pill + Quote Bag CTA */}
-          <div className="flex items-center gap-3">
             {!isCatalogOnly && customer?.email && (
-              <span className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-[11px] font-medium text-slate-300">
-                <Mail className="w-3 h-3 text-emerald-400 shrink-0" />
-                <span className="max-w-[220px] truncate">{customer.email}</span>
+              <span
+                className="hidden xl:inline-block text-[11px] text-neutral-500 max-w-[180px] truncate"
+                title={customer.email}
+              >
+                {customer.email}
               </span>
             )}
+
             <button
               type="button"
               onClick={() => setBagOpen(true)}
-              className="relative inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-sm cursor-pointer transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-neutral-950 hover:bg-neutral-800 text-white text-[10px] font-bold tracking-[0.16em] uppercase cursor-pointer transition-colors shrink-0"
             >
-              <ShoppingBag className="w-4 h-4" />
-              <span>Quote Bag</span>
-              <span className="px-1.5 py-0.5 rounded-full bg-slate-950/70 text-[11px] font-black">
-                {selectedEntries.length}
-              </span>
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span>Quote Bag ({selectedEntries.length})</span>
             </button>
           </div>
         </div>
 
-        {/* Clean Storefront Category Bar (No 45-tab horizontal overflow) */}
-        <div className="bg-slate-900/95 border-t border-slate-800/80">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3 text-xs font-bold flex-wrap">
-            <div className="flex items-center gap-2 flex-wrap">
-              {!isExpired && featuredProducts.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab("featured");
-                    setCatMenuOpen(false);
-                  }}
-                  className={`px-3.5 py-1.5 rounded-full whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition-all ${
-                    activeTab === "featured"
-                      ? "bg-emerald-500 text-slate-950 shadow-xs"
-                      : "text-slate-300 hover:bg-slate-800"
-                  }`}
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Featured Deals ({featuredProducts.length})</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab("all");
-                  setCatMenuOpen(false);
-                }}
-                className={`px-3.5 py-1.5 rounded-full whitespace-nowrap cursor-pointer transition-all ${
-                  activeTab === "all"
-                    ? "bg-white text-slate-950 shadow-xs"
-                    : "text-slate-300 hover:bg-slate-800"
-                }`}
-              >
-                All Catalog ({catalogProducts.length || featuredProducts.length})
-              </button>
-              {(() => {
-                const featuredCats = Array.from(
-                  new Set(featuredProducts.map((p) => p.category).filter(Boolean))
-                );
-                const topDirect =
-                  !isExpired && featuredCats.length > 0
-                    ? featuredCats.slice(0, 3)
-                    : categories.slice(0, 3);
-                if (
-                  activeTab !== "featured" &&
-                  activeTab !== "all" &&
-                  !topDirect.includes(activeTab)
-                ) {
-                  topDirect.push(activeTab);
-                }
-                return topDirect.map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => {
-                      setActiveTab(cat);
-                      setCatMenuOpen(false);
-                    }}
-                    className={`hidden sm:inline-flex px-3.5 py-1.5 rounded-full whitespace-nowrap cursor-pointer transition-all ${
-                      activeTab === cat
-                        ? "bg-white text-slate-950 shadow-xs"
-                        : "text-slate-300 hover:bg-slate-800"
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ));
-              })()}
-            </div>
-
-            {categories.length > 0 && (
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setCatMenuOpen((prev) => !prev)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border cursor-pointer transition-colors ${
-                    catMenuOpen
-                      ? "bg-slate-800 border-emerald-500 text-white"
-                      : "bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800"
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Browse Categories ({categories.length})</span>
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform ${catMenuOpen ? "rotate-180" : ""}`}
+        {/* Full-Width Architectural Collections Megamenu */}
+        {catMenuOpen && categories.length > 0 && (
+          <div className="border-t border-neutral-200 bg-white shadow-xl">
+            <div className="max-w-[1400px] mx-auto px-4 sm:px-8 py-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-neutral-200 pb-3">
+                <div className="text-[11px] font-bold tracking-[0.2em] uppercase text-neutral-900">
+                  Browse Collections ({categories.length})
+                </div>
+                <div className="relative w-full sm:w-72">
+                  <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={catSearch}
+                    onChange={(e) => setCatSearch(e.target.value)}
+                    placeholder="Filter collections..."
+                    className="w-full pl-9 pr-3 py-1.5 border border-neutral-300 bg-neutral-50 text-xs text-neutral-900 focus:outline-none focus:border-neutral-900"
                   />
-                </button>
-
-                {catMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-72 sm:w-80 bg-white text-slate-900 rounded-2xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
-                    <div className="p-2.5 border-b border-slate-100 bg-slate-50">
-                      <div className="relative">
-                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
-                        <input
-                          type="text"
-                          value={catSearch}
-                          onChange={(e) => setCatSearch(e.target.value)}
-                          placeholder="Filter categories..."
-                          className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
-                        />
-                      </div>
-                    </div>
-                    <div className="max-h-72 overflow-y-auto p-1.5 space-y-0.5">
-                      {categories
-                        .filter((cat) =>
-                          cat.toLowerCase().includes(catSearch.trim().toLowerCase())
-                        )
-                        .map((cat) => {
-                          const count = catalogProducts.filter((p) => p.category === cat).length;
-                          const isActiveCat = activeTab === cat;
-                          return (
-                            <button
-                              key={cat}
-                              type="button"
-                              onClick={() => {
-                                setActiveTab(cat);
-                                setCatMenuOpen(false);
-                              }}
-                              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs font-semibold cursor-pointer ${
-                                isActiveCat
-                                  ? "bg-emerald-50 text-emerald-800 font-bold"
-                                  : "text-slate-700 hover:bg-slate-100"
-                              }`}
-                            >
-                              <span className="truncate pr-2">{cat}</span>
-                              <span className="text-[11px] text-slate-400 font-bold shrink-0">
-                                {count}
-                              </span>
-                            </button>
-                          );
-                        })}
-                    </div>
-                  </div>
-                )}
+                </div>
               </div>
-            )}
+              <div className="max-h-64 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
+                {categories
+                  .filter((cat) =>
+                    cat.toLowerCase().includes(catSearch.trim().toLowerCase())
+                  )
+                  .map((cat) => {
+                    const count = catalogProducts.filter((p) => p.category === cat).length;
+                    const isActiveCat = activeTab === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => {
+                          setActiveTab(cat);
+                          setCatMenuOpen(false);
+                        }}
+                        className={`flex items-center justify-between px-3 py-2 text-left text-xs border transition-colors cursor-pointer ${
+                          isActiveCat
+                            ? "border-neutral-950 bg-neutral-950 text-white font-semibold"
+                            : "border-neutral-200 bg-white text-neutral-700 hover:border-neutral-900"
+                        }`}
+                      >
+                        <span className="truncate pr-2">{cat}</span>
+                        <span className="text-[10px] opacity-60 shrink-0">{count}</span>
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
           </div>
-        </div>
+        )}
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6 pb-28">
-        {/* Mobile Search Bar */}
-        <div className="md:hidden relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
+      {/* Mobile Search Strip */}
+      <div className="lg:hidden border-b border-neutral-200 px-4 py-2.5 bg-neutral-50">
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-2.5" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search products, SKUs, or categories..."
-            className="w-full pl-10 pr-8 py-2 rounded-xl bg-white border border-slate-200 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-500"
+            className="w-full pl-9 pr-8 py-1.5 border border-neutral-300 bg-white text-xs text-neutral-900 focus:outline-none focus:border-neutral-900"
           />
         </div>
+      </div>
 
-        {/* Expired Campaign Soft-Landing Banner */}
-        {isExpired && (
-          <div className="rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+      {/* Expired Campaign Soft-Landing Banner */}
+      {isExpired && (
+        <div className="w-full bg-amber-50 border-b border-amber-200">
+          <div className="max-w-[1320px] mx-auto px-6 sm:px-10 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3">
-              <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+              <Clock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
               <div>
-                <div className="text-sm font-extrabold text-amber-950">
-                  This promotional campaign has ended
+                <div className="text-xs font-bold tracking-[0.12em] uppercase text-amber-950">
+                  Promotional Campaign Ended
                 </div>
-                <p className="text-xs text-amber-800 mt-0.5">
-                  {offer?.expiredReason || "Promotional pricing is no longer active."} We’ve opened our
-                  live catalog at standard pricing below so you can still pick items or request a custom quote.
+                <p className="text-xs text-amber-900 mt-0.5">
+                  {offer?.expiredReason || "Promotional pricing has expired."} Our live catalog is open below at standard commercial pricing.
                 </p>
               </div>
             </div>
             <Link
               to={`/quote?${quoteFallbackParams.toString()}`}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-900 hover:bg-amber-950 text-white text-xs font-bold shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-neutral-950 text-white text-[10px] font-bold tracking-[0.16em] uppercase shrink-0"
             >
               <span>Request Custom Quote</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Storefront Hero Banner */}
-        {!isExpired && (
-          <section className="rounded-3xl overflow-hidden bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950 text-white shadow-xl border border-slate-800">
-            <div className={`grid ${offer?.heroBannerUrl ? "grid-cols-1 md:grid-cols-12" : "grid-cols-1"} items-center`}>
-              <div className={`${offer?.heroBannerUrl ? "md:col-span-7" : ""} p-6 sm:p-9 space-y-3`}>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold uppercase tracking-wider">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>{isCatalogOnly ? "FACE Storefront" : displayTopic}</span>
+      {/* 2. GRAND FULL-BLEED EDGE-TO-EDGE EDITORIAL HERO */}
+      {!isExpired && (
+        <section className="w-full border-b border-neutral-200">
+          {offer?.heroBannerUrl ? (
+            <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[380px] lg:min-h-[450px]">
+              {/* Left Obsidian Editorial Typography Panel */}
+              <div className="lg:col-span-6 bg-[#141413] text-white px-8 sm:px-14 lg:px-20 py-14 flex flex-col justify-center">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <span className="text-[10px] font-bold tracking-[0.26em] uppercase text-emerald-400">
+                    {isCatalogOnly ? "COMMERCIAL SOLUTIONS" : displayTopic}
                   </span>
                   {endedDateLabel && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 text-[11px] font-semibold">
-                      <Clock className="w-3 h-3 text-amber-400" />
-                      Offer valid until {endedDateLabel}
+                    <span className="text-[10px] tracking-[0.16em] uppercase text-neutral-400">
+                      · VALID UNTIL {endedDateLabel}
                     </span>
                   )}
                 </div>
 
-                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                <h1 className="font-serif text-4xl sm:text-5xl lg:text-[54px] font-normal tracking-tight leading-[1.06] text-white mt-4">
                   {isCatalogOnly
-                    ? "Commercial & Industrial Solutions Catalog"
-                    : offer?.heroTitle || `Welcome back, ${greetingName}!`}
+                    ? "Commercial & Industrial Solutions"
+                    : offer?.heroTitle || `Welcome back, ${greetingName}`}
                 </h1>
-                <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
+
+                <p className="text-sm sm:text-[15px] text-neutral-300 font-light max-w-lg leading-relaxed mt-4">
                   {isCatalogOnly
-                    ? "Explore our full product and service catalog, add items to your Quote Bag, and get an official proposal tailored to your site."
+                    ? "Explore curated engineering and site infrastructure systems with direct commercial quoting."
                     : offer?.heroSubtitle ||
-                      "Explore the featured campaign deals below or browse any category from our catalog — select quantities and submit your quote request in seconds."}
+                      "Curated campaign solutions with direct commercial pricing — select quantities and submit your quote request in seconds."}
                 </p>
 
-                <div className="flex items-center gap-3 pt-1 flex-wrap">
+                <div className="flex items-center gap-3 pt-7 flex-wrap">
                   {featuredProducts.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setActiveTab("featured")}
-                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer"
+                      className="px-7 py-3.5 bg-white text-neutral-950 hover:bg-neutral-200 text-[11px] font-bold tracking-[0.18em] uppercase transition-colors cursor-pointer"
                     >
-                      View Featured Deals ({featuredProducts.length})
+                      Explore Featured ({featuredProducts.length})
                     </button>
                   )}
                   {categories.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setActiveTab("all")}
-                      className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
+                      className="px-6 py-3.5 border border-white/40 text-white hover:bg-white hover:text-neutral-950 text-[11px] font-bold tracking-[0.18em] uppercase transition-colors cursor-pointer"
                     >
-                      Explore Full Catalog ({catalogProducts.length})
+                      Full Catalog ({catalogProducts.length})
                     </button>
                   )}
                 </div>
               </div>
 
-              {offer?.heroBannerUrl && (
-                <div className="md:col-span-5 h-52 md:h-full bg-slate-950 flex items-center justify-center p-4">
-                  <img
-                    src={offer.heroBannerUrl}
-                    alt={displayTopic}
-                    className="max-h-60 w-full object-cover rounded-2xl border border-slate-800 shadow-lg"
-                  />
-                </div>
-              )}
+              {/* Right Clean Gallery Visual Seam */}
+              <div className="lg:col-span-6 bg-[#F6F5F0] relative min-h-[280px] flex items-center justify-center p-10 sm:p-16 border-t lg:border-t-0 lg:border-l border-neutral-200">
+                <img
+                  src={offer.heroBannerUrl}
+                  alt={displayTopic}
+                  className="max-h-[300px] lg:max-h-[360px] w-full object-contain"
+                />
+                <span className="absolute bottom-4 right-6 text-[9px] font-semibold tracking-[0.26em] uppercase text-neutral-400">
+                  CAMPAIGN SHOWCASE
+                </span>
+              </div>
             </div>
-          </section>
-        )}
+          ) : (
+            <div className="bg-[#141413] text-white px-6 sm:px-12 py-16 sm:py-20 text-center">
+              <div className="max-w-3xl mx-auto space-y-4">
+                <div className="text-[10px] font-bold tracking-[0.28em] uppercase text-emerald-400">
+                  {isCatalogOnly ? "FACE SOLUTIONS STOREFRONT" : displayTopic}
+                  {endedDateLabel ? ` · VALID UNTIL ${endedDateLabel}` : ""}
+                </div>
+                <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-normal tracking-tight leading-[1.06]">
+                  {isCatalogOnly
+                    ? "Commercial & Industrial Solutions"
+                    : offer?.heroTitle || `Welcome back, ${greetingName}`}
+                </h1>
+                <p className="text-sm sm:text-base text-neutral-300 font-light max-w-xl mx-auto leading-relaxed">
+                  {isCatalogOnly
+                    ? "Explore curated engineering and site infrastructure systems with direct commercial quoting."
+                    : offer?.heroSubtitle ||
+                      "Curated campaign solutions with direct commercial pricing — select quantities and submit your quote request in seconds."}
+                </p>
+                <div className="flex items-center justify-center gap-3 pt-4 flex-wrap">
+                  {featuredProducts.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("featured")}
+                      className="px-7 py-3.5 bg-white text-neutral-950 hover:bg-neutral-200 text-[11px] font-bold tracking-[0.18em] uppercase transition-colors cursor-pointer"
+                    >
+                      Explore Featured ({featuredProducts.length})
+                    </button>
+                  )}
+                  {categories.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("all")}
+                      className="px-6 py-3.5 border border-white/40 text-white hover:bg-white hover:text-neutral-950 text-[11px] font-bold tracking-[0.18em] uppercase transition-colors cursor-pointer"
+                    >
+                      Full Catalog ({catalogProducts.length})
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
 
+          {/* 3. Signature Full-Bleed Architectural Statement Band (Souled Store Echo) */}
+          <div className="w-full bg-[#0F4C3A] text-white py-3 px-4 text-center">
+            <span className="text-[10px] sm:text-[11px] font-bold tracking-[0.28em] uppercase">
+              ENGINEERED COMMERCIAL &amp; INDUSTRIAL SOLUTIONS · DIRECT CAMPAIGN PRICING
+            </span>
+          </div>
+          <div className="w-full bg-white border-b border-neutral-200 py-8 px-4 text-center">
+            <p className="text-xl sm:text-2xl font-light tracking-tight text-neutral-900">
+              Tailored Project Specifications &amp; Rapid Turnaround Quotes
+            </p>
+          </div>
+        </section>
+      )}
+
+      {/* 4. Main Architectural Product Grid */}
+      <main className="flex-1 max-w-[1320px] w-full mx-auto px-6 sm:px-10 py-12 pb-28">
         {error && (
-          <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center justify-between">
+          <div className="mb-8 p-4 border border-rose-300 bg-rose-50 text-rose-800 text-xs font-medium flex items-center justify-between">
             <span>{error}</span>
             <button type="button" onClick={() => setError("")} className="p-1 cursor-pointer">
               <X className="w-4 h-4" />
@@ -996,39 +1016,48 @@ export default function PublicOfferConfirm() {
           </div>
         )}
 
-        {/* Section Header */}
-        <div className="flex items-center justify-between flex-wrap gap-2">
+        {/* Section Title Rule */}
+        <div className="flex items-end justify-between border-b border-neutral-200 pb-4 mb-10 gap-4 flex-wrap">
           <div>
-            <h2 className="text-lg font-extrabold text-slate-900">
+            <div className="text-[10px] font-bold tracking-[0.22em] uppercase text-neutral-400">
               {activeTab === "featured"
-                ? "Featured Campaign Products"
+                ? "CURATED CAMPAIGN EDIT"
                 : activeTab === "all"
-                ? "All Catalog Solutions"
+                ? "MASTER SOLUTIONS ARCHIVE"
+                : "COLLECTION"}
+            </div>
+            <h2 className="font-serif text-2xl sm:text-3xl text-neutral-950 mt-1">
+              {activeTab === "featured"
+                ? "Featured Campaign Offerings"
+                : activeTab === "all"
+                ? "Complete Product Catalog"
                 : activeTab}
             </h2>
-            <p className="text-xs text-slate-500">
-              Showing {visibleProducts.length} item{visibleProducts.length === 1 ? "" : "s"}
-              {searchQuery ? ` matching "${searchQuery}"` : ""}
-            </p>
           </div>
-          {activeTab !== "all" && (
-            <button
-              type="button"
-              onClick={() => setActiveTab("all")}
-              className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
-            >
-              View All Categories →
-            </button>
-          )}
+          <div className="flex items-center gap-4 text-[11px] font-bold tracking-[0.14em] uppercase">
+            <span className="text-neutral-400">
+              {visibleProducts.length} {visibleProducts.length === 1 ? "ITEM" : "ITEMS"}
+              {searchQuery ? ` · "${searchQuery}"` : ""}
+            </span>
+            {activeTab !== "all" && (
+              <button
+                type="button"
+                onClick={() => setActiveTab("all")}
+                className="text-neutral-900 hover:underline underline-offset-4 cursor-pointer"
+              >
+                View All →
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Storefront Product Grid */}
+        {/* Storefront Grid */}
         {visibleProducts.length === 0 ? (
-          <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center space-y-3">
-            <ShoppingBag className="w-10 h-10 text-slate-300 mx-auto" />
-            <div className="text-sm font-bold text-slate-800">No matching products found</div>
-            <p className="text-xs text-slate-500">
-              Try clearing your search or switching to All Catalog.
+          <div className="border border-neutral-200 bg-[#FAF9F6] p-16 text-center space-y-4">
+            <ShoppingBag className="w-8 h-8 text-neutral-300 mx-auto" />
+            <div className="font-serif text-xl text-neutral-900">No matching offerings found</div>
+            <p className="text-xs text-neutral-500">
+              Clear your search filter or return to the full catalog archive.
             </p>
             <button
               type="button"
@@ -1036,13 +1065,13 @@ export default function PublicOfferConfirm() {
                 setSearchQuery("");
                 setActiveTab("all");
               }}
-              className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
+              className="px-6 py-2.5 bg-neutral-950 text-white text-[10px] font-bold tracking-[0.18em] uppercase cursor-pointer"
             >
-              Show All Catalog Items
+              Show Complete Catalog
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
             {visibleProducts.map((p) => {
               const qty = selectedQtyMap[p.id] || 0;
               const isSelected = qty > 0;
@@ -1052,281 +1081,283 @@ export default function PublicOfferConfirm() {
                 hasDiscount && p.unitPrice > 0
                   ? Math.round(((p.unitPrice - Number(p.promoPrice)) / p.unitPrice) * 100)
                   : 0;
+              const monogram =
+                (p.sku ? p.sku.split("-")[0] : p.name.slice(0, 3)).toUpperCase();
 
               return (
-                <div
-                  key={p.id}
-                  className={`bg-white rounded-2xl border overflow-hidden flex flex-col justify-between transition-all hover:shadow-lg ${
-                    isSelected
-                      ? "border-emerald-500 ring-2 ring-emerald-500/20"
-                      : "border-slate-200"
-                  }`}
-                >
-                  {/* Visual Product Card Header */}
-                  <div>
+                <article key={p.id} className="group flex flex-col">
+                  {/* Editorial Studio Frame */}
+                  <div className="relative aspect-[4/3] bg-[#F4F3EF] border border-neutral-200/80 overflow-hidden">
                     {p.imageUrl ? (
-                      <div className="relative h-44 bg-slate-100 overflow-hidden">
-                        <img
-                          src={p.imageUrl}
-                          alt={p.name}
-                          className="w-full h-full object-cover"
-                        />
-                        <div className="absolute inset-x-0 top-0 p-3 flex items-center justify-between gap-2 bg-gradient-to-b from-slate-950/60 to-transparent">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/75 text-white text-[10px] font-bold backdrop-blur-xs">
-                            <Layers className="w-3 h-3 text-emerald-400" />
-                            {p.category || "Solutions"}
-                          </span>
-                          {!isExpired && (p.promoBadge || discountPct > 0) && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase shadow-xs">
-                              <Tag className="w-3 h-3" />
-                              {p.promoBadge || `${discountPct}% OFF`}
-                            </span>
-                          )}
-                        </div>
-                        {isSelected && (
-                          <span className="absolute bottom-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black shadow-sm">
-                            IN BAG ×{qty}
-                          </span>
-                        )}
-                      </div>
+                      <img
+                        src={p.imageUrl}
+                        alt={p.name}
+                        className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                      />
                     ) : (
-                      <div className="relative h-28 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 px-5 py-4 flex flex-col justify-between">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 text-slate-200 text-[10px] font-bold">
-                            <Layers className="w-3 h-3 text-emerald-400" />
-                            {p.category || "Solutions"}
-                          </span>
-                          {!isExpired && (p.promoBadge || discountPct > 0) && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase">
-                              <Tag className="w-3 h-3" />
-                              {p.promoBadge || `${discountPct}% OFF`}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center justify-between text-slate-400 text-[11px] font-mono">
-                          <span>{p.sku || "CATALOG"}</span>
-                          {isSelected && (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black">
-                              IN BAG ×{qty}
-                            </span>
-                          )}
-                        </div>
+                      <div className="w-full h-full flex flex-col items-center justify-center p-6 relative select-none">
+                        {/* Subtle architectural frame lines */}
+                        <div className="absolute inset-3 border border-neutral-300/60 pointer-events-none" />
+                        <span className="font-serif text-6xl font-normal tracking-tight text-neutral-900/[0.07]">
+                          {monogram}
+                        </span>
+                        <span className="mt-1 text-[10px] font-semibold tracking-[0.24em] uppercase text-neutral-400">
+                          {p.sku || "SPECIFICATION"}
+                        </span>
                       </div>
                     )}
 
-                    {/* Product Body */}
-                    <div className="p-5 space-y-2">
-                      <h3 className="font-extrabold text-base text-slate-900 leading-snug">
+                    {/* Minimal Rectangular Corner Tags */}
+                    {!isExpired && (p.promoBadge || discountPct > 0) && (
+                      <span className="absolute top-3 left-3 px-2.5 py-1 bg-neutral-950 text-white text-[9px] font-bold tracking-[0.18em] uppercase">
+                        {p.promoBadge || `${discountPct}% OFF`}
+                      </span>
+                    )}
+                    {isSelected && (
+                      <span className="absolute top-3 right-3 px-2.5 py-1 bg-[#0F4C3A] text-white text-[9px] font-bold tracking-[0.18em] uppercase">
+                        IN BAG · {qty}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Clean Editorial Product Typography */}
+                  <div className="pt-4 flex-1 flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-semibold tracking-[0.16em] uppercase text-neutral-400">
+                        <span className="truncate">{p.category || "Solutions"}</span>
+                        <span className="font-mono shrink-0">{p.sku}</span>
+                      </div>
+                      <h3 className="text-[15px] font-semibold text-neutral-950 mt-1.5 leading-snug">
                         {p.name}
                       </h3>
                       {p.description ? (
-                        <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                        <p className="text-xs text-neutral-500 mt-1.5 line-clamp-2 leading-relaxed">
                           {p.description}
                         </p>
                       ) : (
-                        <p className="text-xs text-slate-400 italic">
-                          Configured to project specifications.
+                        <p className="text-xs text-neutral-400 mt-1.5">
+                          Tailored to commercial site requirements.
                         </p>
                       )}
                     </div>
-                  </div>
 
-                  {/* Price + Add / Quantity Control Footer */}
-                  <div className="px-5 pb-5 pt-2 border-t border-slate-100 flex items-center justify-between gap-3">
-                    <div>
-                      <div className="text-base font-black text-slate-900">
-                        {currency} {Number(p.effectivePrice || 0).toLocaleString()}
-                      </div>
-                      {hasDiscount && (
-                        <div className="flex items-center gap-1.5 text-[11px]">
-                          <span className="text-slate-400 line-through">
-                            {currency} {Number(p.unitPrice).toLocaleString()}
-                          </span>
-                          {discountPct > 0 && (
-                            <span className="font-bold text-emerald-700">Save {discountPct}%</span>
-                          )}
+                    <div className="mt-4 pt-3.5 border-t border-neutral-200 flex items-center justify-between gap-3">
+                      <div>
+                        <div className="text-base font-bold text-neutral-950">
+                          {currency} {Number(p.effectivePrice || 0).toLocaleString()}
                         </div>
-                      )}
-                    </div>
+                        {hasDiscount && (
+                          <div className="flex items-center gap-2 text-[11px] mt-0.5">
+                            <span className="text-neutral-400 line-through">
+                              {currency} {Number(p.unitPrice).toLocaleString()}
+                            </span>
+                            {discountPct > 0 && (
+                              <span className="font-bold text-[#0F4C3A]">Save {discountPct}%</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
 
-                    {isSelected ? (
-                      <div className="inline-flex items-center rounded-xl border border-emerald-500 bg-emerald-50">
-                        <button
-                          type="button"
-                          onClick={() => adjustQty(p.id, -1)}
-                          className="p-2 text-emerald-800 hover:bg-emerald-100 rounded-l-xl cursor-pointer"
-                          aria-label="Decrease quantity"
-                        >
-                          <Minus className="w-3.5 h-3.5" />
-                        </button>
-                        <span className="w-8 text-center text-xs font-extrabold text-slate-900">
-                          {qty}
-                        </span>
+                      {isSelected ? (
+                        <div className="inline-flex items-center border border-neutral-950 bg-neutral-950 text-white">
+                          <button
+                            type="button"
+                            onClick={() => adjustQty(p.id, -1)}
+                            className="px-2.5 py-2 hover:bg-neutral-800 cursor-pointer"
+                            aria-label="Decrease quantity"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="w-8 text-center text-xs font-bold">{qty}</span>
+                          <button
+                            type="button"
+                            onClick={() => adjustQty(p.id, 1)}
+                            className="px-2.5 py-2 hover:bg-neutral-800 cursor-pointer"
+                            aria-label="Increase quantity"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ) : (
                         <button
                           type="button"
                           onClick={() => adjustQty(p.id, 1)}
-                          className="p-2 text-emerald-800 hover:bg-emerald-100 rounded-r-xl cursor-pointer"
-                          aria-label="Increase quantity"
+                          className="px-4 py-2 border border-neutral-900 text-neutral-900 hover:bg-neutral-950 hover:text-white text-[10px] font-bold tracking-[0.16em] uppercase transition-colors cursor-pointer"
                         >
-                          <Plus className="w-3.5 h-3.5" />
+                          Add to Quote
                         </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => adjustQty(p.id, 1)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer transition-colors"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add to Quote</span>
-                      </button>
-                    )}
+                      )}
+                    </div>
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>
         )}
       </main>
 
-      {/* Branded Storefront Footer */}
-      <footer className="bg-slate-900 text-slate-300 border-t border-slate-800 mt-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 sm:grid-cols-3 gap-6 text-xs">
-          <div className="space-y-2">
+      {/* 5. Four-Column Light Architectural Footer (Souled Store Echo) */}
+      <footer className="bg-[#EDEDEA] border-t border-neutral-200 text-neutral-700 mt-auto">
+        <div className="max-w-[1320px] mx-auto px-6 sm:px-10 py-12 grid grid-cols-2 sm:grid-cols-4 gap-8 text-xs">
+          <div className="col-span-2 sm:col-span-1 space-y-3">
             <img
-              src="/face-logo-dark.png"
+              src="/face-logo.png"
               alt="FACE"
               className="h-6 object-contain"
               onError={(e) => {
                 (e.currentTarget as HTMLImageElement).style.display = "none";
               }}
             />
-            <p className="text-slate-400 leading-relaxed">
-              Industrial, modular, and site utility solutions delivered with tailored commercial quotes.
+            <p className="text-neutral-500 leading-relaxed">
+              Modular cabins, site infrastructure, and commercial contracting systems delivered with engineered precision.
             </p>
           </div>
-          <div className="space-y-1.5">
-            <div className="font-bold text-white uppercase tracking-wider text-[11px]">
-              Quick Actions
+          <div className="space-y-2">
+            <div className="text-[11px] font-bold tracking-[0.16em] uppercase text-neutral-950">
+              Catalog
             </div>
             <div>
-              <Link to="/catalog" className="hover:text-emerald-400">
-                Browse Full Product Catalog
+              <Link to="/catalog" className="hover:text-neutral-950">
+                Complete Product Archive
               </Link>
             </div>
             <div>
-              <Link to={`/quote?${quoteFallbackParams.toString()}`} className="hover:text-emerald-400">
-                Request Custom Project Quote
-              </Link>
+              <button
+                type="button"
+                onClick={() => setActiveTab("all")}
+                className="hover:text-neutral-950 cursor-pointer"
+              >
+                Explore All Solutions
+              </button>
             </div>
           </div>
-          <div className="space-y-1.5">
-            <div className="font-bold text-white uppercase tracking-wider text-[11px]">
+          <div className="space-y-2">
+            <div className="text-[11px] font-bold tracking-[0.16em] uppercase text-neutral-950">
+              Quotations
+            </div>
+            <div>
+              <Link to={`/quote?${quoteFallbackParams.toString()}`} className="hover:text-neutral-950">
+                Custom Project Quote Form
+              </Link>
+            </div>
+            <div>
+              <button
+                type="button"
+                onClick={() => setBagOpen(true)}
+                className="hover:text-neutral-950 cursor-pointer"
+              >
+                Open Quote Bag ({selectedEntries.length})
+              </button>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <div className="text-[11px] font-bold tracking-[0.16em] uppercase text-neutral-950">
               Need Help?
             </div>
             {waUrl && (
               <div>
-                <a href={waUrl} target="_blank" rel="noreferrer" className="text-emerald-400 hover:underline font-bold">
-                  Chat with Sales on WhatsApp →
+                <a
+                  href={waUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-[#0F4C3A] hover:underline"
+                >
+                  WhatsApp Sales Desk →
                 </a>
               </div>
             )}
-            <div className="text-slate-400">
-              Select items above to receive an official proposal from our sales engineering team.
+            <div className="text-neutral-500">
+              Direct engineering consultation &amp; site estimation support.
             </div>
           </div>
         </div>
       </footer>
 
-      {/* Floating Bottom Quote Bag Summary Bar */}
+      {/* Architectural Full-Width Bottom Quote Summary Bar */}
       {selectedEntries.length > 0 && !bagOpen && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-2rem)] max-w-2xl">
-          <div className="bg-slate-950 text-white rounded-2xl shadow-2xl border border-slate-800 px-4 py-3 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-xs font-extrabold text-emerald-400">
-                {selectedEntries.length} item(s) · {totalUnits} total unit(s)
-              </div>
-              <div className="text-sm font-black truncate">
+        <div className="fixed inset-x-0 bottom-0 z-30 bg-neutral-950 text-white border-t border-neutral-800">
+          <div className="max-w-[1320px] mx-auto px-6 sm:px-10 py-3.5 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-4 min-w-0">
+              <span className="text-[11px] font-bold tracking-[0.16em] uppercase text-emerald-400">
+                {selectedEntries.length} Item(s) · {totalUnits} Unit(s)
+              </span>
+              <span className="text-sm font-bold truncate">
                 Est. {currency} {estimatedTotal.toLocaleString()}
-              </div>
+              </span>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setBagOpen(true)}
-                className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer flex items-center gap-1.5 shadow-md"
-              >
-                <span>Review Quote Bag</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setBagOpen(true)}
+              className="px-6 py-2.5 bg-white hover:bg-neutral-200 text-neutral-950 text-[10px] font-bold tracking-[0.18em] uppercase cursor-pointer flex items-center gap-2 shrink-0"
+            >
+              <span>Review Quote Bag</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       )}
 
-      {/* Slide-Out Quote Bag Drawer */}
+      {/* Slide-Out Architectural Quote Bag Drawer */}
       {bagOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-xs">
-          <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col">
-            {/* Drawer Header */}
-            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <ShoppingBag className="w-4 h-4 text-emerald-400" />
-                <span className="font-extrabold text-sm">
-                  Your Quote Bag ({selectedEntries.length})
+        <div className="fixed inset-0 z-50 flex justify-end bg-neutral-950/50 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col border-l border-neutral-200">
+            <div className="px-6 py-5 border-b border-neutral-200 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <ShoppingBag className="w-4 h-4 text-neutral-950" />
+                <span className="text-xs font-bold tracking-[0.18em] uppercase text-neutral-950">
+                  Quote Bag ({selectedEntries.length})
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setBagOpen(false)}
-                className="p-1.5 rounded-lg text-slate-300 hover:bg-slate-800 cursor-pointer"
+                className="p-1.5 text-neutral-500 hover:text-neutral-950 cursor-pointer"
                 aria-label="Close Quote Bag"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Drawer Body */}
-            <div className="flex-1 overflow-y-auto p-5 space-y-5">
+            <div className="flex-1 overflow-y-auto p-6 space-y-5">
               {error && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                <div className="p-3 border border-rose-300 bg-rose-50 text-rose-800 text-xs font-medium">
                   {error}
                 </div>
               )}
 
               {selectedEntries.length === 0 ? (
-                <div className="text-center py-10 space-y-2">
-                  <ShoppingBag className="w-9 h-9 text-slate-300 mx-auto" />
-                  <div className="text-sm font-bold text-slate-800">Your Quote Bag is empty</div>
-                  <p className="text-xs text-slate-500">
-                    Add products from the catalog grid to build your quote request.
+                <div className="text-center py-12 space-y-2">
+                  <ShoppingBag className="w-8 h-8 text-neutral-300 mx-auto" />
+                  <div className="font-serif text-lg text-neutral-900">Your Quote Bag is empty</div>
+                  <p className="text-xs text-neutral-500">
+                    Add solutions from the catalog to build your proposal request.
                   </p>
                 </div>
               ) : (
-                <div className="space-y-2.5">
+                <div className="divide-y divide-neutral-200 border-y border-neutral-200">
                   {selectedEntries.map(({ product, quantity }) => (
                     <div
                       key={product.id}
-                      className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3"
+                      className="py-3.5 flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="font-bold text-xs text-slate-900 truncate">
+                        <div className="font-semibold text-xs text-neutral-950 truncate">
                           {product.name}
                         </div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-[11px] text-neutral-500 mt-0.5">
                           {currency} {Number(product.effectivePrice).toLocaleString()} × {quantity} ={" "}
-                          <span className="font-bold text-slate-800">
+                          <span className="font-bold text-neutral-900">
                             {currency}{" "}
                             {(Number(product.effectivePrice) * quantity).toLocaleString()}
                           </span>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white">
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="inline-flex items-center border border-neutral-300">
                           <button
                             type="button"
                             onClick={() => adjustQty(product.id, -1)}
-                            className="p-1.5 text-slate-600 hover:bg-slate-100 rounded-l-lg cursor-pointer"
+                            className="p-1.5 text-neutral-600 hover:bg-neutral-100 cursor-pointer"
                           >
                             <Minus className="w-3 h-3" />
                           </button>
@@ -1334,7 +1365,7 @@ export default function PublicOfferConfirm() {
                           <button
                             type="button"
                             onClick={() => adjustQty(product.id, 1)}
-                            className="p-1.5 text-emerald-700 hover:bg-emerald-50 rounded-r-lg cursor-pointer"
+                            className="p-1.5 text-neutral-900 hover:bg-neutral-100 cursor-pointer"
                           >
                             <Plus className="w-3 h-3" />
                           </button>
@@ -1342,7 +1373,7 @@ export default function PublicOfferConfirm() {
                         <button
                           type="button"
                           onClick={() => setQtyDirect(product.id, 0)}
-                          className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg cursor-pointer"
+                          className="p-1.5 text-neutral-400 hover:text-rose-600 cursor-pointer"
                           title="Remove"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1353,10 +1384,10 @@ export default function PublicOfferConfirm() {
                 </div>
               )}
 
-              {/* Customer Identity (Saved vs Guest Catalog Input) */}
+              {/* Customer Identity */}
               {requiresGuestIdentity ? (
-                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <div className="p-4 bg-[#FAF9F6] border border-neutral-200 space-y-2.5">
+                  <div className="text-[10px] font-bold tracking-[0.18em] uppercase text-neutral-500">
                     Your Contact Details
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1365,48 +1396,48 @@ export default function PublicOfferConfirm() {
                       value={guestFullName}
                       onChange={(e) => setGuestFullName(e.target.value)}
                       placeholder="Full Name"
-                      className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                      className="px-3 py-2 border border-neutral-300 bg-white text-xs focus:outline-none focus:border-neutral-900"
                     />
                     <input
                       type="email"
                       value={guestEmail}
                       onChange={(e) => setGuestEmail(e.target.value)}
                       placeholder="Work Email *"
-                      className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                      className="px-3 py-2 border border-neutral-300 bg-white text-xs focus:outline-none focus:border-neutral-900"
                     />
                     <input
                       type="text"
                       value={guestCompany}
                       onChange={(e) => setGuestCompany(e.target.value)}
                       placeholder="Company Name"
-                      className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                      className="px-3 py-2 border border-neutral-300 bg-white text-xs focus:outline-none focus:border-neutral-900"
                     />
                     <input
                       type="text"
                       value={guestPhone}
                       onChange={(e) => setGuestPhone(e.target.value)}
                       placeholder="Phone / WhatsApp"
-                      className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                      className="px-3 py-2 border border-neutral-300 bg-white text-xs focus:outline-none focus:border-neutral-900"
                     />
                   </div>
                 </div>
               ) : (
-                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1 text-xs">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="p-4 bg-[#FAF9F6] border border-neutral-200 space-y-1 text-xs">
+                  <div className="text-[10px] font-bold tracking-[0.18em] uppercase text-neutral-400">
                     Your Saved Details
                   </div>
-                  <div className="font-bold text-slate-900">{customer?.fullName}</div>
-                  <div className="text-slate-600">{customer?.email}</div>
+                  <div className="font-bold text-neutral-950">{customer?.fullName}</div>
+                  <div className="text-neutral-600">{customer?.email}</div>
                   {customer?.company && customer.company !== customer.fullName && (
-                    <div className="text-slate-500">{customer.company}</div>
+                    <div className="text-neutral-500">{customer.company}</div>
                   )}
                 </div>
               )}
 
               {/* Preferred Channel */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  How should your rep reach out?
+                <label className="block text-[10px] font-bold tracking-[0.16em] uppercase text-neutral-600">
+                  Preferred Follow-Up Channel
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {[
@@ -1418,10 +1449,10 @@ export default function PublicOfferConfirm() {
                       key={id}
                       type="button"
                       onClick={() => setPreferredContact(id)}
-                      className={`flex items-center justify-center gap-1 py-2 px-2 rounded-xl border text-[11px] font-bold cursor-pointer ${
+                      className={`flex items-center justify-center gap-1.5 py-2.5 px-2 border text-[11px] font-bold cursor-pointer transition-colors ${
                         preferredContact === id
-                          ? "bg-emerald-50 border-emerald-500 text-emerald-800"
-                          : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                          ? "bg-neutral-950 border-neutral-950 text-white"
+                          : "bg-white border-neutral-300 text-neutral-700 hover:border-neutral-900"
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5" />
@@ -1433,25 +1464,29 @@ export default function PublicOfferConfirm() {
 
               {/* Note */}
               <div className="space-y-1.5">
-                <label htmlFor="drawer-notes" className="block text-xs font-bold text-slate-700">
-                  Optional Note (site location, delivery timeline)
+                <label
+                  htmlFor="drawer-notes"
+                  className="block text-[10px] font-bold tracking-[0.16em] uppercase text-neutral-600"
+                >
+                  Project Notes / Delivery Location
                 </label>
                 <textarea
                   id="drawer-notes"
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Any project specs or preferred delivery date..."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-emerald-500 resize-none"
+                  placeholder="Optional specs or preferred delivery date..."
+                  className="w-full px-3 py-2 border border-neutral-300 text-xs text-neutral-900 focus:outline-none focus:border-neutral-900 resize-none"
                 />
               </div>
             </div>
 
-            {/* Drawer Footer */}
-            <div className="p-5 border-t border-slate-200 bg-slate-50 space-y-3">
-              <div className="flex items-center justify-between text-sm font-extrabold">
-                <span className="text-slate-600">Estimated Total ({totalUnits} units)</span>
-                <span className="text-slate-900">
+            <div className="p-6 border-t border-neutral-200 bg-[#FAF9F6] space-y-3">
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span className="tracking-[0.12em] uppercase text-neutral-500">
+                  Estimated Total ({totalUnits} units)
+                </span>
+                <span className="text-base text-neutral-950">
                   {currency} {estimatedTotal.toLocaleString()}
                 </span>
               </div>
@@ -1459,12 +1494,12 @@ export default function PublicOfferConfirm() {
                 type="button"
                 disabled={submitting || selectedEntries.length === 0}
                 onClick={handleConfirm}
-                className="w-full py-3.5 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer shadow-md"
+                className="w-full py-3.5 px-5 bg-[#0F4C3A] hover:bg-[#0B3A2C] disabled:opacity-50 text-white text-[11px] font-bold tracking-[0.18em] uppercase flex items-center justify-center gap-2 cursor-pointer transition-colors"
               >
                 {submitting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Submitting Quote Request...</span>
+                    <span>Submitting Request...</span>
                   </>
                 ) : (
                   <>
