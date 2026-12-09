@@ -568,7 +568,7 @@ export default function PublicOfferConfirm() {
                     key={id}
                     type="button"
                     onClick={() => setPreferredContact(id)}
-                    className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
+                    className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-2.5 px-1.5 sm:px-3 rounded-xl border text-[11px] sm:text-xs font-bold cursor-pointer transition-all ${
                       preferredContact === id
                         ? "bg-emerald-50 border-emerald-500 text-emerald-800 shadow-2xs"
                         : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
@@ -696,12 +696,12 @@ export default function PublicOfferConfirm() {
   }
 
   return (
-    <div className="min-h-screen bg-white text-neutral-900 flex flex-col">
+    <div className="min-h-screen bg-white text-neutral-900 flex flex-col overflow-x-hidden">
       {/* 1. Minimalist Luxury White Header */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-neutral-200">
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-8 h-[68px] flex items-center justify-between gap-4">
+        <div className="max-w-[1400px] mx-auto px-3 sm:px-8 h-[60px] sm:h-[68px] flex items-center justify-between gap-2 sm:gap-4">
           {/* Left: Tracked Uppercase Nav Links */}
-          <nav className="flex items-center gap-5 sm:gap-7 flex-1 min-w-0">
+          <nav className="flex items-center gap-3 sm:gap-7 flex-1 min-w-0">
             {!isExpired && featuredProducts.length > 0 && (
               <button
                 type="button"
@@ -709,13 +709,15 @@ export default function PublicOfferConfirm() {
                   setActiveTab("featured");
                   setCatMenuOpen(false);
                 }}
-                className={`relative py-5 text-[11px] font-bold tracking-[0.16em] uppercase whitespace-nowrap cursor-pointer transition-colors ${
+                className={`relative py-4 sm:py-5 text-[10px] sm:text-[11px] font-bold tracking-[0.12em] sm:tracking-[0.16em] uppercase whitespace-nowrap cursor-pointer transition-colors ${
                   activeTab === "featured"
                     ? "text-neutral-950"
                     : "text-neutral-500 hover:text-neutral-900"
                 }`}
               >
-                <span>Featured ({featuredProducts.length})</span>
+                <span>
+                  Featured <span className="hidden sm:inline">({featuredProducts.length})</span>
+                </span>
                 {activeTab === "featured" && (
                   <span className="absolute inset-x-0 bottom-0 h-[2px] bg-neutral-950" />
                 )}
@@ -727,13 +729,18 @@ export default function PublicOfferConfirm() {
                 setActiveTab("all");
                 setCatMenuOpen(false);
               }}
-              className={`relative py-5 text-[11px] font-bold tracking-[0.16em] uppercase whitespace-nowrap cursor-pointer transition-colors ${
+              className={`relative py-4 sm:py-5 text-[10px] sm:text-[11px] font-bold tracking-[0.12em] sm:tracking-[0.16em] uppercase whitespace-nowrap cursor-pointer transition-colors ${
                 activeTab === "all"
                   ? "text-neutral-950"
                   : "text-neutral-500 hover:text-neutral-900"
               }`}
             >
-              <span>Catalog ({catalogProducts.length || featuredProducts.length})</span>
+              <span>
+                Catalog{" "}
+                <span className="hidden sm:inline">
+                  ({catalogProducts.length || featuredProducts.length})
+                </span>
+              </span>
               {activeTab === "all" && (
                 <span className="absolute inset-x-0 bottom-0 h-[2px] bg-neutral-950" />
               )}
@@ -761,7 +768,7 @@ export default function PublicOfferConfirm() {
             <img
               src="/face-logo.png"
               alt="FACE"
-              className="h-8 sm:h-9 object-contain cursor-pointer"
+              className="h-6 sm:h-9 object-contain cursor-pointer"
               onClick={() => {
                 setActiveTab(!isExpired && featuredProducts.length > 0 ? "featured" : "all");
                 setSearchQuery("");
@@ -774,7 +781,7 @@ export default function PublicOfferConfirm() {
           </div>
 
           {/* Right: Minimal Search + Customer + Architectural Quote Bag */}
-          <div className="flex items-center justify-end gap-4 flex-1 min-w-0">
+          <div className="flex items-center justify-end gap-2 sm:gap-4 flex-1 min-w-0">
             <div className="hidden lg:flex items-center relative w-48 focus-within:w-64 transition-all">
               <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-0" />
               <input
@@ -807,12 +814,51 @@ export default function PublicOfferConfirm() {
             <button
               type="button"
               onClick={() => setBagOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-neutral-950 hover:bg-neutral-800 text-white text-[10px] font-bold tracking-[0.16em] uppercase cursor-pointer transition-colors shrink-0"
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 bg-neutral-950 hover:bg-neutral-800 text-white text-[10px] font-bold tracking-[0.12em] sm:tracking-[0.16em] uppercase cursor-pointer transition-colors shrink-0"
             >
               <ShoppingBag className="w-3.5 h-3.5" />
-              <span>Quote Bag ({selectedEntries.length})</span>
+              <span>
+                <span className="hidden sm:inline">Quote </span>Bag ({selectedEntries.length})
+              </span>
             </button>
           </div>
+        </div>
+
+        {/* Mobile & Tablet Search + Collections Strip */}
+        <div className="lg:hidden border-t border-neutral-100 bg-white px-3 sm:px-8 py-2 flex items-center gap-2.5">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-2.5" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search products, SKU..."
+              className="w-full pl-8 pr-7 py-1.5 border border-neutral-200 bg-neutral-50 text-base sm:text-xs text-neutral-900 placeholder-neutral-400 focus:outline-none focus:border-neutral-900"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2 top-2 text-neutral-400 hover:text-neutral-900 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          {categories.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setCatMenuOpen((prev) => !prev)}
+              className={`sm:hidden inline-flex items-center gap-1 px-3 py-2 border text-[10px] font-bold tracking-[0.14em] uppercase shrink-0 cursor-pointer ${
+                catMenuOpen || (activeTab !== "featured" && activeTab !== "all")
+                  ? "border-neutral-950 bg-neutral-950 text-white"
+                  : "border-neutral-300 bg-white text-neutral-800"
+              }`}
+            >
+              <Layers className="w-3 h-3" />
+              <span>Collections</span>
+            </button>
+          )}
         </div>
 
         {/* Full-Width Architectural Collections Megamenu */}
@@ -910,7 +956,7 @@ export default function PublicOfferConfirm() {
       {/* 2. ONE UNIFIED FULL-BLEED EDGE-TO-EDGE HERO BANNER */}
       {!isExpired && (
         <section className="w-full border-b border-neutral-200">
-          <div className="relative w-full min-h-[420px] lg:min-h-[500px] bg-[#070d17] text-white overflow-hidden flex items-end">
+          <div className="relative w-full min-h-[360px] sm:min-h-[430px] lg:min-h-[500px] bg-[#070d17] text-white overflow-hidden flex items-end">
             {(() => {
               const mediaUrl = offer?.heroBannerUrl || "/storefront-hero.mp4";
               const posterUrl = offer?.heroPosterUrl || "/storefront-hero.jpg";
@@ -1282,22 +1328,22 @@ export default function PublicOfferConfirm() {
 
       {/* Architectural Full-Width Bottom Quote Summary Bar */}
       {selectedEntries.length > 0 && !bagOpen && (
-        <div className="fixed inset-x-0 bottom-0 z-30 bg-neutral-950 text-white border-t border-neutral-800">
-          <div className="max-w-[1320px] mx-auto px-6 sm:px-10 py-3.5 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-4 min-w-0">
-              <span className="text-[11px] font-bold tracking-[0.16em] uppercase text-emerald-400">
+        <div className="fixed inset-x-0 bottom-0 z-30 bg-neutral-950 text-white border-t border-neutral-800 pb-[env(safe-area-inset-bottom)]">
+          <div className="max-w-[1320px] mx-auto px-4 sm:px-10 py-3 sm:py-3.5 flex items-center justify-between gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:gap-4 min-w-0">
+              <span className="text-[10px] sm:text-[11px] font-bold tracking-[0.12em] sm:tracking-[0.16em] uppercase text-emerald-400">
                 {selectedEntries.length} Item(s) · {totalUnits} Unit(s)
               </span>
-              <span className="text-sm font-bold truncate">
+              <span className="text-xs sm:text-sm font-bold truncate">
                 Est. {currency} {estimatedTotal.toLocaleString()}
               </span>
             </div>
             <button
               type="button"
               onClick={() => setBagOpen(true)}
-              className="px-6 py-2.5 bg-white hover:bg-neutral-200 text-neutral-950 text-[10px] font-bold tracking-[0.18em] uppercase cursor-pointer flex items-center gap-2 shrink-0"
+              className="px-4 sm:px-6 py-2.5 bg-white hover:bg-neutral-200 text-neutral-950 text-[10px] font-bold tracking-[0.14em] sm:tracking-[0.18em] uppercase cursor-pointer flex items-center gap-1.5 sm:gap-2 shrink-0"
             >
-              <span>Review Quote Bag</span>
+              <span>Review Bag</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -1403,28 +1449,28 @@ export default function PublicOfferConfirm() {
                       value={guestFullName}
                       onChange={(e) => setGuestFullName(e.target.value)}
                       placeholder="Full Name"
-                      className="px-3 py-2 border border-neutral-300 bg-white text-xs focus:outline-none focus:border-neutral-900"
+                      className="px-3 py-2 border border-neutral-300 bg-white text-base sm:text-xs focus:outline-none focus:border-neutral-900"
                     />
                     <input
                       type="email"
                       value={guestEmail}
                       onChange={(e) => setGuestEmail(e.target.value)}
                       placeholder="Work Email *"
-                      className="px-3 py-2 border border-neutral-300 bg-white text-xs focus:outline-none focus:border-neutral-900"
+                      className="px-3 py-2 border border-neutral-300 bg-white text-base sm:text-xs focus:outline-none focus:border-neutral-900"
                     />
                     <input
                       type="text"
                       value={guestCompany}
                       onChange={(e) => setGuestCompany(e.target.value)}
                       placeholder="Company Name"
-                      className="px-3 py-2 border border-neutral-300 bg-white text-xs focus:outline-none focus:border-neutral-900"
+                      className="px-3 py-2 border border-neutral-300 bg-white text-base sm:text-xs focus:outline-none focus:border-neutral-900"
                     />
                     <input
                       type="text"
                       value={guestPhone}
                       onChange={(e) => setGuestPhone(e.target.value)}
                       placeholder="Phone / WhatsApp"
-                      className="px-3 py-2 border border-neutral-300 bg-white text-xs focus:outline-none focus:border-neutral-900"
+                      className="px-3 py-2 border border-neutral-300 bg-white text-base sm:text-xs focus:outline-none focus:border-neutral-900"
                     />
                   </div>
                 </div>
@@ -1448,9 +1494,9 @@ export default function PublicOfferConfirm() {
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {[
-                    { id: "phone" as const, label: "Phone Call", Icon: Phone },
+                    { id: "phone" as const, label: "Phone", Icon: Phone },
                     { id: "whatsapp" as const, label: "WhatsApp", Icon: MessageSquare },
-                    { id: "email" as const, label: "Email Quote", Icon: Mail }
+                    { id: "email" as const, label: "Email", Icon: Mail }
                   ].map(({ id, label, Icon }) => (
                     <button
                       key={id}
@@ -1462,7 +1508,7 @@ export default function PublicOfferConfirm() {
                           : "bg-white border-neutral-300 text-neutral-700 hover:border-neutral-900"
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5" />
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
                       <span>{label}</span>
                     </button>
                   ))}
@@ -1483,7 +1529,7 @@ export default function PublicOfferConfirm() {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Optional specs or preferred delivery date..."
-                  className="w-full px-3 py-2 border border-neutral-300 text-xs text-neutral-900 focus:outline-none focus:border-neutral-900 resize-none"
+                  className="w-full px-3 py-2 border border-neutral-300 text-base sm:text-xs text-neutral-900 focus:outline-none focus:border-neutral-900 resize-none"
                 />
               </div>
             </div>
