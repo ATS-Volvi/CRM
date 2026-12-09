@@ -895,7 +895,7 @@ export default function PublicOfferConfirm() {
       {/* 2. ONE UNIFIED FULL-BLEED EDGE-TO-EDGE HERO BANNER */}
       {!isExpired && (
         <section className="w-full border-b border-neutral-200">
-          <div className="relative w-full min-h-[420px] lg:min-h-[500px] bg-[#111318] text-white overflow-hidden flex items-end">
+          <div className="relative w-full min-h-[420px] lg:min-h-[500px] bg-[#070d17] text-white overflow-hidden flex items-end">
             {(() => {
               const mediaUrl = offer?.heroBannerUrl || "/storefront-hero.mp4";
               const posterUrl = offer?.heroPosterUrl || "/storefront-hero.jpg";
@@ -916,7 +916,7 @@ export default function PublicOfferConfirm() {
                     preload="auto"
                     aria-hidden="true"
                     onError={() => setHeroVideoFailed(true)}
-                    className="absolute inset-0 w-full h-full object-cover object-center"
+                    className="absolute inset-0 w-full h-full object-cover object-center scale-[1.03]"
                   />
                 );
               }
@@ -928,8 +928,16 @@ export default function PublicOfferConfirm() {
                 />
               );
             })()}
-            <div className="absolute inset-0 bg-gradient-to-r from-neutral-950/85 via-neutral-950/40 to-transparent" />
-            <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-neutral-950/60 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#070d17]/90 via-[#070d17]/50 to-transparent pointer-events-none" />
+            <div className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-black/80 via-black/30 to-transparent pointer-events-none" />
+            <div
+              className="absolute inset-0 opacity-20 pointer-events-none"
+              style={{
+                backgroundImage:
+                  "linear-gradient(to right, rgba(255,255,255,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.08) 1px, transparent 1px)",
+                backgroundSize: "48px 48px"
+              }}
+            />
 
             <div className="relative z-10 max-w-[1320px] w-full mx-auto px-6 sm:px-10 pb-12 pt-20 lg:pb-16">
               <div className="max-w-lg">
