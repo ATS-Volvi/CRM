@@ -16,6 +16,8 @@ import {
   renderEmailSubjectForLead,
   personalizePreviewLinksForTestEmail,
   getCampaignEmailLogoAttachments,
+  resolveEffectivePublicUrls,
+  rewriteLocalhostUrl,
   getPublicOfferDetails,
   confirmPublicOfferInterest,
   getPublicStorefrontCatalog,
@@ -553,7 +555,12 @@ export const sendCampaignMessage = async (req: Request, res: Response) => {
       });
     }
 
-    const result = await executeMessageSend(campaignId, messageId, { confirm: true });
+    const { backendBaseUrl, frontendBaseUrl } = resolveEffectivePublicUrls(req);
+    const result = await executeMessageSend(campaignId, messageId, {
+      confirm: true,
+      baseUrlOverride: backendBaseUrl,
+      frontendUrlOverride: frontendBaseUrl
+    });
     res.status(202).json({
       message: "Sending started",
       ...result
@@ -689,7 +696,11 @@ export const trackClick = async (req: Request, res: Response) => {
     const recipientId = req.params.recipientId ? String(req.params.recipientId) : "";
     const targetUrl = typeof req.query.url === "string" ? req.query.url : "";
     const rawTag = typeof req.query.tag === "string" ? req.query.tag : "";
-    const { redirectUrl } = await handleClickTracking(recipientId, targetUrl, rawTag);
+    const { backendBaseUrl, frontendBaseUrl } = resolveEffectivePublicUrls(req);
+    const { redirectUrl } = await handleClickTracking(recipientId, targetUrl, rawTag, {
+      baseUrlOverride: backendBaseUrl,
+      frontendUrlOverride: frontendBaseUrl
+    });
     if (!redirectUrl) {
       return res.status(400).send("Invalid destination URL");
     }
@@ -698,7 +709,8 @@ export const trackClick = async (req: Request, res: Response) => {
     console.error("[CampaignMessageController] Error handling click tracking:", error);
     const fallbackUrl = typeof req.query.url === "string" ? req.query.url : "";
     if (/^https?:\/\//i.test(fallbackUrl)) {
-      return res.redirect(302, fallbackUrl);
+      const { backendBaseUrl, frontendBaseUrl } = resolveEffectivePublicUrls(req);
+      return res.redirect(302, rewriteLocalhostUrl(fallbackUrl, frontendBaseUrl, backendBaseUrl));
     }
     return res.status(400).send("Invalid destination URL");
   }
@@ -760,10 +772,7 @@ export const uploadCampaignAsset = async (req: Request, res: Response) => {
     const storage = getFileStorage();
     await storage.putObject(storageKey, file.buffer, { contentType: mime });
 
-    const reqProto = (req.headers["x-forwarded-proto"] as string)?.split(",")[0]?.trim() || req.protocol || "http";
-    const reqHost = (req.headers["x-forwarded-host"] as string)?.split(",")[0]?.trim() || req.get("host") || "localhost:5506";
-    const configuredBase = (process.env.BASE_URL || "").trim().replace(/\/+$/, "");
-    const publicBase = configuredBase || `${reqProto}://${reqHost}`;
+    const { backendBaseUrl: publicBase } = resolveEffectivePublicUrls(req);
     const relativeUrl = `/api/v1/campaign-assets/${filename}`;
     const fullUrl = `${publicBase}${relativeUrl}`;
     const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(fullUrl);
@@ -884,15 +893,20 @@ export const sendTestCampaignEmail = async (req: Request, res: Response) => {
       company: "Acme Corp"
     };
 
+    const { backendBaseUrl, frontendBaseUrl } = resolveEffectivePublicUrls(req);
     const renderedSubject = `[TEST] ${renderEmailSubjectForLead(String(subject), sampleLead, campaignName)}`;
-    let renderedHtml = renderEmailForLead(String(bodyHtml), sampleLead, campaignName, "");
+    let renderedHtml = renderEmailForLead(String(bodyHtml), sampleLead, campaignName, "", {
+      baseUrlOverride: backendBaseUrl,
+      frontendUrlOverride: frontendBaseUrl
+    });
     renderedHtml = personalizePreviewLinksForTestEmail(
       renderedHtml,
       sampleLead,
       cleanEmail,
-      campaign || { id: campaignId, name: campaignName }
+      campaign || { id: campaignId, name: campaignName },
+      { baseUrlOverride: backendBaseUrl, frontendUrlOverride: frontendBaseUrl }
     );
-    const rawBaseUrl = (process.env.BASE_URL || "http://localhost:5506").replace(/\/+$/, "");
+    const rawBaseUrl = backendBaseUrl.replace(/\/+$/, "");
     const unsubscribeUrl = `${rawBaseUrl}/api/v1/leads/unsubscribe/preview`;
 
     const attachments = getCampaignEmailLogoAttachments(renderedHtml);
@@ -934,10 +948,7 @@ export const generateCampaignPosterHandler = async (req: Request, res: Response)
       provider: provider === "elevenlabs" || provider === "gemini" ? provider : "auto"
     });
 
-    const reqProto = (req.headers["x-forwarded-proto"] as string)?.split(",")[0]?.trim() || req.protocol || "http";
-    const reqHost = (req.headers["x-forwarded-host"] as string)?.split(",")[0]?.trim() || req.get("host") || "localhost:5506";
-    const configuredBase = (process.env.BASE_URL || "").trim().replace(/\/+$/, "");
-    const publicBase = configuredBase || `${reqProto}://${reqHost}`;
+    const { backendBaseUrl: publicBase } = resolveEffectivePublicUrls(req);
     const fullUrl = `${publicBase}${result.relativeUrl}`;
     const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(fullUrl);
 
@@ -1033,6 +1044,7 @@ export const getCampaignOfferConfigHandler = async (req: Request, res: Response)
     const campaign = (await sequelize.models.Campaign.findByPk(String(id))) as any;
     if (!campaign) return res.status(404).json({ error: "Campaign not found" });
     const config = await getCampaignOfferConfig(String(id));
+    const { lanFrontendOrigin } = resolveEffectivePublicUrls(req);
     return res.json({
       campaignId: String(campaign.id),
       campaignName: campaign.name,
@@ -1041,6 +1053,7 @@ export const getCampaignOfferConfigHandler = async (req: Request, res: Response)
       status: campaign.status,
       endDate: campaign.endDate || null,
       storefrontPath: `/c/${encodeURIComponent(String(campaign.code || campaign.id))}`,
+      lanAppOrigin: lanFrontendOrigin,
       config
     });
   } catch (error: any) {

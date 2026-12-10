@@ -292,13 +292,15 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
       if (block.type === "button") {
         const safeHref = normalizeUrl(block.url) || firstPosterUrl || "#";
         const safeLabel = escapeHtml(block.label || "Learn More");
+        const safeBtnBg = escapeHtml(block.bgColor || theme.accentColor);
+        const safeBtnText = escapeHtml(block.textColor || "#ffffff");
         return `
           <tr>
             <td class="nexus-text-td" align="center" style="padding: 10px 26px 26px 26px; background-color: ${theme.cardBg};">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                 <tr>
-                  <td align="center" style="border-radius: 8px; background-color: ${escapeHtml(block.bgColor || theme.accentColor)};">
-                    <a class="nexus-cta-btn" href="${escapeHtml(safeHref)}" data-nexus-tag="${safeLabel}" target="_blank" style="display: inline-block; padding: 14px 34px; font-family: Arial, Helvetica, sans-serif; font-size: 15px; font-weight: 700; color: ${escapeHtml(block.textColor || "#ffffff")}; text-decoration: none; border-radius: 8px; letter-spacing: 0.3px;">
+                  <td align="center" style="border-radius: 8px; background-color: ${safeBtnBg}; background-image: linear-gradient(${safeBtnBg}, ${safeBtnBg});">
+                    <a class="nexus-cta-btn" href="${escapeHtml(safeHref)}" data-nexus-tag="${safeLabel}" target="_blank" style="display: inline-block; padding: 14px 34px; font-family: Arial, Helvetica, sans-serif; font-size: 15px; font-weight: 700; color: ${safeBtnText}; text-decoration: none; border-radius: 8px; letter-spacing: 0.3px;">
                       ${safeLabel}
                     </a>
                   </td>
@@ -325,22 +327,26 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
   const safeFooter = escapeHtml(state.footerText || "You are receiving this promotional update from our team.");
   const placement: LogoPlacement =
     state.logoPlacement || (state.showBrandLogo === false ? "none" : "top");
-  const isDarkTheme = state.theme === "dark_promo";
-  const logoToken = isDarkTheme ? "{{faceLogoDarkUrl}}" : "{{faceLogoLightUrl}}";
+  // Always pair dark-text logo with a white-locked badge so Gmail Mobile Dark Mode never leaves white logo text on an inverted white card
+  const logoToken = "{{faceLogoLightUrl}}";
+  const logoBadgeStyle =
+    "display:inline-block;background-color:#ffffff;background-image:linear-gradient(#ffffff,#ffffff);border:1px solid #e2e8f0;border-radius:10px;padding:7px 14px;line-height:1;";
 
   const logoHeaderRow =
     placement === "top"
       ? `
           <tr>
-            <td align="center" style="padding: 18px 24px 14px 24px; background-color: ${theme.cardBg};">
-              <img src="${logoToken}" alt="${safeBrand}" height="26" style="display:inline-block;height:26px;width:auto;max-width:150px;border:0;outline:none;text-decoration:none;" />
+            <td align="center" style="padding: 18px 24px 12px 24px; background-color: ${theme.cardBg};">
+              <span style="${logoBadgeStyle}">
+                <img src="${logoToken}" alt="${safeBrand}" height="24" style="display:block;height:24px;width:auto;max-width:140px;border:0;outline:none;text-decoration:none;" />
+              </span>
             </td>
           </tr>`
       : "";
 
   const footerLogoHtml =
     placement === "footer"
-      ? `<div style="margin: 0 0 12px 0;"><img src="${logoToken}" alt="${safeBrand}" height="22" style="display:inline-block;height:22px;width:auto;max-width:130px;border:0;opacity:0.9;" /></div>`
+      ? `<div style="margin: 0 0 12px 0;"><span style="${logoBadgeStyle}"><img src="${logoToken}" alt="${safeBrand}" height="20" style="display:block;height:20px;width:auto;max-width:125px;border:0;" /></span></div>`
       : `<p style="margin: 0 0 6px 0; font-weight: 600; color: ${theme.mutedColor};">${safeBrand}</p>`;
 
   const outerPadding = "20px 12px";
@@ -351,8 +357,11 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light only" />
+  <meta name="supported-color-schemes" content="light only" />
   <title>${safeBrand}</title>
   <style type="text/css">
+    :root { color-scheme: light only; supported-color-schemes: light only; }
     @media only screen and (max-width: 600px) {
       .nexus-outer-td { padding: 0 !important; }
       .nexus-card-table { border-radius: 0 !important; width: 100% !important; max-width: 100% !important; border: none !important; }
@@ -421,7 +430,7 @@ const createDefaultBuilderState = (campaignName: string, campaignCode?: string):
         id: uid(),
         type: "text",
         heading: "Hi {{firstName}}, don't miss this exclusive offer!",
-        body: "Tap the poster above or click below to view details for {{company}}.",
+        body: "Explore curated campaign offers and request an instant quote for {{company}} below.",
         align: "center"
       },
       {
@@ -1111,6 +1120,18 @@ export function CampaignEmailBuilder({
                               >
                                 <Sparkles className="w-3 h-3" />
                                 <span>1-Click CX Offer</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateBlock(block.id, {
+                                    clickUrl: buildDestinationPreset("campaign_storefront", block.interestTag)
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 text-[10px] font-bold hover:bg-teal-100 cursor-pointer"
+                              >
+                                <ShoppingBag className="w-3 h-3" />
+                                <span>Campaign Storefront</span>
                               </button>
                               <button
                                 type="button"

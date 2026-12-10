@@ -2,6 +2,7 @@ import { sequelize } from "@nexus-crm/database";
 import { Op } from "sequelize";
 import crypto from "crypto";
 import fs from "fs";
+import os from "os";
 import path from "path";
 import { sendEmail, getBaseHtmlTemplate, EmailInlineAttachment } from "./emailService";
 import { getUploadRoot } from "./fileStorage";
@@ -182,9 +183,151 @@ export const getCampaignWhatsAppConfig = (): WhatsAppConfigResult => {
   return { dryRun, maxRecipients, allowlistActive, allowlist, batchSize, batchDelayMs };
 };
 
-export const buildCampaignStorefrontPublicUrl = (campaignCodeOrId?: string | null): string => {
+const isLocalhostUrl = (url?: string | null): boolean =>
+  /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(?:\/|$)/i.test(String(url || "").trim());
+
+export const getPrimaryLanIpv4 = (): string | null => {
+  try {
+    const nets = os.networkInterfaces();
+    const candidates: Array<{ name: string; address: string }> = [];
+    for (const [ifaceName, addrs] of Object.entries(nets)) {
+      if (!addrs) continue;
+      if (/^(lo|utun|awdl|llw|bridge|docker|tun|tap|veth)/i.test(ifaceName)) continue;
+      for (const addr of addrs) {
+        if (addr.family === "IPv4" && !addr.internal && addr.address) {
+          candidates.push({ name: ifaceName, address: addr.address });
+        }
+      }
+    }
+    const preferred = candidates.find((c) => /^(en|eth|wlan)/i.test(c.name)) || candidates[0];
+    return preferred?.address || null;
+  } catch {
+    return null;
+  }
+};
+
+export const resolveEffectivePublicUrls = (req?: any): {
+  backendBaseUrl: string;
+  frontendBaseUrl: string;
+  lanFrontendOrigin: string | null;
+} => {
+  const configuredBackend = (process.env.BASE_URL || process.env.RENDER_EXTERNAL_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
+  const configuredFrontend = (
+    process.env.FRONTEND_URL ||
+    process.env.PUBLIC_URL ||
+    configuredBackend
+  )
+    .trim()
+    .replace(/\/+$/, "");
+
+  if (process.env.NODE_ENV === "test") {
+    return {
+      backendBaseUrl: configuredBackend || "http://localhost:5506",
+      frontendBaseUrl: configuredFrontend || "http://localhost:5173",
+      lanFrontendOrigin: null
+    };
+  }
+
+  const lanIp = getPrimaryLanIpv4();
+  const port = String(process.env.PORT || "5506").trim() || "5506";
+  const lanFrontendOrigin = lanIp ? `http://${lanIp}:5173` : null;
+
+  // In production / Render (explicit non-localhost BASE_URL or RENDER_EXTERNAL_URL), always trust configured URLs
+  if (configuredBackend && !isLocalhostUrl(configuredBackend)) {
+    return {
+      backendBaseUrl: configuredBackend,
+      frontendBaseUrl: configuredFrontend && !isLocalhostUrl(configuredFrontend) ? configuredFrontend : configuredBackend,
+      lanFrontendOrigin: null
+    };
+  }
+
+  // Local dev: prefer non-localhost request origin/forwarded host (e.g. ngrok tunnel or LAN browser session)
+  if (req) {
+    const rawOrigin = typeof req.headers?.origin === "string" ? req.headers.origin.trim() : "";
+    if (/^https?:\/\//i.test(rawOrigin) && !isLocalhostUrl(rawOrigin)) {
+      const cleanOrigin = rawOrigin.replace(/\/+$/, "");
+      return {
+        backendBaseUrl: cleanOrigin,
+        frontendBaseUrl: cleanOrigin,
+        lanFrontendOrigin
+      };
+    }
+
+    const fwdHost = typeof req.headers?.["x-forwarded-host"] === "string"
+      ? req.headers["x-forwarded-host"].split(",")[0]?.trim()
+      : "";
+    const hostHeader = typeof req.get === "function" ? String(req.get("host") || "").trim() : "";
+    const candidateHost = fwdHost || hostHeader;
+    if (candidateHost && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(candidateHost)) {
+      const fwdProto = typeof req.headers?.["x-forwarded-proto"] === "string"
+        ? req.headers["x-forwarded-proto"].split(",")[0]?.trim()
+        : "";
+      const proto = fwdProto || (req.protocol === "https" ? "https" : "http");
+      const reqOrigin = `${proto}://${candidateHost}`.replace(/\/+$/, "");
+      return {
+        backendBaseUrl: reqOrigin,
+        frontendBaseUrl: reqOrigin,
+        lanFrontendOrigin
+      };
+    }
+  }
+
+  // Local dev fallback: rewrite localhost -> Mac Wi-Fi/LAN IP so mobile phones on the same Wi-Fi can open email/QR links
+  if (lanIp) {
+    return {
+      backendBaseUrl: `http://${lanIp}:${port}`,
+      frontendBaseUrl: `http://${lanIp}:5173`,
+      lanFrontendOrigin
+    };
+  }
+
+  return {
+    backendBaseUrl: configuredBackend || `http://localhost:${port}`,
+    frontendBaseUrl: configuredFrontend || "http://localhost:5173",
+    lanFrontendOrigin
+  };
+};
+
+export const rewriteLocalhostUrl = (
+  urlStr: string,
+  targetFrontendBase?: string | null,
+  targetBackendBase?: string | null
+): string => {
+  try {
+    const parsed = new URL(String(urlStr || "").trim());
+    if (!/^(localhost|127\.0\.0\.1)$/i.test(parsed.hostname)) {
+      return urlStr;
+    }
+    const replacement =
+      parsed.port === "5506" || parsed.pathname.startsWith("/api/")
+        ? targetBackendBase
+        : targetFrontendBase;
+    if (!replacement || isLocalhostUrl(replacement)) {
+      return urlStr;
+    }
+    const target = new URL(replacement);
+    parsed.protocol = target.protocol;
+    parsed.hostname = target.hostname;
+    parsed.port = target.port;
+    return parsed.toString();
+  } catch {
+    return urlStr;
+  }
+};
+
+export const buildCampaignStorefrontPublicUrl = (
+  campaignCodeOrId?: string | null,
+  frontendBaseOverride?: string | null
+): string => {
   const rawBase =
-    process.env.FRONTEND_URL || process.env.PUBLIC_URL || process.env.BASE_URL || "http://localhost:5173";
+    frontendBaseOverride ||
+    process.env.FRONTEND_URL ||
+    process.env.PUBLIC_URL ||
+    process.env.BASE_URL ||
+    process.env.RENDER_EXTERNAL_URL ||
+    "http://localhost:5173";
   const cleanBase = String(rawBase).trim().replace(/\/+$/, "");
   const slug = encodeURIComponent(String(campaignCodeOrId || "").trim());
   return slug ? `${cleanBase}/c/${slug}` : `${cleanBase}/catalog`;
@@ -194,7 +337,8 @@ export const renderWhatsAppTemplateVariables = (
   templateVariables: Record<string, string> | string | null | undefined,
   lead: any,
   campaignName: string,
-  storefrontUrl?: string
+  storefrontUrl?: string,
+  campaignCode?: string
 ): Record<string, string> => {
   let parsed: Record<string, any> = {};
   if (typeof templateVariables === "string") {
@@ -212,7 +356,8 @@ export const renderWhatsAppTemplateVariables = (
     lastName: String(lead?.lastName || "").trim(),
     company: String(lead?.company || "").trim(),
     campaignName: String(campaignName || "").trim(),
-    storefrontUrl: String(storefrontUrl || buildCampaignStorefrontPublicUrl(lead?.campaignId)).trim()
+    campaignCode: String(campaignCode || lead?.campaignCode || "").trim(),
+    storefrontUrl: String(storefrontUrl || buildCampaignStorefrontPublicUrl(campaignCode || lead?.campaignId)).trim()
   };
 
   const rendered: Record<string, string> = {};
@@ -832,7 +977,8 @@ export const personalizePreviewLinksForTestEmail = (
   html: string,
   sampleLead: any,
   recipientEmail: string,
-  campaign?: any
+  campaign?: any,
+  options?: { frontendUrlOverride?: string; baseUrlOverride?: string }
 ): string => {
   if (!html) return html;
   const featuredProducts = extractFeaturedProductsFromMessage(html);
@@ -843,11 +989,14 @@ export const personalizePreviewLinksForTestEmail = (
       if (lower.includes("/leads/unsubscribe/") || lower.includes("/campaign-messages/click/")) {
         return fullMatch;
       }
+      const normalizedHref = options?.frontendUrlOverride
+        ? rewriteLocalhostUrl(hrefUrl, options.frontendUrlOverride, options.baseUrlOverride)
+        : hrefUrl;
       const combinedAttrs = `${beforeHref} ${afterHref}`;
       const tagMatch = combinedAttrs.match(/data-nexus-tag=(["'])([^"']+)\1/i);
       const cleanTag = tagMatch && tagMatch[2] ? tagMatch[2].trim() : undefined;
       let personalized = buildPersonalizedRedirectUrl(
-        hrefUrl,
+        normalizedHref,
         sampleLead,
         { email: recipientEmail },
         campaign,
@@ -967,13 +1116,21 @@ export const renderEmailForLead = (
   bodyHtml: string,
   lead: any,
   campaignName: string,
-  recipientId: string
+  recipientId: string,
+  options?: { baseUrlOverride?: string; frontendUrlOverride?: string }
 ): string => {
-  const rawBaseUrl = process.env.BASE_URL || "http://localhost:5506";
+  const rawBaseUrl =
+    options?.baseUrlOverride ||
+    process.env.BASE_URL ||
+    process.env.RENDER_EXTERNAL_URL ||
+    "http://localhost:5506";
   const baseUrl = rawBaseUrl.replace(/\/+$/, "");
   const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(baseUrl);
-  const faceLogoLightUrl = isLocalhost ? `cid:${FACE_LOGO_CID}` : `${baseUrl}/static/face-logo.png`;
-  const faceLogoDarkUrl = isLocalhost ? `cid:${FACE_LOGO_DARK_CID}` : `${baseUrl}/static/face-logo-dark.png`;
+  // Keep inline CID attachments for raster brand logos even when Render/tunnel is used? Actually keep public URL on Render & CID on localhost/LAN so external Gmail doesn't have to fetch LAN HTTP images!
+  const isLanHost = /^https?:\/\/(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(baseUrl);
+  const useCidAssets = isLocalhost || isLanHost;
+  const faceLogoLightUrl = useCidAssets ? `cid:${FACE_LOGO_CID}` : `${baseUrl}/static/face-logo.png`;
+  const faceLogoDarkUrl = useCidAssets ? `cid:${FACE_LOGO_DARK_CID}` : `${baseUrl}/static/face-logo-dark.png`;
   const unsubscribeUrl = buildCampaignUnsubscribeUrl(baseUrl, lead);
 
   const dataObj = {
@@ -1005,6 +1162,15 @@ export const renderEmailForLead = (
       return fullMatch;
     }
   );
+
+  // Rewrite any localhost <a href="..."> links to reachable public/LAN frontend/backend URLs when active
+  const targetFrontendBase = options?.frontendUrlOverride || (!isLocalhost ? baseUrl : undefined);
+  if (targetFrontendBase || !isLocalhost) {
+    cleanedSource = cleanedSource.replace(
+      /\bhref=(["'])(https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?[^"']*)\1/gi,
+      (_m, quote, urlStr) => `href=${quote}${rewriteLocalhostUrl(urlStr, targetFrontendBase, baseUrl)}${quote}`
+    );
+  }
 
   let renderedBody = renderTemplatePlaceholders(cleanedSource, dataObj);
   // Clean up unknown placeholders in body as well to ensure no leftover braces
@@ -1790,17 +1956,21 @@ export const computeWhatsAppAudience = async (
         excludedByReason.optedOut++;
         continue;
       }
+      // Preserve leadId only if the Lead already opted in; otherwise enrich name/company without triggering lead consent skip during manual send.
+      const useMatchedLeadId = Boolean(matched && matched.whatsappConsentStatus === "OPTED_IN");
       eligibleLeads.push(
-        matched || {
-          id: null,
-          firstName: "",
-          lastName: "",
-          company: "",
-          phone: `+${digits}`,
-          status: "MANUAL",
-          whatsappConsentStatus: "OPTED_IN",
-          optedOutWhatsapp: false
-        }
+        matched && useMatchedLeadId
+          ? matched
+          : {
+              id: null,
+              firstName: matched?.firstName || "",
+              lastName: matched?.lastName || "",
+              company: matched?.company || "",
+              phone: matched?.phone || `+${digits}`,
+              status: "MANUAL",
+              whatsappConsentStatus: "OPTED_IN",
+              optedOutWhatsapp: false
+            }
       );
     }
     return {
@@ -2225,7 +2395,8 @@ const resolveCxProfileForRecipient = async (
 export const handleClickTracking = async (
   recipientId: string,
   rawTargetUrl: string,
-  rawTag?: string
+  rawTag?: string,
+  options?: { frontendUrlOverride?: string; baseUrlOverride?: string }
 ): Promise<{ redirectUrl: string | null }> => {
   let safeUrl: string | null = null;
   try {
@@ -2239,6 +2410,10 @@ export const handleClickTracking = async (
 
   if (!safeUrl) {
     return { redirectUrl: null };
+  }
+
+  if (options?.frontendUrlOverride || options?.baseUrlOverride) {
+    safeUrl = rewriteLocalhostUrl(safeUrl, options.frontendUrlOverride, options.baseUrlOverride);
   }
 
   const cleanTag = String(rawTag || "").trim().slice(0, 80);
@@ -3367,7 +3542,8 @@ export const submitPublicCatalogQuote = async (
 
   const nameTokens = String(input?.fullName || "").trim().split(/\s+/).filter(Boolean);
   const firstName = String(input?.firstName || nameTokens[0] || emailClean.split("@")[0] || "Customer").trim();
-  const lastName = String(input?.lastName || nameTokens.slice(1).join(" ") || "Inquiry").trim();
+  const explicitLastName = String(input?.lastName || nameTokens.slice(1).join(" ")).trim();
+  const lastName = explicitLastName || "Inquiry";
   const company = String(input?.company || "").trim();
   const phone = String(input?.phone || "").trim();
   const notes = String(input?.notes || "").trim();
@@ -3437,7 +3613,7 @@ export const submitPublicCatalogQuote = async (
 
   const ownerId = await resolveDefaultOwnerId(lead, null);
   const itemizedSummary = resolvedLineItems.map((i) => `${i.quantity}x ${i.name}`).join(", ");
-  const displayName = [firstName, lastName].filter(Boolean).join(" ").trim() || emailClean;
+  const displayName = [firstName, explicitLastName].filter(Boolean).join(" ").trim() || emailClean;
   const companyLabel = company || displayName;
 
   const outcome = await persistPublicQuoteOutcome({
@@ -3544,7 +3720,12 @@ export const getMessageStats = async (messageId: string) => {
 export const executeMessageSend = async (
   campaignId: string,
   messageId: string,
-  options?: { confirm?: boolean; isAlreadyClaimed?: boolean }
+  options?: {
+    confirm?: boolean;
+    isAlreadyClaimed?: boolean;
+    baseUrlOverride?: string;
+    frontendUrlOverride?: string;
+  }
 ) => {
   // CHECK 1: Require explicit confirm
   if (options?.confirm !== true) {
@@ -3612,7 +3793,9 @@ export const executeMessageSend = async (
 
     setImmediate(async () => {
       try {
-        await processAsyncWhatsAppDelivery(campaignId, messageId, campaign.name);
+        await processAsyncWhatsAppDelivery(campaignId, messageId, campaign.name, {
+          frontendUrlOverride: options?.frontendUrlOverride
+        });
       } catch (err) {
         console.error("[CampaignMessageService] Error during async WhatsApp delivery:", err);
       }
@@ -3664,7 +3847,10 @@ export const executeMessageSend = async (
   // Trigger non-blocking async delivery loop
   setImmediate(async () => {
     try {
-      await processAsyncDelivery(campaignId, messageId, campaign.name);
+      await processAsyncDelivery(campaignId, messageId, campaign.name, {
+        baseUrlOverride: options?.baseUrlOverride,
+        frontendUrlOverride: options?.frontendUrlOverride
+      });
     } catch (err) {
       console.error("[CampaignMessageService] Error during async delivery:", err);
     }
@@ -3861,7 +4047,8 @@ export const resumeMessageSend = async (
 export const processAsyncDelivery = async (
   campaignId: string,
   messageId: string,
-  campaignName: string
+  campaignName: string,
+  deliveryOptions?: { baseUrlOverride?: string; frontendUrlOverride?: string }
 ) => {
   const config = await getEffectiveEmailMessageConfig();
   const allowlist = (process.env.CAMPAIGN_EMAIL_TEST_ALLOWLIST || "")
@@ -4014,7 +4201,10 @@ export const processAsyncDelivery = async (
           return;
         }
 
-        const renderedHtml = renderEmailForLead(message.bodyHtml, lead, campaignName, recipient.id);
+        const renderedHtml = renderEmailForLead(message.bodyHtml, lead, campaignName, recipient.id, {
+          baseUrlOverride: deliveryOptions?.baseUrlOverride,
+          frontendUrlOverride: deliveryOptions?.frontendUrlOverride
+        });
         const renderedSubject = renderEmailSubjectForLead(message.subject, lead, campaignName);
 
         if (config.dryRun) {
@@ -4028,7 +4218,11 @@ export const processAsyncDelivery = async (
         }
 
         try {
-          const rawBaseUrl = process.env.BASE_URL || "http://localhost:5506";
+          const rawBaseUrl =
+            deliveryOptions?.baseUrlOverride ||
+            process.env.BASE_URL ||
+            process.env.RENDER_EXTERNAL_URL ||
+            "http://localhost:5506";
           const baseUrl = rawBaseUrl.replace(/\/+$/, "");
           const unsubscribeUrl = buildCampaignUnsubscribeUrl(baseUrl, lead);
           const headers: Record<string, string> | undefined = unsubscribeUrl && !unsubscribeUrl.endsWith("/preview")
@@ -4075,7 +4269,8 @@ export const processAsyncDelivery = async (
 export const processAsyncWhatsAppDelivery = async (
   campaignId: string,
   messageId: string,
-  campaignName: string
+  campaignName: string,
+  deliveryOptions?: { frontendUrlOverride?: string }
 ) => {
   const config = getCampaignWhatsAppConfig();
 
@@ -4100,7 +4295,10 @@ export const processAsyncWhatsAppDelivery = async (
       campaignRecord = await sequelize.models.Campaign.findByPk(campaignId);
     }
   } catch {}
-  const storefrontUrl = buildCampaignStorefrontPublicUrl(campaignRecord?.code || campaignId);
+  const storefrontUrl = buildCampaignStorefrontPublicUrl(
+    campaignRecord?.code || campaignId,
+    deliveryOptions?.frontendUrlOverride
+  );
 
   const batchSize = config.batchSize || 10;
   const batchDelayMs = config.batchDelayMs || 3000;
@@ -4211,7 +4409,8 @@ export const processAsyncWhatsAppDelivery = async (
           message.templateVariables,
           lead,
           campaignName,
-          storefrontUrl
+          storefrontUrl,
+          campaignRecord?.code || campaignId
         );
 
         if (config.dryRun) {

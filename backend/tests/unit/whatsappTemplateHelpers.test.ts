@@ -54,6 +54,10 @@ describe("WhatsApp Template Service & Helpers Unit Tests", () => {
   describe("2. Default Suggestion Helper (suggestDefaultVariableValue)", () => {
     it("suggests {{firstName}} when preceded by greetings like 'Hi', 'Hello', 'Dear'", () => {
       assert.equal(suggestDefaultVariableValue("1", "Hi {{1}}, welcome!"), "{{firstName}}");
+      assert.equal(
+        suggestDefaultVariableValue("1", "Hi {{1}}, we have a limited-time offer for you!"),
+        "{{firstName}}"
+      );
       assert.equal(suggestDefaultVariableValue("1", "Hello {{1}}, here is your code."), "{{firstName}}");
       assert.equal(suggestDefaultVariableValue("1", "Dear {{1}}, we are writing to update you."), "{{firstName}}");
       assert.equal(suggestDefaultVariableValue("name", "Greetings {{name}}!"), "{{firstName}}");

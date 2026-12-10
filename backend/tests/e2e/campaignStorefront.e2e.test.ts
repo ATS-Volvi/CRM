@@ -403,5 +403,38 @@ describe("E2E: Campaign Storefront, Hero Video Range Streaming, Overrides & Quot
     });
     expect(edgeLines.length).toBe(1);
     expect(Number(edgeLines[0].quantity)).toBe(3);
+
+    // 7F. Single-word fullName ("saud") should not append "Inquiry" to Deal title & rewriteLocalhostUrl / RENDER_EXTERNAL_URL resolve cleanly
+    const singleRes = await request(app)
+      .post("/api/v1/public/catalog/quote")
+      .send({
+        fullName: "saud",
+        email: "saud.single@volvitech.sa",
+        selectedItems: [{ productId: publicProductId, quantity: 1 }]
+      });
+    expect(singleRes.status).toBe(200);
+    const singleLead = await models.Lead.findOne({ where: { email: "saud.single@volvitech.sa" } });
+    const singleDeal = await models.Deal.findOne({ where: { leadId: singleLead.id } });
+    expect(String(singleDeal.title || "")).not.toContain("Inquiry");
+
+    const { rewriteLocalhostUrl, buildCampaignStorefrontPublicUrl } = require("../../src/services/campaignMessageService");
+    expect(rewriteLocalhostUrl("http://localhost:5173/c/WA-Q4", "https://crm-k8g4.onrender.com", "https://crm-k8g4.onrender.com"))
+      .toBe("https://crm-k8g4.onrender.com/c/WA-Q4");
+    expect(rewriteLocalhostUrl("http://localhost:5506/api/v1/campaigns/click/1", "http://172.16.20.104:5173", "http://172.16.20.104:5506"))
+      .toBe("http://172.16.20.104:5506/api/v1/campaigns/click/1");
+
+    const prevBase = process.env.BASE_URL;
+    const prevFrontend = process.env.FRONTEND_URL;
+    const prevRender = process.env.RENDER_EXTERNAL_URL;
+    try {
+      delete process.env.BASE_URL;
+      delete process.env.FRONTEND_URL;
+      process.env.RENDER_EXTERNAL_URL = "https://crm-k8g4.onrender.com";
+      expect(buildCampaignStorefrontPublicUrl("WA-Q4")).toBe("https://crm-k8g4.onrender.com/c/WA-Q4");
+    } finally {
+      if (prevBase !== undefined) process.env.BASE_URL = prevBase; else delete process.env.BASE_URL;
+      if (prevFrontend !== undefined) process.env.FRONTEND_URL = prevFrontend; else delete process.env.FRONTEND_URL;
+      if (prevRender !== undefined) process.env.RENDER_EXTERNAL_URL = prevRender; else delete process.env.RENDER_EXTERNAL_URL;
+    }
   });
 });

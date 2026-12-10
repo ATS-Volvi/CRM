@@ -97,7 +97,12 @@ export const suggestDefaultVariableValue = (
     return "{{company}}";
   }
 
-  // 3. Campaign / promotion indications
+  // 3. First name / greeting indications BEFORE trailing campaign keywords (e.g. "Hi {{1}}, limited-time offer..." -> {{firstName}})
+  if (/\b(?:hi|hello|dear|hey|greetings|hola)\b/i.test(textBefore)) {
+    return "{{firstName}}";
+  }
+
+  // 4. Campaign / promotion indications
   if (
     /\b(?:campaign|offer|promo|promotion|event|webinar|discount)\b/i.test(textBefore) ||
     /\b(?:campaign|offer|promo|promotion|event|webinar|discount)\b/i.test(textAfter) ||
@@ -105,11 +110,6 @@ export const suggestDefaultVariableValue = (
     cleanKey.includes("campaign")
   ) {
     return "{{campaignName}}";
-  }
-
-  // 4. First name / greeting indications (Hi, Hello, Dear)
-  if (/\b(?:hi|hello|dear|hey|greetings|hola)\b/i.test(textBefore)) {
-    return "{{firstName}}";
   }
 
   // 5. Sample value or key name hints
@@ -151,13 +151,15 @@ export interface SampleLeadData {
   lastName: string;
   company: string;
   campaignName: string;
+  campaignCode?: string;
 }
 
 export const DEFAULT_SAMPLE_LEAD: SampleLeadData = {
   firstName: "Alex",
   lastName: "Taylor",
   company: "Acme Corp",
-  campaignName: "Special Outreach"
+  campaignName: "Special Outreach",
+  campaignCode: "OFFER"
 };
 
 /**
@@ -184,8 +186,10 @@ export const buildPreviewSegments = (
       resolved = sampleLead.company;
     } else if (rawVal === "{{campaignName}}") {
       resolved = sampleLead.campaignName;
+    } else if (rawVal === "{{campaignCode}}") {
+      resolved = sampleLead.campaignCode || "OFFER";
     } else if (rawVal === "{{storefrontUrl}}") {
-      resolved = `${typeof window !== "undefined" ? window.location.origin : "https://face.sa"}/c/OFFER`;
+      resolved = `${typeof window !== "undefined" ? window.location.origin : "https://face.sa"}/c/${encodeURIComponent(sampleLead.campaignCode || "OFFER")}`;
     } else if (rawVal) {
       // Custom text or mixed text
       resolved = rawVal
@@ -193,9 +197,10 @@ export const buildPreviewSegments = (
         .replace(/{{\s*lastName\s*}}/gi, useCustomerNames ? sampleLead.lastName : "")
         .replace(/{{\s*company\s*}}/gi, sampleLead.company)
         .replace(/{{\s*campaignName\s*}}/gi, sampleLead.campaignName)
+        .replace(/{{\s*campaignCode\s*}}/gi, sampleLead.campaignCode || "OFFER")
         .replace(
           /{{\s*storefrontUrl\s*}}/gi,
-          `${typeof window !== "undefined" ? window.location.origin : "https://face.sa"}/c/OFFER`
+          `${typeof window !== "undefined" ? window.location.origin : "https://face.sa"}/c/${encodeURIComponent(sampleLead.campaignCode || "OFFER")}`
         );
     } else {
       resolved = "Customer";

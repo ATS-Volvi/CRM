@@ -1131,6 +1131,7 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
                 <WhatsAppTemplatePicker
                   campaignId={campaignId}
                   campaignName={campaignName}
+                  campaignCode={campaignCode}
                   templateSid={formTemplateSid}
                   onTemplateSidChange={setFormTemplateSid}
                   variables={formTemplateVariables}

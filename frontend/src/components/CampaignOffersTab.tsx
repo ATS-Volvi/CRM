@@ -52,6 +52,7 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
     status: string;
     endDate: string | null;
     storefrontPath: string;
+    lanAppOrigin?: string | null;
   } | null>(null);
 
   const [enabled, setEnabled] = useState(true);
@@ -105,7 +106,8 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
             currency: data.currency || "SAR",
             status: data.status || "DRAFT",
             endDate: data.endDate || null,
-            storefrontPath: data.storefrontPath || `/c/${campaignId}`
+            storefrontPath: data.storefrontPath || `/c/${campaignId}`,
+            lanAppOrigin: data.lanAppOrigin || null
           });
           const cfg = data.config || {};
           setEnabled(cfg.enabled !== false);
@@ -143,7 +145,15 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
     );
   }, [catalogItems, searchQuery]);
 
-  const publicUrl = `${typeof window !== "undefined" ? window.location.origin : ""}${
+  const browserOrigin = typeof window !== "undefined" ? window.location.origin : "";
+  const isBrowserLocalhost =
+    typeof window !== "undefined" &&
+    /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname || "");
+  const effectiveOrigin =
+    isBrowserLocalhost && campaignMeta?.lanAppOrigin
+      ? campaignMeta.lanAppOrigin
+      : browserOrigin;
+  const publicUrl = `${effectiveOrigin}${
     campaignMeta?.storefrontPath || `/c/${campaignId}`
   }`;
 

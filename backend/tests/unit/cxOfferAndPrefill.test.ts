@@ -945,6 +945,15 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
         status: "WON",
         optedOutWhatsapp: false,
         whatsappConsentStatus: "OPTED_IN"
+      },
+      {
+        id: "lead-pending-consent",
+        firstName: "Saud",
+        lastName: "Pending",
+        phone: "9980929875",
+        status: "QUALIFIED",
+        optedOutWhatsapp: false,
+        whatsappConsentStatus: "PENDING"
       }
     ];
     models.Account.findAll = async () => [
@@ -957,10 +966,12 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
     try {
       const manualRes = await computeWhatsAppAudience("camp-1", {
         audienceScope: "MANUAL_PHONES",
-        manualPhones: ["+966501111111", "+966504444444", "123", "+966504444444"]
+        manualPhones: ["+966501111111", "+966504444444", "123", "+966504444444", "9980929875"]
       });
-      assert.equal(manualRes.eligibleLeads.length, 1);
+      assert.equal(manualRes.eligibleLeads.length, 2);
       assert.equal(manualRes.eligibleLeads[0].phone, "+966504444444");
+      assert.equal(manualRes.eligibleLeads[1].id, null);
+      assert.equal(manualRes.eligibleLeads[1].firstName, "Saud");
       assert.equal(manualRes.excludedByReason.optedOut, 1);
       assert.equal(manualRes.excludedByReason.invalidPhone, 1);
       assert.equal(manualRes.excludedByReason.duplicate, 1);

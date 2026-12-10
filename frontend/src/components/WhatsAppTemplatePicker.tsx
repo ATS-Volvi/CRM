@@ -25,6 +25,7 @@ import {
 export interface WhatsAppTemplatePickerProps {
   campaignId: string;
   campaignName: string;
+  campaignCode?: string;
   templateSid: string;
   onTemplateSidChange: (sid: string) => void;
   variables: Array<{ key: string; value: string }>;
@@ -37,6 +38,7 @@ const PLACEHOLDER_OPTIONS = [
   { label: "Customer's last name ({{lastName}})", value: "{{lastName}}" },
   { label: "Company name ({{company}})", value: "{{company}}" },
   { label: "Campaign name ({{campaignName}})", value: "{{campaignName}}" },
+  { label: "Campaign Code / Slug ({{campaignCode}})", value: "{{campaignCode}}" },
   { label: "Campaign Storefront link ({{storefrontUrl}})", value: "{{storefrontUrl}}" },
   { label: "Type my own text…", value: "__custom__" }
 ];
@@ -44,6 +46,7 @@ const PLACEHOLDER_OPTIONS = [
 export const WhatsAppTemplatePicker: React.FC<WhatsAppTemplatePickerProps> = ({
   campaignId,
   campaignName,
+  campaignCode,
   templateSid,
   onTemplateSidChange,
   variables,
@@ -153,9 +156,10 @@ export const WhatsAppTemplatePicker: React.FC<WhatsAppTemplatePickerProps> = ({
   const sampleLead = useMemo(
     () => ({
       ...DEFAULT_SAMPLE_LEAD,
-      campaignName: campaignName || "Special Promotion"
+      campaignName: campaignName || "Special Promotion",
+      campaignCode: campaignCode || campaignId || "OFFER"
     }),
-    [campaignName]
+    [campaignName, campaignCode, campaignId]
   );
 
   // Live preview segments
@@ -290,7 +294,7 @@ export const WhatsAppTemplatePicker: React.FC<WhatsAppTemplatePickerProps> = ({
 
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-[10px] text-slate-500">Insert tag into value:</span>
-              {["{{firstName}}", "{{lastName}}", "{{company}}", "{{campaignName}}"].map((tag) => (
+              {["{{firstName}}", "{{lastName}}", "{{company}}", "{{campaignName}}", "{{campaignCode}}", "{{storefrontUrl}}"].map((tag) => (
                 <button
                   key={tag}
                   type="button"
@@ -457,9 +461,29 @@ export const WhatsAppTemplatePicker: React.FC<WhatsAppTemplatePickerProps> = ({
                     </div>
 
                     {/* Body snippet preview */}
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-3 mb-2.5 font-normal leading-relaxed">
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-3 mb-2 font-normal leading-relaxed">
                       {template.body || "No body text preview"}
                     </p>
+
+                    {template.actions && template.actions.length > 0 && (
+                      <div className="mb-2 flex flex-wrap gap-1.5">
+                        {template.actions.map((act, aIdx) => (
+                          <span
+                            key={aIdx}
+                            title={act.url || act.title}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-600 dark:text-slate-300 max-w-full truncate"
+                          >
+                            {act.url ? <ExternalLink className="w-2.5 h-2.5 shrink-0 text-blue-500" /> : null}
+                            <span className="truncate">{act.title}</span>
+                            {act.url && (
+                              <span className="font-mono text-[9px] text-slate-400 truncate max-w-[140px]">
+                                ({act.url})
+                              </span>
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    )}
 
                     {/* Card Footer */}
                     <div className="flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500 pt-2 border-t border-slate-100 dark:border-slate-800/80">
@@ -521,7 +545,9 @@ export const WhatsAppTemplatePicker: React.FC<WhatsAppTemplatePickerProps> = ({
                       "{{firstName}}",
                       "{{lastName}}",
                       "{{company}}",
-                      "{{campaignName}}"
+                      "{{campaignName}}",
+                      "{{campaignCode}}",
+                      "{{storefrontUrl}}"
                     ].includes(currentVal);
                     const dropdownSelection = isKnownTag ? currentVal : currentVal ? "__custom__" : "{{firstName}}";
                     const sampleHint = selectedTemplate.sampleValues?.[vKey];
@@ -604,7 +630,7 @@ export const WhatsAppTemplatePicker: React.FC<WhatsAppTemplatePickerProps> = ({
                   </span>
                 </div>
 
-                <div className="p-4 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex justify-start">
+                <div className="p-4 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col gap-3">
                   <div className="max-w-md w-full p-3.5 rounded-2xl rounded-tl-sm bg-[#d9fdd3] dark:bg-[#005c4b] text-slate-800 dark:text-emerald-50 shadow-sm border border-emerald-300/40 dark:border-emerald-700/50 relative space-y-2">
                     <p className="text-xs leading-relaxed whitespace-pre-wrap font-sans">
                       {previewSegments.map((segment, sIdx) => {
@@ -627,7 +653,41 @@ export const WhatsAppTemplatePicker: React.FC<WhatsAppTemplatePickerProps> = ({
                       <span>12:45 PM</span>
                       <span className="text-blue-500 dark:text-emerald-300 font-bold">✓✓</span>
                     </div>
+
+                    {selectedTemplate.actions && selectedTemplate.actions.length > 0 && (
+                      <div className="pt-2 mt-1 border-t border-emerald-300/60 dark:border-emerald-600/50 space-y-1.5">
+                        {selectedTemplate.actions.map((act, aIdx) => (
+                          <div
+                            key={aIdx}
+                            className="flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg bg-white/80 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-200 text-xs font-bold"
+                          >
+                            {act.url ? <ExternalLink className="w-3.5 h-3.5 shrink-0" /> : null}
+                            <span>{act.title}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
+
+                  {selectedTemplate.actions?.some(
+                    (a) =>
+                      a.url &&
+                      !a.url.includes("/c/") &&
+                      !a.url.includes("/offer") &&
+                      !/{{\s*[^}]+\s*}}/.test(a.url)
+                  ) && (
+                    <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-[11px]">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <div className="space-y-1">
+                        <span className="font-bold block">
+                          Fixed external CTA button URL in Twilio ({selectedTemplate.actions.find((a) => a.url)?.url})
+                        </span>
+                        <span>
+                          Meta WhatsApp locks button URLs inside Twilio. Blanks inside the message text cannot change where this button opens. To route WhatsApp taps into your CRM Campaign Storefront (<code className="font-mono">/c/{campaignCode || "CODE"}</code>), create a template in Twilio pointing to <code className="font-mono">https://&lt;your-crm-domain&gt;/c/{"{{1}}"}</code> and map <code className="font-mono">{"{{1}}"}</code> to <code className="font-mono">{"{{campaignCode}}"}</code>.
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

@@ -11,6 +11,12 @@ export type WhatsAppApprovalStatus =
   | "disabled"
   | "unsubmitted";
 
+export interface WhatsAppTemplateAction {
+  type: string;
+  title: string;
+  url?: string | null;
+}
+
 export interface WhatsAppTemplate {
   sid: string;
   friendlyName: string;
@@ -19,6 +25,7 @@ export interface WhatsAppTemplate {
   contentType: string;
   variables: string[];
   sampleValues: Record<string, string>;
+  actions?: WhatsAppTemplateAction[];
   approvalStatus: WhatsAppApprovalStatus;
   category?: string;
   rejectionReason?: string | null;
@@ -90,6 +97,17 @@ export const suggestDefaultVariableValue = (
   const textBefore = keyIndex > 0 ? cleanBody.slice(Math.max(0, keyIndex - 60), keyIndex).toLowerCase() : "";
   const textAfter = keyIndex >= 0 ? cleanBody.slice(keyIndex + matchLen, keyIndex + matchLen + 60).toLowerCase() : "";
 
+  // 0. Storefront / link keywords
+  if (
+    cleanKey.includes("url") ||
+    cleanKey.includes("link") ||
+    cleanKey.includes("storefront") ||
+    cleanSample.includes("http") ||
+    /\b(?:link|storefront|website|catalog|browse)\b/i.test(textBefore)
+  ) {
+    return "{{storefrontUrl}}";
+  }
+
   // 1. Check for last name / honorifics (Mr., Ms., Dr., surname) or key explicitly naming surname/last name
   if (
     cleanKey.includes("last") ||
@@ -110,7 +128,12 @@ export const suggestDefaultVariableValue = (
     return "{{company}}";
   }
 
-  // 3. Check for campaign / promotion indications (either in text before, text after, or key)
+  // 3. Check for first name / greeting indications BEFORE trailing campaign keywords (so "Hi {{1}}, limited-time offer..." maps to {{firstName}})
+  if (/\b(?:hi|hello|dear|hey|greetings|hola)\b/i.test(textBefore)) {
+    return "{{firstName}}";
+  }
+
+  // 4. Check for campaign / promotion indications (either in text before, text after, or key)
   if (
     /\b(?:campaign|offer|promo|promotion|event|webinar|discount)\b/i.test(textBefore) ||
     /\b(?:campaign|offer|promo|promotion|event|webinar|discount)\b/i.test(textAfter) ||
@@ -118,11 +141,6 @@ export const suggestDefaultVariableValue = (
     cleanKey.includes("campaign")
   ) {
     return "{{campaignName}}";
-  }
-
-  // 4. Check for first name / greeting indications
-  if (/\b(?:hi|hello|dear|hey|greetings|hola)\b/i.test(textBefore)) {
-    return "{{firstName}}";
   }
 
   // 5. Check sample value or key name hints
@@ -269,14 +287,26 @@ export const listWhatsAppTemplates = async (
     const friendlyName = String(item.friendlyName || item.friendly_name || sid);
     const language = String(item.language || "en");
 
-    // Extract body and content type from first types[*].body
+    // Extract body, actions (CTA URL / quick reply buttons), and content type from types
     let body = "";
     let contentType = "";
+    const actions: WhatsAppTemplateAction[] = [];
     const types = item.types || {};
     if (types && typeof types === "object") {
       for (const [tKey, tVal] of Object.entries(types)) {
         if (tVal && typeof tVal === "object") {
           const valObj = tVal as any;
+          if (Array.isArray(valObj.actions) && actions.length === 0) {
+            for (const act of valObj.actions) {
+              if (act && (act.title || act.url || act.type)) {
+                actions.push({
+                  type: String(act.type || "ACTION"),
+                  title: String(act.title || "Open Link"),
+                  url: act.url ? String(act.url) : null
+                });
+              }
+            }
+          }
           if (typeof valObj.body === "string" && valObj.body.trim()) {
             body = valObj.body.trim();
             contentType = tKey;
@@ -302,8 +332,9 @@ export const listWhatsAppTemplates = async (
       }
     }
 
-    // Ordered variables from body unioned with twilioVariables
-    const variables = extractTemplateVariables(body, rawTwilioVars);
+    // Ordered variables from body + action URLs unioned with twilioVariables
+    const actionUrlText = actions.map((a) => a.url || "").join(" ");
+    const variables = extractTemplateVariables(`${body}\n${actionUrlText}`, rawTwilioVars);
 
     // Approval status from approval_requests.whatsapp.status
     const rawApprovals = item.approvalRequests || item.approval_requests || {};
@@ -346,6 +377,7 @@ export const listWhatsAppTemplates = async (
       contentType: contentType || "twilio/text",
       variables,
       sampleValues,
+      ...(actions.length > 0 ? { actions } : {}),
       approvalStatus,
       category,
       rejectionReason: rejectionReason ? String(rejectionReason) : null,

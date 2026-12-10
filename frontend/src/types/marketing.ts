@@ -347,6 +347,12 @@ export type WhatsAppApprovalStatus =
   | "disabled"
   | "unsubmitted";
 
+export interface WhatsAppTemplateAction {
+  type: string;
+  title: string;
+  url?: string | null;
+}
+
 export interface WhatsAppTemplate {
   sid: string;
   friendlyName: string;
@@ -355,6 +361,7 @@ export interface WhatsAppTemplate {
   contentType: string;
   variables: string[];
   sampleValues: Record<string, string>;
+  actions?: WhatsAppTemplateAction[];
   approvalStatus: WhatsAppApprovalStatus;
   category?: string;
   rejectionReason?: string | null;
