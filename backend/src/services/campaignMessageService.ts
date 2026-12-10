@@ -538,6 +538,15 @@ const DEFAULT_CAMPAIGN_OFFER_CONFIG: CampaignOfferConfig = {
   featuredProducts: []
 };
 
+const sanitizePublicMediaUrl = (raw?: string | null): string | null => {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  return null;
+};
+
 const normalizeCampaignOfferConfig = (raw: any): CampaignOfferConfig => {
   if (!raw || typeof raw !== "object") return { ...DEFAULT_CAMPAIGN_OFFER_CONFIG };
   const behavior: CampaignExpiredBehavior =
@@ -567,7 +576,7 @@ const normalizeCampaignOfferConfig = (raw: any): CampaignOfferConfig => {
   return {
     enabled: raw.enabled !== false,
     overrideHeroBanner: Boolean(raw.overrideHeroBanner),
-    heroBannerUrl: raw.heroBannerUrl ? String(raw.heroBannerUrl).trim() : null,
+    heroBannerUrl: sanitizePublicMediaUrl(raw.heroBannerUrl ? String(raw.heroBannerUrl) : null),
     heroTitle: raw.heroTitle ? String(raw.heroTitle).trim() : null,
     heroSubtitle: raw.heroSubtitle ? String(raw.heroSubtitle).trim() : null,
     expiredBehavior: behavior,
@@ -640,11 +649,10 @@ const DEFAULT_STOREFRONT_HERO_CONFIG: StorefrontDefaultHeroConfig = {
 
 const normalizeStorefrontDefaultHeroConfig = (raw: any): StorefrontDefaultHeroConfig => {
   if (!raw || typeof raw !== "object") return { ...DEFAULT_STOREFRONT_HERO_CONFIG };
-  const mediaUrl = typeof raw.mediaUrl === "string" && raw.mediaUrl.trim() ? raw.mediaUrl.trim() : null;
+  const mediaUrl = sanitizePublicMediaUrl(typeof raw.mediaUrl === "string" ? raw.mediaUrl : null);
   const posterUrl =
-    typeof raw.posterUrl === "string" && raw.posterUrl.trim()
-      ? raw.posterUrl.trim()
-      : "/storefront-hero.jpg";
+    sanitizePublicMediaUrl(typeof raw.posterUrl === "string" ? raw.posterUrl : null) ||
+    "/storefront-hero.jpg";
   return {
     mediaUrl,
     posterUrl,
@@ -2737,11 +2745,17 @@ const resolveSelectedCatalogLineItems = async (
     if (plain.isActive === false) continue;
     entryMap.set(String(plain.id), plain);
   }
+  const consolidatedQty = new Map<string, number>();
   for (const reqItem of rawRequested) {
     const pid = String(reqItem?.productId || "").trim();
+    if (!pid || !entryMap.has(pid)) continue;
+    const rawNum = Number(reqItem.quantity);
+    const stepQty = Number.isFinite(rawNum) && rawNum >= 1 ? Math.floor(rawNum) : 1;
+    consolidatedQty.set(pid, Math.min(10000, (consolidatedQty.get(pid) || 0) + stepQty));
+  }
+  for (const [pid, qty] of consolidatedQty.entries()) {
     const entry = entryMap.get(pid);
     if (!entry) continue;
-    const qty = Math.min(10000, Math.max(1, Math.floor(Number(reqItem.quantity) || 1)));
     const cfg = configByProductId?.get(pid);
     // Server-side guard: never honor promoPrice unless actively promoted and unexpired
     const unitPrice =

@@ -325,4 +325,83 @@ describe("E2E: Campaign Storefront, Hero Video Range Streaming, Overrides & Quot
     expect(deal.adId).toBe(ad.id);
     expect(deal.sourceChannel).toBe("INSTAGRAM");
   });
+
+  it("7. Security & adversarial QA: auth checks, XSS URL sanitization, Range edge cases, and line-item consolidation", async () => {
+    const models = sequelize.models as any;
+
+    // 7A. Admin endpoints reject unauthenticated requests
+    const unauthRes = await request(app)
+      .put("/api/v1/storefront/default-hero")
+      .send({ mediaUrl: "https://evil.example.com/x.mp4" });
+    expect(unauthRes.status).toBe(401);
+
+    // 7B. Rejects unsafe javascript: / protocol-relative media URLs
+    const badDefault = await request(app)
+      .put("/api/v1/storefront/default-hero")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ mediaUrl: "javascript:alert(1)", posterUrl: "//evil.com/x.jpg" });
+    expect(badDefault.status).toBe(200);
+    expect(badDefault.body.mediaUrl).toBeNull();
+    expect(badDefault.body.posterUrl).toBe("/storefront-hero.jpg");
+
+    const badOverride = await request(app)
+      .put(`/api/v1/campaigns/${campaignId}/offers`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ overrideHeroBanner: true, heroBannerUrl: "javascript:alert(document.cookie)" });
+    expect(badOverride.status).toBe(200);
+    expect(badOverride.body.config.heroBannerUrl).toBeNull();
+
+    // 7C. Rejects malformed/oversized non-MP4 asset uploads cleanly
+    const badMime = await request(app)
+      .post("/api/v1/storefront/upload-hero-media")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .attach("file", Buffer.from("<script>alert(1)</script>"), {
+        filename: "xss.html",
+        contentType: "text/html"
+      });
+    expect(badMime.status).toBe(400);
+
+    // 7D. Suffix Range & invalid Range handling on uploaded MP4
+    const mp4Name = uploadedFiles.find((f) => f.endsWith(".mp4"));
+    if (mp4Name) {
+      const suffixRes = await request(app)
+        .get(`/api/v1/campaign-assets/${mp4Name}`)
+        .set("Range", "bytes=-6");
+      expect(suffixRes.status).toBe(206);
+      expect(suffixRes.headers["content-range"]).toMatch(/^bytes \d+-\d+\/36$/);
+
+      const badRangeRes = await request(app)
+        .get(`/api/v1/campaign-assets/${mp4Name}`)
+        .set("Range", "bytes=99999-100000");
+      expect(badRangeRes.status).toBe(416);
+
+      const emptyRangeRes = await request(app)
+        .get(`/api/v1/campaign-assets/${mp4Name}`)
+        .set("Range", "bytes=-");
+      expect(emptyRangeRes.status).toBe(416);
+    }
+
+    // 7E. Duplicate productIds & negative quantities consolidate cleanly into a single QuoteLineItem
+    const dupRes = await request(app)
+      .post("/api/v1/public/catalog/quote")
+      .send({
+        fullName: "Edge Tester",
+        email: "edge.qa@saudibuild.sa",
+        selectedItems: [
+          { productId: publicProductId, quantity: 2 },
+          { productId: publicProductId, quantity: -5 },
+          { productId: hiddenProductId, quantity: 10 } // inactive/hidden or unknown should skip cleanly if valid
+        ]
+      });
+    expect(dupRes.status).toBe(200);
+    // 2 + 1 (negative clamped to 1) = 3 * 18,000 + hidden (if active) -> check publicProductId consolidated to 1 line item of qty 3
+    const edgeLead = await models.Lead.findOne({ where: { email: "edge.qa@saudibuild.sa" } });
+    const edgeDeal = await models.Deal.findOne({ where: { leadId: edgeLead.id } });
+    const edgeQuote = await models.Quote.findOne({ where: { dealId: edgeDeal.id } });
+    const edgeLines = await models.QuoteLineItem.findAll({
+      where: { quoteId: edgeQuote.id, productId: publicProductId }
+    });
+    expect(edgeLines.length).toBe(1);
+    expect(Number(edgeLines[0].quantity)).toBe(3);
+  });
 });

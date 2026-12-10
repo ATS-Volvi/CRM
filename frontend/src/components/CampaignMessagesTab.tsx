@@ -144,17 +144,18 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
     return Array.from(new Set(matches.map((e) => e.trim())));
   }, [formManualEmailsText]);
 
-  // Extract valid-looking phone numbers (8+ digits, optional leading +) from pasted text or CSV
+  // Extract valid-looking phone numbers (8-15 digits matching backend isValidPhone, ignoring ISO dates)
   const parsedManualPhones = useMemo(() => {
     const tokens = formManualPhonesText.split(/[\n,;]+/);
     const seenDigits = new Set<string>();
     const results: string[] = [];
     for (const raw of tokens) {
       const cleaned = raw.trim().replace(/^["']|["']$/g, "");
+      if (!cleaned || /^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(cleaned)) continue;
       const digits = cleaned.replace(/\D/g, "");
-      if (digits.length >= 8 && digits.length <= 16 && !seenDigits.has(digits)) {
+      if (digits.length >= 8 && digits.length <= 15 && !seenDigits.has(digits)) {
         seenDigits.add(digits);
-        results.push(cleaned.startsWith("+") ? `+${digits}` : `+${digits}`);
+        results.push(`+${digits}`);
       }
     }
     return results;
@@ -1066,6 +1067,9 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
                     onClick={() => {
                       setFormChannel("EMAIL");
                       setModalAudiencePreview(null);
+                      if (formAudienceScope === "MANUAL_PHONES") {
+                        setFormAudienceScope("MANUAL_EMAILS");
+                      }
                     }}
                     className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
                       formChannel === "EMAIL"
@@ -1082,6 +1086,11 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
                     onClick={() => {
                       setFormChannel("WHATSAPP");
                       setModalAudiencePreview(null);
+                      if (formAudienceScope === "MANUAL_EMAILS") {
+                        setFormAudienceScope("MANUAL_PHONES");
+                      } else if (formAudienceScope === "ALL_CRM") {
+                        setFormAudienceScope("ALL_LEADS");
+                      }
                     }}
                     className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
                       formChannel === "WHATSAPP"

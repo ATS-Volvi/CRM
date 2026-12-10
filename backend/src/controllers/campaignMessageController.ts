@@ -799,10 +799,26 @@ export const serveCampaignAsset = async (req: Request, res: Response) => {
         if (rangeHeader) {
           const head = await storage.getObjectHead(storageKey, 0);
           const total = head.contentLength;
-          const match = /bytes=(\d*)-(\d*)/.exec(rangeHeader);
+          const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
           if (match && total > 0) {
-            const start = match[1] ? parseInt(match[1], 10) : 0;
-            const end = match[2] ? Math.min(parseInt(match[2], 10), total - 1) : total - 1;
+            if (!match[1] && !match[2]) {
+              res.setHeader("Content-Range", `bytes */${total}`);
+              return res.status(416).end();
+            }
+            let start: number;
+            let end: number;
+            if (!match[1] && match[2]) {
+              const suffixLen = parseInt(match[2], 10);
+              if (suffixLen <= 0) {
+                res.setHeader("Content-Range", `bytes */${total}`);
+                return res.status(416).end();
+              }
+              start = Math.max(0, total - suffixLen);
+              end = total - 1;
+            } else {
+              start = parseInt(match[1], 10);
+              end = match[2] ? Math.min(parseInt(match[2], 10), total - 1) : total - 1;
+            }
             if (start >= total || start < 0 || start > end) {
               res.setHeader("Content-Range", `bytes */${total}`);
               return res.status(416).end();

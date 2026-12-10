@@ -489,6 +489,9 @@ export default function PublicOfferConfirm() {
               to="/catalog"
               onClick={() => {
                 setConfirmed(false);
+                setConfirmQuoteNumber(null);
+                setConfirmReceiptSent(false);
+                setError("");
                 setSelectedQtyMap({});
               }}
               className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold text-sm"
