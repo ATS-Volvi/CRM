@@ -287,4 +287,42 @@ describe("E2E: Campaign Storefront, Hero Video Range Streaming, Overrides & Quot
     expect(confirmExpired.body.estimatedTotal).toBe(36000);
     expect(confirmExpired.body.quoteNumber).toMatch(/^Q-CMP-/);
   });
+
+  it("6. Submitting from tracked /c/:code?utm_source=instagram&utm_content=CREATIVE_1 attributes Deal and Lead to the matching Ad", async () => {
+    const models = sequelize.models as any;
+    await models.Campaign.update({ status: "ACTIVE" }, { where: { id: campaignId } });
+    const ad = await models.CampaignAd.create({
+      id: crypto.randomUUID(),
+      campaignId,
+      name: "Instagram Cabin Story 1",
+      externalId: "CABIN_REEL_1",
+      platform: "Instagram",
+      creativeType: "Story / Video",
+      status: "ACTIVE"
+    });
+
+    const res = await request(app)
+      .post("/api/v1/public/campaign/WA-E2E-CABIN/quote")
+      .send({
+        fullName: "Omar Al-Qahtani",
+        email: "omar.ig@easternbuild.sa",
+        company: "Eastern Build Contractors",
+        phone: "+966507776655",
+        preferredContact: "phone",
+        utmSource: "instagram",
+        utmMedium: "paid_social",
+        utmContent: "CABIN_REEL_1",
+        selectedItems: [{ productId: publicProductId, quantity: 1 }]
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.dealCreated).toBe(true);
+
+    const lead = await models.Lead.findOne({ where: { email: "omar.ig@easternbuild.sa" } });
+    expect(lead).toBeTruthy();
+    const deal = await models.Deal.findOne({ where: { leadId: lead.id } });
+    expect(deal).toBeTruthy();
+    expect(deal.adId).toBe(ad.id);
+    expect(deal.sourceChannel).toBe("INSTAGRAM");
+  });
 });

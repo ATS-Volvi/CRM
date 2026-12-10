@@ -66,6 +66,17 @@ export const suggestDefaultVariableValue = (
   const textBefore = keyIndex > 0 ? cleanBody.slice(Math.max(0, keyIndex - 60), keyIndex).toLowerCase() : "";
   const textAfter = keyIndex >= 0 ? cleanBody.slice(keyIndex + matchLen, keyIndex + matchLen + 60).toLowerCase() : "";
 
+  // 0. Storefront / link keywords take priority over generic prepositions like "at"
+  if (
+    cleanKey.includes("url") ||
+    cleanKey.includes("link") ||
+    cleanKey.includes("storefront") ||
+    cleanSample.includes("http") ||
+    /\b(?:link|storefront|website|catalog|browse)\b/i.test(textBefore)
+  ) {
+    return "{{storefrontUrl}}";
+  }
+
   // 1. Last name / honorifics (Mr., Ms., Dr., surname) or key explicitly naming surname/last name
   if (
     cleanKey.includes("last") ||
@@ -173,13 +184,19 @@ export const buildPreviewSegments = (
       resolved = sampleLead.company;
     } else if (rawVal === "{{campaignName}}") {
       resolved = sampleLead.campaignName;
+    } else if (rawVal === "{{storefrontUrl}}") {
+      resolved = `${typeof window !== "undefined" ? window.location.origin : "https://face.sa"}/c/OFFER`;
     } else if (rawVal) {
       // Custom text or mixed text
       resolved = rawVal
         .replace(/{{\s*firstName\s*}}/gi, useCustomerNames ? sampleLead.firstName : "Customer")
         .replace(/{{\s*lastName\s*}}/gi, useCustomerNames ? sampleLead.lastName : "")
         .replace(/{{\s*company\s*}}/gi, sampleLead.company)
-        .replace(/{{\s*campaignName\s*}}/gi, sampleLead.campaignName);
+        .replace(/{{\s*campaignName\s*}}/gi, sampleLead.campaignName)
+        .replace(
+          /{{\s*storefrontUrl\s*}}/gi,
+          `${typeof window !== "undefined" ? window.location.origin : "https://face.sa"}/c/OFFER`
+        );
     } else {
       resolved = "Customer";
     }

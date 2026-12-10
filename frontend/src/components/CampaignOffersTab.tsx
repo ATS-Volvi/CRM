@@ -16,8 +16,12 @@ import {
   Image as ImageIcon,
   Film,
   Globe,
-  Save
+  Save,
+  QrCode,
+  Download,
+  X
 } from "lucide-react";
+import { buildQrSvg, encodeQrMatrix } from "../utils/qrCodeSvg";
 
 const isVideoUrl = (url?: string | null) =>
   Boolean(url && /\.(mp4|webm|mov)(?:$|\?|#)/i.test(String(url).trim()));
@@ -39,6 +43,7 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
   const [uploadingBanner, setUploadingBanner] = useState(false);
   const [saveNotice, setSaveNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
 
   const [campaignMeta, setCampaignMeta] = useState<{
     campaignName: string;
@@ -334,6 +339,14 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
             >
               {copied ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copied ? "Copied" : "Copy Link"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowQrModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer"
+            >
+              <QrCode className="w-3.5 h-3.5" />
+              <span>QR Code</span>
             </button>
             <a
               href={campaignMeta?.storefrontPath || `/c/${campaignId}`}
@@ -750,6 +763,91 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
           </div>
         </div>
       </div>
+
+      {showQrModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+                <QrCode className="w-4 h-4 text-emerald-600" />
+                <span>Campaign Storefront QR</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowQrModal(false)}
+                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                aria-label="Close QR modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 bg-white rounded-xl border border-slate-200 flex items-center justify-center">
+              <img
+                src={`data:image/svg+xml;utf8,${encodeURIComponent(buildQrSvg(publicUrl))}`}
+                alt={`QR code for ${publicUrl}`}
+                className="w-52 h-52"
+              />
+            </div>
+
+            <div className="text-[11px] font-mono text-slate-500 text-center break-all">
+              {publicUrl}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const svg = buildQrSvg(publicUrl);
+                  const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `${campaignMeta?.campaignCode || "campaign"}-storefront-qr.svg`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-800 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download SVG</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const matrix = encodeQrMatrix(publicUrl);
+                  const size = matrix.length;
+                  const margin = 4;
+                  const scale = 12;
+                  const canvas = document.createElement("canvas");
+                  canvas.width = (size + margin * 2) * scale;
+                  canvas.height = (size + margin * 2) * scale;
+                  const ctx = canvas.getContext("2d");
+                  if (!ctx) return;
+                  ctx.fillStyle = "#ffffff";
+                  ctx.fillRect(0, 0, canvas.width, canvas.height);
+                  ctx.fillStyle = "#111827";
+                  for (let r = 0; r < size; r++) {
+                    for (let c = 0; c < size; c++) {
+                      if (matrix[r][c]) {
+                        ctx.fillRect((c + margin) * scale, (r + margin) * scale, scale, scale);
+                      }
+                    }
+                  }
+                  const a = document.createElement("a");
+                  a.href = canvas.toDataURL("image/png");
+                  a.download = `${campaignMeta?.campaignCode || "campaign"}-storefront-qr.png`;
+                  a.click();
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download PNG</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

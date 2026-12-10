@@ -129,6 +129,7 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
   const [formSelectedLeadIds, setFormSelectedLeadIds] = useState<string[]>([]);
   const [leadPickerSearch, setLeadPickerSearch] = useState<string>("");
   const [formManualEmailsText, setFormManualEmailsText] = useState<string>("");
+  const [formManualPhonesText, setFormManualPhonesText] = useState<string>("");
   const [formMinScore, setFormMinScore] = useState<string>("");
   const [formMaxScore, setFormMaxScore] = useState<string>("");
   const [formIndustry, setFormIndustry] = useState<string>("");
@@ -143,9 +144,25 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
     return Array.from(new Set(matches.map((e) => e.trim())));
   }, [formManualEmailsText]);
 
+  // Extract valid-looking phone numbers (8+ digits, optional leading +) from pasted text or CSV
+  const parsedManualPhones = useMemo(() => {
+    const tokens = formManualPhonesText.split(/[\n,;]+/);
+    const seenDigits = new Set<string>();
+    const results: string[] = [];
+    for (const raw of tokens) {
+      const cleaned = raw.trim().replace(/^["']|["']$/g, "");
+      const digits = cleaned.replace(/\D/g, "");
+      if (digits.length >= 8 && digits.length <= 16 && !seenDigits.has(digits)) {
+        seenDigits.add(digits);
+        results.push(cleaned.startsWith("+") ? `+${digits}` : `+${digits}`);
+      }
+    }
+    return results;
+  }, [formManualPhonesText]);
+
   // Query: Searchable CRM leads when "Pick Specific People" is active
   const { data: leadPickerData, isLoading: isLeadPickerLoading } = useQuery({
-    queryKey: ["campaign-lead-picker", leadPickerSearch],
+    queryKey: ["campaign-lead-picker", formChannel, leadPickerSearch],
     queryFn: async () => {
       const qs = new URLSearchParams({ limit: "50" });
       if (leadPickerSearch.trim()) qs.set("search", leadPickerSearch.trim());
@@ -155,9 +172,11 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
       if (!res.ok) return [];
       const json = await res.json();
       const rows = Array.isArray(json) ? json : json?.data || json?.leads || [];
-      return rows.filter((l: any) => l && l.email);
+      return formChannel === "WHATSAPP"
+        ? rows.filter((l: any) => l && l.phone)
+        : rows.filter((l: any) => l && l.email);
     },
-    enabled: isModalOpen && formChannel === "EMAIL" && formAudienceScope === "SPECIFIC_LEADS"
+    enabled: isModalOpen && formAudienceScope === "SPECIFIC_LEADS"
   });
 
   const toggleEmailLiveMutation = useMutation({
@@ -271,6 +290,7 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
     setFormSelectedLeadIds([]);
     setLeadPickerSearch("");
     setFormManualEmailsText("");
+    setFormManualPhonesText("");
     setFormStatuses(["NEW", "CONTACTED", "QUALIFIED"]);
     setFormMinScore("");
     setFormMaxScore("");
@@ -315,6 +335,7 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
     setFormSelectedLeadIds(parsedFilter.leadIds || []);
     setLeadPickerSearch("");
     setFormManualEmailsText((parsedFilter.manualEmails || []).join("\n"));
+    setFormManualPhonesText((parsedFilter.manualPhones || []).join("\n"));
     setFormStatuses(parsedFilter.leadStatus || []);
     setFormMinScore(parsedFilter.minScore !== undefined ? String(parsedFilter.minScore) : "");
     setFormMaxScore(parsedFilter.maxScore !== undefined ? String(parsedFilter.maxScore) : "");
@@ -348,13 +369,27 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
 
   const buildAudienceFilterObj = (): CampaignAudienceFilter => {
     if (formChannel === "WHATSAPP") {
+      if (formAudienceScope === "SPECIFIC_LEADS") {
+        return { audienceScope: "SPECIFIC_LEADS", leadIds: formSelectedLeadIds };
+      }
+      if (formAudienceScope === "MANUAL_PHONES") {
+        return { audienceScope: "MANUAL_PHONES", manualPhones: parsedManualPhones };
+      }
+      const waScope: CampaignAudienceScope =
+        formAudienceScope === "EXISTING_CUSTOMERS" ||
+        formAudienceScope === "ALL_LEADS" ||
+        formAudienceScope === "CAMPAIGN"
+          ? formAudienceScope
+          : "CAMPAIGN";
       return {
+        audienceScope: waScope,
         leadStatus: formStatuses.length > 0 ? formStatuses : undefined,
         minScore: formMinScore ? Number(formMinScore) : undefined,
         maxScore: formMaxScore ? Number(formMaxScore) : undefined,
         industry: formIndustry ? formIndustry.split(",").map((s) => s.trim()).filter(Boolean) : undefined,
         country: formCountry ? formCountry.split(",").map((s) => s.trim()).filter(Boolean) : undefined,
-        includeFromCampaignIds: formIncludeCampaignIds.length > 0 ? formIncludeCampaignIds : undefined
+        includeFromCampaignIds:
+          waScope === "CAMPAIGN" && formIncludeCampaignIds.length > 0 ? formIncludeCampaignIds : undefined
       };
     }
 
@@ -1141,8 +1176,8 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
                   </button>
                 </div>
 
-                {/* Simple 6-Option Audience Scope Selector (Email) */}
-                {formChannel === "EMAIL" && (
+                {/* Audience Scope Selector (Email + WhatsApp) */}
+                {formChannel === "EMAIL" ? (
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {[
                       { id: "ALL_LEADS" as CampaignAudienceScope, title: "Active Leads", desc: "Pipeline leads (New, Contacted, Qualified)" },
@@ -1170,10 +1205,37 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
                       </button>
                     ))}
                   </div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {[
+                      { id: "CAMPAIGN" as CampaignAudienceScope, title: "This Campaign Only", desc: "Opted-in leads tagged to this campaign" },
+                      { id: "ALL_LEADS" as CampaignAudienceScope, title: "All Opted-In Leads", desc: "Active opted-in pipeline leads" },
+                      { id: "EXISTING_CUSTOMERS" as CampaignAudienceScope, title: "Existing Customers (CX)", desc: "Contacts, Accounts & Won deals" },
+                      { id: "SPECIFIC_LEADS" as CampaignAudienceScope, title: "Pick People", desc: "Search & tick leads with phone" },
+                      { id: "MANUAL_PHONES" as CampaignAudienceScope, title: "Paste Phones / CSV", desc: "Upload phone numbers (with country code)" }
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setFormAudienceScope(opt.id);
+                          setModalAudiencePreview(null);
+                        }}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          formAudienceScope === opt.id
+                            ? "bg-emerald-50 border-emerald-400 text-emerald-900 dark:bg-emerald-950/60 dark:border-emerald-600 dark:text-emerald-200 shadow-xs"
+                            : "bg-white border-slate-200 text-slate-700 hover:border-slate-300 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300"
+                        }`}
+                      >
+                        <div className="text-xs font-bold">{opt.title}</div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">{opt.desc}</div>
+                      </button>
+                    ))}
+                  </div>
                 )}
 
                 {/* CX SCOPE INFO & OPTIONAL INDUSTRY FILTER */}
-                {formChannel === "EMAIL" && formAudienceScope === "EXISTING_CUSTOMERS" && (
+                {formAudienceScope === "EXISTING_CUSTOMERS" && (
                   <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-2">
                     <p className="text-[11px] font-medium text-emerald-900 dark:text-emerald-200">
                       Targets all <strong>Accounts</strong>, <strong>Contacts</strong>, and <strong>Converted / Won</strong> customers — automatically deduplicated and skipping anyone who opted out.
@@ -1194,7 +1256,7 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
                 )}
 
                 {/* OPTION 2: PICK SPECIFIC LEADS */}
-                {formChannel === "EMAIL" && formAudienceScope === "SPECIFIC_LEADS" && (
+                {formAudienceScope === "SPECIFIC_LEADS" && (
                   <div className="space-y-2.5">
                     <div className="flex items-center gap-2">
                       <div className="relative flex-1">
@@ -1243,7 +1305,9 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
                                   <div className="font-semibold text-slate-800 dark:text-slate-100 truncate">
                                     {displayName} {l.company ? `· ${l.company}` : ""}
                                   </div>
-                                  <div className="text-[10px] text-slate-500 font-mono truncate">{l.email}</div>
+                                  <div className="text-[10px] text-slate-500 font-mono truncate">
+                                    {formChannel === "WHATSAPP" ? l.phone : l.email}
+                                  </div>
                                 </div>
                               </div>
                               <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
@@ -1297,9 +1361,48 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
                   </div>
                 )}
 
-                {/* OPTION 1, ALL_CRM & CAMPAIGN (OR WHATSAPP): STATUS / SCORE / INDUSTRY / COUNTRY FILTERS */}
-                {(formChannel === "WHATSAPP" ||
-                  formAudienceScope === "ALL_LEADS" ||
+                {/* OPTION 3B: PASTE WHATSAPP PHONES OR UPLOAD CSV */}
+                {formChannel === "WHATSAPP" && formAudienceScope === "MANUAL_PHONES" && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                        Paste phone numbers with country code (e.g. +9665...) or upload a CSV file:
+                      </span>
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer">
+                        <span>Upload CSV</span>
+                        <input
+                          type="file"
+                          accept=".csv,.txt"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                              const text = String(reader.result || "");
+                              setFormManualPhonesText((prev) => (prev ? `${prev}\n${text}` : text));
+                            };
+                            reader.readAsText(file);
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                    </div>
+                    <textarea
+                      rows={4}
+                      value={formManualPhonesText}
+                      onChange={(e) => setFormManualPhonesText(e.target.value)}
+                      placeholder={"+966501112233\n+966554445566"}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono"
+                    />
+                    <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                      {parsedManualPhones.length} unique phone number{parsedManualPhones.length === 1 ? "" : "s"} detected (opted-out contacts are automatically skipped).
+                    </div>
+                  </div>
+                )}
+
+                {/* OPTION 1, ALL_CRM & CAMPAIGN: STATUS / SCORE / INDUSTRY / COUNTRY FILTERS */}
+                {(formAudienceScope === "ALL_LEADS" ||
                   formAudienceScope === "ALL_CRM" ||
                   formAudienceScope === "CAMPAIGN") && (
                   <>

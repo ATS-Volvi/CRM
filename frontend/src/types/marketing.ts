@@ -205,6 +205,7 @@ export type CampaignAudienceScope =
   | "ALL_LEADS"
   | "SPECIFIC_LEADS"
   | "MANUAL_EMAILS"
+  | "MANUAL_PHONES"
   | "EXISTING_CUSTOMERS"
   | "ALL_CRM";
 
@@ -212,6 +213,7 @@ export interface CampaignAudienceFilter {
   audienceScope?: CampaignAudienceScope;
   leadIds?: string[];
   manualEmails?: string[];
+  manualPhones?: string[];
   leadStatus?: string[];
   minScore?: number;
   maxScore?: number;

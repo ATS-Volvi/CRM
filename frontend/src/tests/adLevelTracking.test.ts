@@ -2,6 +2,8 @@ import {
   buildTrackedCampaignUrl,
   resolveChannelSourceMedium
 } from "../utils/campaignTrackingUrl";
+import { buildQrSvg, encodeQrMatrix } from "../utils/qrCodeSvg";
+import { suggestDefaultVariableValue, buildPreviewSegments } from "../utils/whatsappTemplateHelpers";
 
 describe("Per-Ad / Story Tracked Link Helpers", () => {
   test("appends utm_content cleanly before any URL hash fragment", () => {
@@ -47,5 +49,19 @@ describe("Per-Ad / Story Tracked Link Helpers", () => {
       source: "facebook",
       medium: "paid_social"
     });
+  });
+
+  test("generates scannable QR SVG and resolves {{storefrontUrl}} preview segments", () => {
+    const url = "http://localhost:5173/c/WA-Q4-CABN-FFER";
+    const matrix = encodeQrMatrix(url);
+    expect(matrix.length).toBeGreaterThanOrEqual(21);
+    expect(matrix.length).toBe(matrix[0].length);
+    const svg = buildQrSvg(url);
+    expect(svg.startsWith("<svg ")).toBe(true);
+    expect(svg.includes("</svg>")).toBe(true);
+
+    expect(suggestDefaultVariableValue("url", "Browse offer at {{url}}")).toBe("{{storefrontUrl}}");
+    const segs = buildPreviewSegments("Tap {{1}} to open offer", [{ key: "1", value: "{{storefrontUrl}}" }], false);
+    expect(segs.some((s) => s.resolvedValue?.includes("/c/OFFER"))).toBe(true);
   });
 });

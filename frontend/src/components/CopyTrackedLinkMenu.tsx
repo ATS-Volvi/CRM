@@ -32,7 +32,7 @@ export function CopyTrackedLinkMenu({
   const [isOpen, setIsOpen] = useState(false);
   const [selectedChannel, setSelectedChannel] = useState<SupportedTrackedChannel>("WhatsApp");
   const [selectedAdId, setSelectedAdId] = useState<string>("");
-  const [useCrmQuotePage, setUseCrmQuotePage] = useState(false);
+  const [destinationMode, setDestinationMode] = useState<"storefront" | "crm_quote" | "face_website">("storefront");
   const [copiedChannel, setCopiedChannel] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -42,9 +42,12 @@ export function CopyTrackedLinkMenu({
   const selectedAdTag = selectedAdObj
     ? (selectedAdObj.externalId || selectedAdObj.name || "").trim()
     : "";
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
   const resolvedBaseUrl =
-    useCrmQuotePage && typeof window !== "undefined"
-      ? `${window.location.origin}/quote`
+    destinationMode === "storefront" && campaignCode
+      ? `${origin}/c/${encodeURIComponent(campaignCode.trim())}`
+      : destinationMode === "crm_quote" && origin
+      ? `${origin}/quote`
       : DEFAULT_PUBLIC_QUOTE_URL;
 
   // Close dropdown on click outside
@@ -221,33 +224,44 @@ export function CopyTrackedLinkMenu({
             </div>
           )}
 
-          {/* Destination Toggle (FACE Quote Site vs CRM /quote) */}
+          {/* Destination Toggle (Campaign Storefront vs CRM /quote vs FACE Website) */}
           <div className="flex items-center justify-between gap-2 text-[10px]">
-            <span className="font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+            <span className="font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider shrink-0">
               Destination
             </span>
             <div className="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5">
               <button
                 type="button"
-                onClick={() => setUseCrmQuotePage(false)}
+                onClick={() => setDestinationMode("storefront")}
                 className={`px-2 py-0.5 rounded-md font-bold cursor-pointer transition-colors ${
-                  !useCrmQuotePage
-                    ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-2xs"
+                  destinationMode === "storefront"
+                    ? "bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-2xs"
                     : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
                 }`}
               >
-                FACE Website
+                Storefront
               </button>
               <button
                 type="button"
-                onClick={() => setUseCrmQuotePage(true)}
+                onClick={() => setDestinationMode("crm_quote")}
                 className={`px-2 py-0.5 rounded-md font-bold cursor-pointer transition-colors ${
-                  useCrmQuotePage
+                  destinationMode === "crm_quote"
                     ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-2xs"
                     : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
                 }`}
               >
                 CRM /quote
+              </button>
+              <button
+                type="button"
+                onClick={() => setDestinationMode("face_website")}
+                className={`px-2 py-0.5 rounded-md font-bold cursor-pointer transition-colors ${
+                  destinationMode === "face_website"
+                    ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-2xs"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                FACE Site
               </button>
             </div>
           </div>

@@ -8,12 +8,14 @@ import { getUploadRoot } from "./fileStorage";
 import { sendWhatsAppTemplateMessage } from "./whatsappService";
 import { createSignedOptOutToken } from "./workOrderNotificationService";
 import { extractPriceBookStorefrontMeta } from "../utils/priceBookMeta";
+import { resolveCampaignAndAd, recordLeadTouch } from "./attributionService";
 
 export type AudienceScope =
   | "CAMPAIGN"
   | "ALL_LEADS"
   | "SPECIFIC_LEADS"
   | "MANUAL_EMAILS"
+  | "MANUAL_PHONES"
   | "EXISTING_CUSTOMERS"
   | "ALL_CRM";
 
@@ -21,6 +23,7 @@ export interface AudienceFilter {
   audienceScope?: AudienceScope;
   leadIds?: string[];
   manualEmails?: string[];
+  manualPhones?: string[];
   leadStatus?: string[];
   minScore?: number;
   maxScore?: number;
@@ -179,10 +182,19 @@ export const getCampaignWhatsAppConfig = (): WhatsAppConfigResult => {
   return { dryRun, maxRecipients, allowlistActive, allowlist, batchSize, batchDelayMs };
 };
 
+export const buildCampaignStorefrontPublicUrl = (campaignCodeOrId?: string | null): string => {
+  const rawBase =
+    process.env.FRONTEND_URL || process.env.PUBLIC_URL || process.env.BASE_URL || "http://localhost:5173";
+  const cleanBase = String(rawBase).trim().replace(/\/+$/, "");
+  const slug = encodeURIComponent(String(campaignCodeOrId || "").trim());
+  return slug ? `${cleanBase}/c/${slug}` : `${cleanBase}/catalog`;
+};
+
 export const renderWhatsAppTemplateVariables = (
   templateVariables: Record<string, string> | string | null | undefined,
   lead: any,
-  campaignName: string
+  campaignName: string,
+  storefrontUrl?: string
 ): Record<string, string> => {
   let parsed: Record<string, any> = {};
   if (typeof templateVariables === "string") {
@@ -199,7 +211,8 @@ export const renderWhatsAppTemplateVariables = (
     firstName: String(lead?.firstName || "").trim(),
     lastName: String(lead?.lastName || "").trim(),
     company: String(lead?.company || "").trim(),
-    campaignName: String(campaignName || "").trim()
+    campaignName: String(campaignName || "").trim(),
+    storefrontUrl: String(storefrontUrl || buildCampaignStorefrontPublicUrl(lead?.campaignId)).trim()
   };
 
   const rendered: Record<string, string> = {};
@@ -1714,6 +1727,234 @@ export const computeWhatsAppAudience = async (
     parsedFilter = filter;
   }
 
+  const scope: AudienceScope = parsedFilter.audienceScope || "CAMPAIGN";
+
+  if (scope === "MANUAL_PHONES") {
+    const rawList = Array.isArray(parsedFilter.manualPhones) ? parsedFilter.manualPhones : [];
+    const excludedByReason: WhatsAppExcludedBreakdown = {
+      noPhone: 0,
+      invalidPhone: 0,
+      noConsent: 0,
+      optedOut: 0,
+      duplicate: 0,
+      closedStatus: 0
+    };
+    const seen = new Set<string>();
+    const normalizedPhones: string[] = [];
+    for (const raw of rawList) {
+      const cleaned = String(raw || "").trim();
+      if (!cleaned) continue;
+      const digits = normalizePhone(cleaned);
+      if (!isValidPhone(digits)) {
+        excludedByReason.invalidPhone++;
+        continue;
+      }
+      if (seen.has(digits)) {
+        excludedByReason.duplicate++;
+        continue;
+      }
+      seen.add(digits);
+      normalizedPhones.push(digits);
+    }
+    if (normalizedPhones.length === 0) {
+      return {
+        eligibleLeads: [],
+        excludedCount: excludedByReason.invalidPhone + excludedByReason.duplicate,
+        excludedByReason
+      };
+    }
+
+    const allLeadsWithPhone = sequelize.models.Lead
+      ? ((await sequelize.models.Lead.findAll({
+          attributes: ["id", "firstName", "lastName", "company", "phone", "optedOutWhatsapp", "whatsappConsentStatus"]
+        }).catch(() => [])) as any[])
+      : [];
+    const leadByDigits = new Map<string, any>();
+    for (const l of allLeadsWithPhone) {
+      const d = normalizePhone(l.phone || "");
+      if (d && !leadByDigits.has(d)) leadByDigits.set(d, l);
+    }
+
+    const eligibleLeads: any[] = [];
+    for (const digits of normalizedPhones) {
+      const matched = leadByDigits.get(digits);
+      if (matched && (matched.optedOutWhatsapp === true || matched.whatsappConsentStatus === "OPTED_OUT")) {
+        excludedByReason.optedOut++;
+        continue;
+      }
+      eligibleLeads.push(
+        matched || {
+          id: null,
+          firstName: "",
+          lastName: "",
+          company: "",
+          phone: `+${digits}`,
+          status: "MANUAL",
+          whatsappConsentStatus: "OPTED_IN",
+          optedOutWhatsapp: false
+        }
+      );
+    }
+    return {
+      eligibleLeads,
+      excludedCount:
+        excludedByReason.optedOut +
+        excludedByReason.invalidPhone +
+        excludedByReason.duplicate +
+        excludedByReason.noConsent +
+        excludedByReason.noPhone +
+        excludedByReason.closedStatus,
+      excludedByReason
+    };
+  }
+
+  if (scope === "EXISTING_CUSTOMERS") {
+    const excludedByReason: WhatsAppExcludedBreakdown = {
+      noPhone: 0,
+      invalidPhone: 0,
+      noConsent: 0,
+      optedOut: 0,
+      duplicate: 0,
+      closedStatus: 0
+    };
+    const seen = new Set<string>();
+    const eligibleLeads: any[] = [];
+
+    const allLeads = sequelize.models.Lead
+      ? ((await sequelize.models.Lead.findAll({
+          attributes: ["id", "firstName", "lastName", "company", "phone", "status", "optedOutWhatsapp", "whatsappConsentStatus"]
+        }).catch(() => [])) as any[])
+      : [];
+    const optedOutDigits = new Set<string>();
+    for (const l of allLeads) {
+      const d = normalizePhone(l.phone || "");
+      if (d && (l.optedOutWhatsapp === true || l.whatsappConsentStatus === "OPTED_OUT")) {
+        optedOutDigits.add(d);
+      }
+      const st = String(l.status || "").toUpperCase();
+      if ((st === "CONVERTED" || st === "WON") && l.whatsappConsentStatus === "OPTED_IN" && !l.optedOutWhatsapp) {
+        if (!d) {
+          excludedByReason.noPhone++;
+          continue;
+        }
+        if (!isValidPhone(d)) {
+          excludedByReason.invalidPhone++;
+          continue;
+        }
+        if (seen.has(d)) {
+          excludedByReason.duplicate++;
+          continue;
+        }
+        seen.add(d);
+        eligibleLeads.push(l);
+      }
+    }
+
+    const accounts = sequelize.models.Account
+      ? ((await sequelize.models.Account.findAll({ order: [["createdAt", "DESC"]] }).catch(() => [])) as any[])
+      : [];
+    const accMap = new Map<string, any>(accounts.map((a) => [a.id, a]));
+    const contacts = sequelize.models.Contact
+      ? ((await sequelize.models.Contact.findAll({ order: [["createdAt", "DESC"]] }).catch(() => [])) as any[])
+      : [];
+    for (const c of contacts) {
+      const rawPhone = String(c.whatsappNumber || c.phone || "").trim();
+      if (!rawPhone) continue;
+      const d = normalizePhone(rawPhone);
+      if (!isValidPhone(d)) {
+        excludedByReason.invalidPhone++;
+        continue;
+      }
+      if (optedOutDigits.has(d)) {
+        excludedByReason.optedOut++;
+        continue;
+      }
+      if (seen.has(d)) {
+        excludedByReason.duplicate++;
+        continue;
+      }
+      seen.add(d);
+      const acc = c.accountId ? accMap.get(c.accountId) : null;
+      eligibleLeads.push({
+        id: null,
+        contactId: c.id,
+        accountId: c.accountId || null,
+        firstName: c.firstName || "",
+        lastName: c.lastName || "",
+        company: acc?.name || "",
+        phone: `+${d}`,
+        whatsappConsentStatus: "OPTED_IN",
+        optedOutWhatsapp: false
+      });
+    }
+    for (const acc of accounts) {
+      const rawPhone = String(acc.phone || "").trim();
+      if (!rawPhone) continue;
+      const d = normalizePhone(rawPhone);
+      if (!isValidPhone(d)) continue;
+      if (optedOutDigits.has(d)) {
+        excludedByReason.optedOut++;
+        continue;
+      }
+      if (seen.has(d)) {
+        excludedByReason.duplicate++;
+        continue;
+      }
+      seen.add(d);
+      const parts = String(acc.primaryContactName || "").trim().split(/\s+/).filter(Boolean);
+      eligibleLeads.push({
+        id: null,
+        accountId: acc.id,
+        firstName: parts[0] || "",
+        lastName: parts.slice(1).join(" ") || "",
+        company: acc.name || "",
+        phone: `+${d}`,
+        whatsappConsentStatus: "OPTED_IN",
+        optedOutWhatsapp: false
+      });
+    }
+
+    return {
+      eligibleLeads,
+      excludedCount:
+        excludedByReason.noPhone +
+        excludedByReason.invalidPhone +
+        excludedByReason.noConsent +
+        excludedByReason.optedOut +
+        excludedByReason.duplicate +
+        excludedByReason.closedStatus,
+      excludedByReason
+    };
+  }
+
+  if (scope === "ALL_LEADS") {
+    const allLeads = await sequelize.models.Lead.findAll({
+      order: [["createdAt", "DESC"]]
+    });
+    return filterLeadsForWhatsAppAudience(allLeads, filter);
+  }
+
+  if (scope === "SPECIFIC_LEADS") {
+    const ids = Array.isArray(parsedFilter.leadIds)
+      ? Array.from(new Set(parsedFilter.leadIds.map((id) => String(id).trim()).filter(Boolean)))
+      : [];
+    if (ids.length === 0) {
+      return {
+        eligibleLeads: [],
+        excludedCount: 0,
+        excludedByReason: { noPhone: 0, invalidPhone: 0, noConsent: 0, optedOut: 0, duplicate: 0, closedStatus: 0 }
+      };
+    }
+    const pickedLeads = await sequelize.models.Lead.findAll({
+      where: { id: { [Op.in]: ids } },
+      order: [["createdAt", "DESC"]]
+    });
+    return filterLeadsForWhatsAppAudience(pickedLeads, {
+      ...parsedFilter,
+      leadStatus: ["NEW", "CONTACTED", "QUALIFIED", "IN_NEGOTIATION", "WON", "CONVERTED", "CLOSED_LOST"]
+    });
+  }
+
   const targetCampaignIds = [campaignId];
   if (Array.isArray(parsedFilter.includeFromCampaignIds)) {
     for (const cId of parsedFilter.includeFromCampaignIds) {
@@ -2538,6 +2779,9 @@ const persistPublicQuoteOutcome = async (params: {
   resolvedLineItems: ResolvedOfferLineItem[];
   sourceType: "CAMPAIGN_MESSAGE" | "PUBLIC_CATALOG";
   activityPrefix: string;
+  adId?: string | null;
+  adName?: string | null;
+  sourceChannelOverride?: string | null;
 }) => {
   const {
     now,
@@ -2557,7 +2801,10 @@ const persistPublicQuoteOutcome = async (params: {
     notes,
     resolvedLineItems,
     sourceType,
-    activityPrefix
+    activityPrefix,
+    adId,
+    adName,
+    sourceChannelOverride
   } = params;
 
   const estimatedTotal = Number(
@@ -2631,8 +2878,11 @@ const persistPublicQuoteOutcome = async (params: {
       ownerId,
       originalOwnerId: ownerId,
       campaignId: campaignId || null,
+      adId: adId || null,
+      adName: adName || null,
       sourceType,
-      sourceChannel: sourceType === "PUBLIC_CATALOG" ? "WEBSITE" : "EMAIL",
+      sourceChannel:
+        sourceChannelOverride || (sourceType === "PUBLIC_CATALOG" ? "WEBSITE" : "EMAIL"),
       sourceName: campaignName,
       currentActivity: itemizedSummary
         ? `Showcase Selected: ${itemizedSummary.slice(0, 180)}`
@@ -3067,6 +3317,9 @@ export const submitPublicCatalogQuote = async (
     phone?: string;
     notes?: string;
     preferredContact?: string;
+    utmSource?: string;
+    utmMedium?: string;
+    utmContent?: string;
     selectedItems?: SelectedOfferItemInput[];
   },
   campaignContext?: {
@@ -3122,6 +3375,52 @@ export const submitPublicCatalogQuote = async (
     if (typeof lead.save === "function") await lead.save().catch(() => {});
   }
 
+  let resolvedAdId: string | null = null;
+  const cleanUtmSource = String(input?.utmSource || "").trim();
+  const cleanUtmMedium = String(input?.utmMedium || "").trim();
+  const cleanUtmContent = String(input?.utmContent || "").trim();
+  const mapUtmSourceToChannel = (src: string): string | null => {
+    const low = src.toLowerCase();
+    if (!low) return null;
+    if (low.includes("instagram") || low.includes("ig")) return "INSTAGRAM";
+    if (low.includes("whatsapp") || low.includes("wa")) return "WHATSAPP";
+    if (low.includes("facebook") || low.includes("meta")) return "FACEBOOK";
+    if (low.includes("google")) return "GOOGLE";
+    if (low.includes("linkedin")) return "LINKEDIN";
+    if (low.includes("email")) return "EMAIL";
+    return "WEBSITE";
+  };
+
+  if (camp || cleanUtmSource || cleanUtmContent) {
+    try {
+      const resolvedTouch = await resolveCampaignAndAd({
+        campaignId: camp ? String(camp.id) : undefined,
+        campaignCode: camp?.code ? String(camp.code) : undefined,
+        utmCampaign: camp?.code ? String(camp.code) : undefined,
+        utmSource: cleanUtmSource || undefined,
+        utmMedium: cleanUtmMedium || undefined,
+        utmContent: cleanUtmContent || undefined
+      });
+      resolvedAdId = resolvedTouch?.adId || null;
+      if (lead?.id) {
+        await recordLeadTouch({
+          leadId: String(lead.id),
+          channel: mapUtmSourceToChannel(cleanUtmSource) || "Website",
+          source: camp ? "Campaign Storefront" : "Public Catalog",
+          sourceType: "CAMPAIGN_STOREFRONT",
+          campaignId: camp ? String(camp.id) : undefined,
+          campaignCode: camp?.code ? String(camp.code) : undefined,
+          adId: resolvedAdId || undefined,
+          adName: cleanUtmContent || undefined,
+          utmSource: cleanUtmSource || undefined,
+          utmMedium: cleanUtmMedium || undefined,
+          utmCampaign: camp?.code ? String(camp.code) : undefined,
+          utmContent: cleanUtmContent || undefined
+        });
+      }
+    } catch {}
+  }
+
   const ownerId = await resolveDefaultOwnerId(lead, null);
   const itemizedSummary = resolvedLineItems.map((i) => `${i.quantity}x ${i.name}`).join(", ");
   const displayName = [firstName, lastName].filter(Boolean).join(" ").trim() || emailClean;
@@ -3145,7 +3444,10 @@ export const submitPublicCatalogQuote = async (
     notes,
     resolvedLineItems,
     sourceType: camp ? "CAMPAIGN_MESSAGE" : "PUBLIC_CATALOG",
-    activityPrefix: camp ? "Campaign Storefront Quote" : "Storefront Quote Request"
+    activityPrefix: camp ? "Campaign Storefront Quote" : "Storefront Quote Request",
+    adId: resolvedAdId,
+    adName: cleanUtmContent || null,
+    sourceChannelOverride: mapUtmSourceToChannel(cleanUtmSource)
   });
 
   return {
@@ -3282,7 +3584,7 @@ export const executeMessageSend = async (
     const recipientsData = audience.eligibleLeads.map((lead: any) => ({
       id: crypto.randomUUID(),
       campaignMessageId: messageId,
-      leadId: lead.id,
+      leadId: lead.id || null,
       email: lead.email || null,
       phone: normalizePhone(lead.phone),
       status: "QUEUED",
@@ -3409,7 +3711,7 @@ export const runClaimedMessage = async (
     const recipientsData = audience.eligibleLeads.map((lead: any) => ({
       id: crypto.randomUUID(),
       campaignMessageId: messageId,
-      leadId: lead.id,
+      leadId: lead.id || null,
       email: lead.email || null,
       phone: normalizePhone(lead.phone),
       status: "QUEUED",
@@ -3778,6 +4080,14 @@ export const processAsyncWhatsAppDelivery = async (
     return;
   }
 
+  let campaignRecord: any = null;
+  try {
+    if (typeof sequelize.models.Campaign?.findByPk === "function") {
+      campaignRecord = await sequelize.models.Campaign.findByPk(campaignId);
+    }
+  } catch {}
+  const storefrontUrl = buildCampaignStorefrontPublicUrl(campaignRecord?.code || campaignId);
+
   const batchSize = config.batchSize || 10;
   const batchDelayMs = config.batchDelayMs || 3000;
 
@@ -3804,25 +4114,67 @@ export const processAsyncWhatsAppDelivery = async (
           return;
         }
 
-        // Re-check at delivery time: reload lead from DB immediately before sending
-        const lead = recipient.leadId
+        // Re-check at delivery time: reload lead from DB immediately before sending (if linked)
+        let lead = recipient.leadId
           ? ((await sequelize.models.Lead.findByPk(recipient.leadId)) as any)
           : null;
 
-        // Skip if lead does not exist
-        if (!lead) {
+        if (recipient.leadId && !lead) {
           recipient.status = "SKIPPED";
           recipient.skipReason = "lead not found";
           await recipient.save();
           return;
         }
 
-        // RE-CHECK CONSENT AND OPT-OUT
-        if (lead.whatsappConsentStatus !== "OPTED_IN" || lead.optedOutWhatsapp === true) {
-          recipient.status = "SKIPPED";
-          recipient.skipReason = lead.optedOutWhatsapp ? "opted out" : "no WhatsApp consent";
-          await recipient.save();
-          return;
+        if (lead) {
+          // RE-CHECK CONSENT AND OPT-OUT
+          if (lead.whatsappConsentStatus !== "OPTED_IN" || lead.optedOutWhatsapp === true) {
+            recipient.status = "SKIPPED";
+            recipient.skipReason = lead.optedOutWhatsapp ? "opted out" : "no WhatsApp consent";
+            await recipient.save();
+            return;
+          }
+        } else {
+          // Customer / manual WhatsApp recipient without Lead row: check opt-out by phone & enrich from Contact/Account
+          const manualPhone = String(recipient.phone || "").trim();
+          const digits = normalizePhone(manualPhone);
+          const optedOutLead =
+            digits && sequelize.models.Lead
+              ? await sequelize.models.Lead.findOne({
+                  where: {
+                    phone: { [Op.like]: `%${digits.slice(-9)}` },
+                    optedOutWhatsapp: true
+                  }
+                }).catch(() => null)
+              : null;
+          if (optedOutLead) {
+            recipient.status = "SKIPPED";
+            recipient.skipReason = "opted out";
+            await recipient.save();
+            return;
+          }
+          let firstName = "";
+          let lastName = "";
+          let company = "";
+          if (digits && sequelize.models.Contact) {
+            const c = (await sequelize.models.Contact.findOne({
+              where: {
+                [Op.or]: [
+                  { phone: { [Op.like]: `%${digits.slice(-9)}` } },
+                  { whatsappNumber: { [Op.like]: `%${digits.slice(-9)}` } }
+                ]
+              }
+            }).catch(() => null)) as any;
+            if (c) {
+              firstName = c.firstName || "";
+              lastName = c.lastName || "";
+              if (c.accountId && sequelize.models.Account) {
+                const acc = (await sequelize.models.Account.findByPk(c.accountId).catch(() => null)) as any;
+                if (acc?.name) company = acc.name;
+              }
+            }
+          }
+          lead = { id: null, phone: manualPhone, firstName, lastName, company };
         }
 
         const phone = normalizePhone(recipient.phone || lead.phone || "");
@@ -3844,7 +4196,8 @@ export const processAsyncWhatsAppDelivery = async (
         const renderedVars = renderWhatsAppTemplateVariables(
           message.templateVariables,
           lead,
-          campaignName
+          campaignName,
+          storefrontUrl
         );
 
         if (config.dryRun) {

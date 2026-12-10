@@ -76,6 +76,9 @@ export default function PublicOfferConfirm() {
   const { token, code } = useParams<{ token?: string; code?: string }>();
   const [searchParams] = useSearchParams();
   const urlInterest = searchParams.get("interest") || "";
+  const utmSource = searchParams.get("utm_source") || "";
+  const utmMedium = searchParams.get("utm_medium") || "";
+  const utmContent = searchParams.get("utm_content") || "";
   const isCampaignSlug = !token && Boolean(code);
   const isCatalogOnly = !token && !code;
   const requiresGuestIdentity = !token;
@@ -321,6 +324,9 @@ export default function PublicOfferConfirm() {
             phone: guestPhone.trim(),
             notes,
             preferredContact,
+            ...(utmSource ? { utmSource } : {}),
+            ...(utmMedium ? { utmMedium } : {}),
+            ...(utmContent ? { utmContent } : {}),
             selectedItems: selectedEntries.map((s) => ({
               productId: s.product.id,
               quantity: s.quantity

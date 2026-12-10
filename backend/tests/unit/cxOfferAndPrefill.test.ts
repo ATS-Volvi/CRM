@@ -16,7 +16,10 @@ import {
   getStorefrontDefaultHeroConfig,
   saveStorefrontDefaultHeroConfig,
   getPublicCampaignStorefront,
-  submitPublicCampaignStorefrontQuote
+  submitPublicCampaignStorefrontQuote,
+  renderWhatsAppTemplateVariables,
+  buildCampaignStorefrontPublicUrl,
+  computeWhatsAppAudience
 } from "../../src/services/campaignMessageService";
 import {
   extractPriceBookStorefrontMeta,
@@ -905,6 +908,73 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
       models.Campaign.findByPk = origCampFindPk;
       models.Campaign.findOne = origCampFindOne;
       models.PriceBookEntry.findAll = origPbFindAll;
+    }
+  });
+
+  test("WhatsApp {{storefrontUrl}} variable and MANUAL_PHONES / EXISTING_CUSTOMERS scopes honor opt-outs", async () => {
+    const url = buildCampaignStorefrontPublicUrl("WA-Q4-CABN-FFER");
+    const vars = renderWhatsAppTemplateVariables(
+      { "1": "{{firstName}}", "2": "{{storefrontUrl}}" },
+      { firstName: "Khalid", company: "Desert Ops" },
+      "Q4 Cabin Offer",
+      url
+    );
+    assert.equal(vars["1"], "Khalid");
+    assert.ok(vars["2"].endsWith("/c/WA-Q4-CABN-FFER"));
+
+    const models = sequelize.models as any;
+    const origLeadFindAll = models.Lead.findAll;
+    const origAccFindAll = models.Account.findAll;
+    const origConFindAll = models.Contact.findAll;
+
+    models.Lead.findAll = async () => [
+      {
+        id: "lead-opted-out",
+        firstName: "Blocked",
+        lastName: "User",
+        phone: "+966501111111",
+        status: "QUALIFIED",
+        optedOutWhatsapp: true,
+        whatsappConsentStatus: "OPTED_OUT"
+      },
+      {
+        id: "lead-won-cx",
+        firstName: "Tariq",
+        lastName: "CX",
+        phone: "+966502222222",
+        status: "WON",
+        optedOutWhatsapp: false,
+        whatsappConsentStatus: "OPTED_IN"
+      }
+    ];
+    models.Account.findAll = async () => [
+      { id: "acc-1", name: "Saudi Steel Co", primaryContactName: "Nasser Ali", phone: "+966503333333" }
+    ];
+    models.Contact.findAll = async () => [
+      { id: "con-1", accountId: "acc-1", firstName: "Salman", lastName: "Khan", whatsappNumber: "+966501111111" } // should exclude opted-out phone
+    ];
+
+    try {
+      const manualRes = await computeWhatsAppAudience("camp-1", {
+        audienceScope: "MANUAL_PHONES",
+        manualPhones: ["+966501111111", "+966504444444", "123", "+966504444444"]
+      });
+      assert.equal(manualRes.eligibleLeads.length, 1);
+      assert.equal(manualRes.eligibleLeads[0].phone, "+966504444444");
+      assert.equal(manualRes.excludedByReason.optedOut, 1);
+      assert.equal(manualRes.excludedByReason.invalidPhone, 1);
+      assert.equal(manualRes.excludedByReason.duplicate, 1);
+
+      const cxRes = await computeWhatsAppAudience("camp-1", {
+        audienceScope: "EXISTING_CUSTOMERS"
+      });
+      // Includes WON Lead (+966502222222) and Account (+966503333333), skips Contact matching optedOut Lead (+966501111111)
+      assert.equal(cxRes.eligibleLeads.length, 2);
+      assert.equal(cxRes.excludedByReason.optedOut, 1);
+    } finally {
+      models.Lead.findAll = origLeadFindAll;
+      models.Account.findAll = origAccFindAll;
+      models.Contact.findAll = origConFindAll;
     }
   });
 });

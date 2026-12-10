@@ -37,6 +37,7 @@ const PLACEHOLDER_OPTIONS = [
   { label: "Customer's last name ({{lastName}})", value: "{{lastName}}" },
   { label: "Company name ({{company}})", value: "{{company}}" },
   { label: "Campaign name ({{campaignName}})", value: "{{campaignName}}" },
+  { label: "Campaign Storefront link ({{storefrontUrl}})", value: "{{storefrontUrl}}" },
   { label: "Type my own text…", value: "__custom__" }
 ];
 
