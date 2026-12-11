@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { CheckCircle2 } from "lucide-react";
+import {
+  COUNTRY_DIAL_CODES,
+  formatPhoneWithCountryCode,
+  splitPhoneCountryCode
+} from "../utils/phoneCountryCodes";
 
 export default function PublicQuoteRequest() {
   const [searchParams] = useSearchParams();
@@ -32,11 +37,14 @@ export default function PublicQuoteRequest() {
     ? `Interested in ${interestParam}${utmCampaign ? ` (Campaign: ${utmCampaign})` : ""}.`
     : "";
 
+  const parsedInitialPhone = splitPhoneCountryCode(initialPhone);
+  const [phoneCountryCode, setPhoneCountryCode] = useState(parsedInitialPhone.dialCode);
+
   const [formData, setFormData] = useState({
     firstName: initialFirstName,
     lastName: initialLastName,
     email: initialEmail,
-    phone: initialPhone,
+    phone: parsedInitialPhone.localPhone,
     company: initialCompany,
     message: initialMessage,
     source: sourceParam
@@ -64,6 +72,7 @@ export default function PublicQuoteRequest() {
         },
         body: JSON.stringify({
           ...formData,
+          phone: formatPhoneWithCountryCode(phoneCountryCode, formData.phone),
           ...(utmCampaign ? { utm_campaign: utmCampaign, campaign: utmCampaign } : {}),
           ...(sourceParam ? { utm_source: sourceParam } : {}),
           ...(utmMedium ? { utm_medium: utmMedium } : {}),
@@ -191,15 +200,32 @@ export default function PublicQuoteRequest() {
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="phone" className="block text-sm font-semibold text-on-surface">Phone Number</label>
-                <input
-                  type="tel"
-                  id="phone"
-                  name="phone"
-                  value={formData.phone}
-                  onChange={handleChange}
-                  className="w-full px-4 py-3 rounded-xl border border-outline bg-surface text-on-surface focus:ring-2 focus:ring-primary focus:border-primary transition-all outline-none"
-                  placeholder="+1 (555) 000-0000"
-                />
+                <div className="flex gap-2">
+                  <select
+                    aria-label="Country code"
+                    value={phoneCountryCode}
+                    onChange={(e) => setPhoneCountryCode(e.target.value)}
+                    className="w-[134px] shrink-0 px-2.5 py-3 rounded-xl border border-outline bg-surface text-sm text-on-surface focus:ring-2 focus:ring-primary focus:border-primary outline-none cursor-pointer"
+                  >
+                    {COUNTRY_DIAL_CODES.map((c) => (
+                      <option key={c.iso} value={c.dialCode}>
+                        {c.flag} {c.iso} ({c.dialCode})
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="tel"
+                    id="phone"
+                    name="phone"
+                    value={formData.phone}
+                    onChange={handleChange}
+                    className="flex-1 min-w-0 px-4 py-3 rounded-xl border border-outline bg-surface text-on-surface focus:ring-2 focus:ring-primary focus:border-primary transition-all outline-none"
+                    placeholder={
+                      COUNTRY_DIAL_CODES.find((c) => c.dialCode === phoneCountryCode)?.placeholder ||
+                      "50 123 4567"
+                    }
+                  />
+                </div>
               </div>
             </div>
 

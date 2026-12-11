@@ -25,6 +25,11 @@ import {
   LayoutGrid,
   List as ListIcon
 } from "lucide-react";
+import {
+  COUNTRY_DIAL_CODES,
+  DEFAULT_COUNTRY_DIAL_CODE,
+  formatPhoneWithCountryCode
+} from "../utils/phoneCountryCodes";
 
 interface PromotedProductDto {
   id: string;
@@ -119,6 +124,7 @@ export default function PublicOfferConfirm() {
   const [guestFullName, setGuestFullName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
   const [guestCompany, setGuestCompany] = useState("");
+  const [guestCountryCode, setGuestCountryCode] = useState(DEFAULT_COUNTRY_DIAL_CODE);
   const [guestPhone, setGuestPhone] = useState("");
 
   useEffect(() => {
@@ -391,12 +397,13 @@ export default function PublicOfferConfirm() {
         ? `/api/v1/public/campaign/${encodeURIComponent(code!)}/quote`
         : `/api/v1/public/offer/${encodeURIComponent(token!)}/confirm`;
 
+      const formattedGuestPhone = formatPhoneWithCountryCode(guestCountryCode, guestPhone);
       const payloadBody = requiresGuestIdentity
         ? {
             fullName: guestFullName.trim(),
             email: guestEmail.trim(),
             company: guestCompany.trim(),
-            phone: guestPhone.trim(),
+            phone: formattedGuestPhone,
             notes,
             preferredContact,
             ...(utmSource ? { utmSource } : {}),
@@ -1812,15 +1819,32 @@ export default function PublicOfferConfirm() {
                       value={guestCompany}
                       onChange={(e) => setGuestCompany(e.target.value)}
                       placeholder="Company Name"
-                      className="px-3 py-2 border border-neutral-300 bg-white text-base sm:text-xs focus:outline-none focus:border-neutral-900"
+                      className="sm:col-span-2 px-3 py-2 border border-neutral-300 bg-white text-base sm:text-xs focus:outline-none focus:border-neutral-900"
                     />
-                    <input
-                      type="text"
-                      value={guestPhone}
-                      onChange={(e) => setGuestPhone(e.target.value)}
-                      placeholder="Phone / WhatsApp"
-                      className="px-3 py-2 border border-neutral-300 bg-white text-base sm:text-xs focus:outline-none focus:border-neutral-900"
-                    />
+                    <div className="sm:col-span-2 flex gap-2">
+                      <select
+                        aria-label="Country code"
+                        value={guestCountryCode}
+                        onChange={(e) => setGuestCountryCode(e.target.value)}
+                        className="w-[126px] shrink-0 px-2 py-2 border border-neutral-300 bg-white text-base sm:text-xs text-neutral-900 focus:outline-none focus:border-neutral-900 cursor-pointer"
+                      >
+                        {COUNTRY_DIAL_CODES.map((c) => (
+                          <option key={c.iso} value={c.dialCode}>
+                            {c.flag} {c.iso} ({c.dialCode})
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="tel"
+                        value={guestPhone}
+                        onChange={(e) => setGuestPhone(e.target.value)}
+                        placeholder={`Phone / WhatsApp (${
+                          COUNTRY_DIAL_CODES.find((c) => c.dialCode === guestCountryCode)?.placeholder ||
+                          "50 123 4567"
+                        })`}
+                        className="flex-1 min-w-0 px-3 py-2 border border-neutral-300 bg-white text-base sm:text-xs focus:outline-none focus:border-neutral-900"
+                      />
+                    </div>
                   </div>
                 </div>
               ) : (
