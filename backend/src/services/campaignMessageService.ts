@@ -823,6 +823,54 @@ export const getStorefrontDefaultHeroConfig = async (): Promise<StorefrontDefaul
 
 const STOREFRONT_CATEGORY_IMAGES_KEY = "storefront_category_images";
 
+export const DEFAULT_STOREFRONT_CATEGORY_IMAGES: Record<string, string> = {
+  "Portable Cabins / Site Cabins": "/catalog-categories/cabins.jpg",
+  "Portable Cabins - Sale & Modification": "/catalog-categories/cabins.jpg",
+  "Camp Accommodation & Catering": "/catalog-categories/cabins.jpg",
+  "Prefab Structures / Steel Sheds": "/catalog-categories/prefab-pavilion.jpg",
+  "Landscaping & Gardening": "/catalog-categories/prefab-pavilion.jpg",
+  "Event / Exhibition Stall Setup": "/catalog-categories/prefab-pavilion.jpg",
+  "Signage & Branding": "/catalog-categories/prefab-pavilion.jpg",
+  "Swimming Pool Construction": "/catalog-categories/prefab-pavilion.jpg",
+  "Modular Kitchen": "/catalog-categories/interior-fitout.jpg",
+  "Commercial Kitchen Equipment": "/catalog-categories/interior-fitout.jpg",
+  "Office Interior Fit-out": "/catalog-categories/interior-fitout.jpg",
+  "Residential Interior Fit-out": "/catalog-categories/interior-fitout.jpg",
+  "Office Furniture": "/catalog-categories/interior-fitout.jpg",
+  "False Ceiling & POP": "/catalog-categories/interior-fitout.jpg",
+  Flooring: "/catalog-categories/interior-fitout.jpg",
+  "Painting & Waterproofing": "/catalog-categories/interior-fitout.jpg",
+  "Gym / Fitness Equipment Setup": "/catalog-categories/interior-fitout.jpg",
+  "Electrical Installation": "/catalog-categories/electrical-hvac.jpg",
+  "HVAC Systems": "/catalog-categories/electrical-hvac.jpg",
+  "Solar Power Systems": "/catalog-categories/electrical-hvac.jpg",
+  "Home Automation": "/catalog-categories/electrical-hvac.jpg",
+  "CCTV & Security Systems": "/catalog-categories/security-fire.jpg",
+  "Fire Safety Systems": "/catalog-categories/security-fire.jpg",
+  "Elevator / Lift Installation": "/catalog-categories/security-fire.jpg",
+  "Borewell & Water Treatment": "/catalog-categories/water-plant.jpg",
+  "Water Supply": "/catalog-categories/water-plant.jpg",
+  "Plumbing & Sanitary": "/catalog-categories/water-plant.jpg",
+  "Sewage & Vacuum Tanker Services": "/catalog-categories/water-plant.jpg",
+  "Equipment & Vehicle Rental": "/catalog-categories/equipment-rental.jpg",
+  "Portable Toilets - Sale": "/catalog-categories/equipment-rental.jpg",
+  "Portable Toilets - Rental & Service": "/catalog-categories/equipment-rental.jpg",
+  "Transportation & Mobilization": "/catalog-categories/civil-logistics.jpg",
+  "Waste Management - General (Non-Hazardous)": "/catalog-categories/civil-logistics.jpg",
+  "Waste Management - Hazardous": "/catalog-categories/civil-logistics.jpg",
+  "Warehouse Racking Systems": "/catalog-categories/civil-logistics.jpg",
+  "Fabrication & Industrial Works": "/catalog-categories/fabrication.jpg",
+  "Software Licensing": "/catalog-categories/enterprise-ops.jpg",
+  "Cloud Services": "/catalog-categories/enterprise-ops.jpg",
+  "AI Addons": "/catalog-categories/enterprise-ops.jpg",
+  "Professional Services": "/catalog-categories/enterprise-ops.jpg",
+  Security: "/catalog-categories/enterprise-ops.jpg",
+  "Support Services": "/catalog-categories/enterprise-ops.jpg",
+  "Mobile Addons": "/catalog-categories/enterprise-ops.jpg",
+  Analytics: "/catalog-categories/enterprise-ops.jpg",
+  Marketing: "/catalog-categories/enterprise-ops.jpg"
+};
+
 const normalizeStorefrontCategoryImages = (raw: any): Record<string, string> => {
   const source =
     raw && typeof raw === "object" && raw.categoryImages && typeof raw.categoryImages === "object"
@@ -842,16 +890,17 @@ const normalizeStorefrontCategoryImages = (raw: any): Record<string, string> => 
 };
 
 export const getStorefrontCategoryImages = async (): Promise<Record<string, string>> => {
-  if (!sequelize.models.WorkspaceSetting) return {};
+  const defaults = { ...DEFAULT_STOREFRONT_CATEGORY_IMAGES };
+  if (!sequelize.models.WorkspaceSetting) return defaults;
   try {
     const row = (await sequelize.models.WorkspaceSetting.findOne({
       where: { key: STOREFRONT_CATEGORY_IMAGES_KEY }
     }).catch(() => null)) as any;
-    if (!row?.value) return {};
+    if (!row?.value) return defaults;
     const parsed = typeof row.value === "string" ? JSON.parse(row.value) : row.value;
-    return normalizeStorefrontCategoryImages(parsed);
+    return { ...defaults, ...normalizeStorefrontCategoryImages(parsed) };
   } catch {
-    return {};
+    return defaults;
   }
 };
 
@@ -881,7 +930,7 @@ export const saveStorefrontCategoryImages = async (
       updatedBy: updatedBy || null
     });
   }
-  return normalized;
+  return { ...DEFAULT_STOREFRONT_CATEGORY_IMAGES, ...normalized };
 };
 
 const resolveCategoryFallbackImage = (

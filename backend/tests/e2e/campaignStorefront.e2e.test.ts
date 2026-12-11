@@ -458,6 +458,7 @@ describe("E2E: Campaign Storefront, Hero Video Range Streaming, Overrides & Quot
       });
     expect(catImgRes.status).toBe(200);
     expect(catImgRes.body.categoryImages.Cabins).toBe("https://cdn.example.com/cabins-default.jpg");
+    expect(catImgRes.body.categoryImages["Portable Cabins / Site Cabins"]).toBe("/catalog-categories/cabins.jpg");
     expect(catImgRes.body.categoryImages.UnsafeCat).toBeUndefined();
 
     const catalogAfterCatImg = await request(app).get("/api/v1/public/catalog");
