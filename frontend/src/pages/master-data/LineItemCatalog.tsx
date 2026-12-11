@@ -338,10 +338,26 @@ export default function LineItemCatalog() {
                         </span>
                       </td>
                       <td className="px-5 py-3.5">
-                        <p className="font-black text-slate-900 text-xs">{item.name}</p>
-                        {item.description && (
-                          <p className="text-[10px] text-slate-400 font-medium mt-0.5 truncate max-w-[200px]">{item.description}</p>
-                        )}
+                        <div className="flex items-center gap-3">
+                          {item.resolvedImageUrl || item.imageUrl ? (
+                            <img
+                              src={item.resolvedImageUrl || item.imageUrl}
+                              alt={item.name}
+                              loading="lazy"
+                              className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
+                              <Package className="w-4 h-4" />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-black text-slate-900 text-xs">{item.name}</p>
+                            {item.description && (
+                              <p className="text-[10px] text-slate-400 font-medium mt-0.5 truncate max-w-[200px]">{item.description}</p>
+                            )}
+                          </div>
+                        </div>
                       </td>
                       <td className="px-5 py-3.5">
                         <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded-md">

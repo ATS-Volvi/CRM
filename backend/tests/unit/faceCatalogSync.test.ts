@@ -173,11 +173,35 @@ test("FACE Master Catalog Sync & Safe Master Data Purge", async () => {
     assert.equal(archivedMeta.isActive, false);
     assert.equal(archivedMeta.showOnStorefront, false);
 
-    // 2. Public catalog exposes strictly the 51 FACE items
+    // 2. Public catalog exposes strictly the 51 FACE items with service-matched visuals
     const pubCatalog = await getPublicStorefrontCatalog();
     assert.equal(pubCatalog.products.length, 51);
     assert.equal(pubCatalog.categories.length, 11);
     assert.equal(pubCatalog.products.some((p: any) => p.sku.startsWith("NEX-")), false);
+
+    const expectedImgs: Record<string, string> = {
+      "LI-001": "/catalog-categories/cabins.jpg",
+      "LI-004": "/catalog-categories/electrical-hvac.jpg",
+      "LI-005": "/catalog-categories/portable-toilet.jpg",
+      "LI-009": "/catalog-categories/skid-loader.jpg",
+      "LI-011": "/catalog-categories/boom-truck.jpg",
+      "LI-012": "/catalog-categories/wheel-loader.jpg",
+      "LI-013": "/catalog-categories/dump-truck.jpg",
+      "LI-014": "/catalog-categories/industrial-pump.jpg",
+      "LI-015": "/catalog-categories/fabrication.jpg",
+      "LI-016": "/catalog-categories/camp-compound.jpg",
+      "LI-025": "/catalog-categories/waste-rolloff.jpg",
+      "LI-034": "/catalog-categories/hazmat-drums.jpg",
+      "LI-040": "/catalog-categories/ewaste-recycling.jpg",
+      "LI-041": "/catalog-categories/vacuum-tanker.jpg",
+      "LI-044": "/catalog-categories/water-tanker.jpg",
+      "LI-048": "/catalog-categories/heavy-haulage.jpg"
+    };
+    for (const [sku, expectedImg] of Object.entries(expectedImgs)) {
+      const item = pubCatalog.products.find((p: any) => p.sku === sku);
+      assert.ok(item, `Missing ${sku} in catalog`);
+      assert.equal(item.imageUrl, expectedImg);
+    }
 
     // 3. Subsequent custom entries & admin toggles are preserved across restarts
     const customId = crypto.randomUUID();

@@ -436,13 +436,13 @@ export default function PriceBook() {
                     <tr key={item.id || i} className="hover:bg-surface-container-high transition-colors group">
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
-                          {item.imageUrl || (item.category && categoryImages[item.category]) ? (
+                          {item.resolvedImageUrl || item.imageUrl || (item.category && categoryImages[item.category]) ? (
                             <img
-                              src={item.imageUrl || categoryImages[item.category]}
+                              src={item.resolvedImageUrl || item.imageUrl || categoryImages[item.category]}
                               alt={item.name}
-                              title={item.imageUrl ? "Product photo" : "Using category default photo"}
+                              title={item.imageUrl ? "Product photo" : "Using service-matched default photo"}
                               className={`w-9 h-9 rounded-lg object-cover border shrink-0 ${
-                                item.imageUrl ? "border-outline-variant" : "border-emerald-300 opacity-90"
+                                item.imageUrl ? "border-outline-variant" : "border-emerald-300 opacity-95"
                               }`}
                             />
                           ) : (

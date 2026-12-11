@@ -849,15 +849,15 @@ export const DEFAULT_STOREFRONT_CATEGORY_IMAGES: Record<string, string> = {
   "Fire Safety Systems": "/catalog-categories/security-fire.jpg",
   "Elevator / Lift Installation": "/catalog-categories/security-fire.jpg",
   "Borewell & Water Treatment": "/catalog-categories/water-plant.jpg",
-  "Water Supply": "/catalog-categories/water-plant.jpg",
+  "Water Supply": "/catalog-categories/water-tanker.jpg",
   "Plumbing & Sanitary": "/catalog-categories/water-plant.jpg",
-  "Sewage & Vacuum Tanker Services": "/catalog-categories/water-plant.jpg",
-  "Equipment & Vehicle Rental": "/catalog-categories/equipment-rental.jpg",
-  "Portable Toilets - Sale": "/catalog-categories/prefab-pavilion.jpg",
-  "Portable Toilets - Rental & Service": "/catalog-categories/cabins.jpg",
-  "Transportation & Mobilization": "/catalog-categories/civil-logistics.jpg",
-  "Waste Management - General (Non-Hazardous)": "/catalog-categories/civil-logistics.jpg",
-  "Waste Management - Hazardous": "/catalog-categories/security-fire.jpg",
+  "Sewage & Vacuum Tanker Services": "/catalog-categories/vacuum-tanker.jpg",
+  "Equipment & Vehicle Rental": "/catalog-categories/wheel-loader.jpg",
+  "Portable Toilets - Sale": "/catalog-categories/portable-toilet.jpg",
+  "Portable Toilets - Rental & Service": "/catalog-categories/portable-toilet.jpg",
+  "Transportation & Mobilization": "/catalog-categories/heavy-haulage.jpg",
+  "Waste Management - General (Non-Hazardous)": "/catalog-categories/waste-rolloff.jpg",
+  "Waste Management - Hazardous": "/catalog-categories/hazmat-drums.jpg",
   "Warehouse Racking Systems": "/catalog-categories/civil-logistics.jpg",
   "Fabrication & Industrial Works": "/catalog-categories/fabrication.jpg",
   "Software Licensing": "/catalog-categories/enterprise-ops.jpg",
@@ -871,25 +871,70 @@ export const DEFAULT_STOREFRONT_CATEGORY_IMAGES: Record<string, string> = {
   Marketing: "/catalog-categories/enterprise-ops.jpg"
 };
 
-// Per-SKU visual defaults give distinct FACE service lines inside the same category
-// varied, relevant thumbnails unless overridden via per-item Image URL or custom category photo.
+// Per-SKU visual defaults give each of the 51 FACE service lines
+// its exact service-matched industrial photograph unless overridden via per-item or category settings.
 export const DEFAULT_STOREFRONT_SKU_IMAGES: Record<string, string> = {
+  // Portable Cabins - Sale & Modification
+  "LI-001": "/catalog-categories/cabins.jpg",
   "LI-002": "/catalog-categories/electrical-hvac.jpg",
   "LI-003": "/catalog-categories/interior-fitout.jpg",
   "LI-004": "/catalog-categories/electrical-hvac.jpg",
-  "LI-007": "/catalog-categories/water-plant.jpg",
-  "LI-008": "/catalog-categories/water-plant.jpg",
-  "LI-013": "/catalog-categories/civil-logistics.jpg",
-  "LI-014": "/catalog-categories/water-plant.jpg",
+  // Portable Toilets - Sale & Rental/Service
+  "LI-005": "/catalog-categories/portable-toilet.jpg",
+  "LI-006": "/catalog-categories/portable-toilet.jpg",
+  "LI-007": "/catalog-categories/vacuum-tanker.jpg",
+  "LI-008": "/catalog-categories/water-tanker.jpg",
+  // Equipment & Vehicle Rental
+  "LI-009": "/catalog-categories/skid-loader.jpg",
+  "LI-010": "/catalog-categories/equipment-rental.jpg",
+  "LI-011": "/catalog-categories/boom-truck.jpg",
+  "LI-012": "/catalog-categories/wheel-loader.jpg",
+  "LI-013": "/catalog-categories/dump-truck.jpg",
+  "LI-014": "/catalog-categories/industrial-pump.jpg",
+  // Fabrication & Industrial Works
+  "LI-015": "/catalog-categories/fabrication.jpg",
+  // Camp Accommodation & Catering
+  "LI-016": "/catalog-categories/camp-compound.jpg",
+  "LI-017": "/catalog-categories/camp-compound.jpg",
+  "LI-018": "/catalog-categories/camp-compound.jpg",
+  "LI-019": "/catalog-categories/camp-compound.jpg",
   "LI-020": "/catalog-categories/interior-fitout.jpg",
   "LI-021": "/catalog-categories/interior-fitout.jpg",
   "LI-022": "/catalog-categories/interior-fitout.jpg",
   "LI-023": "/catalog-categories/interior-fitout.jpg",
   "LI-024": "/catalog-categories/prefab-pavilion.jpg",
-  "LI-033": "/catalog-categories/civil-logistics.jpg",
-  "LI-035": "/catalog-categories/civil-logistics.jpg",
-  "LI-048": "/catalog-categories/cabins.jpg",
-  "LI-051": "/catalog-categories/equipment-rental.jpg"
+  // Waste Management - General (Non-Hazardous)
+  "LI-025": "/catalog-categories/waste-rolloff.jpg",
+  "LI-026": "/catalog-categories/waste-rolloff.jpg",
+  "LI-027": "/catalog-categories/civil-logistics.jpg",
+  "LI-028": "/catalog-categories/waste-rolloff.jpg",
+  "LI-029": "/catalog-categories/civil-logistics.jpg",
+  "LI-030": "/catalog-categories/waste-rolloff.jpg",
+  "LI-031": "/catalog-categories/civil-logistics.jpg",
+  "LI-032": "/catalog-categories/waste-rolloff.jpg",
+  // Waste Management - Hazardous (MWAN)
+  "LI-033": "/catalog-categories/hazmat-drums.jpg",
+  "LI-034": "/catalog-categories/hazmat-drums.jpg",
+  "LI-035": "/catalog-categories/hazmat-drums.jpg",
+  "LI-036": "/catalog-categories/hazmat-drums.jpg",
+  "LI-037": "/catalog-categories/security-fire.jpg",
+  "LI-038": "/catalog-categories/electrical-hvac.jpg",
+  "LI-039": "/catalog-categories/security-fire.jpg",
+  "LI-040": "/catalog-categories/ewaste-recycling.jpg",
+  // Sewage & Vacuum Tanker Services
+  "LI-041": "/catalog-categories/vacuum-tanker.jpg",
+  "LI-042": "/catalog-categories/vacuum-tanker.jpg",
+  "LI-043": "/catalog-categories/vacuum-tanker.jpg",
+  // Water Supply
+  "LI-044": "/catalog-categories/water-tanker.jpg",
+  "LI-045": "/catalog-categories/water-tanker.jpg",
+  "LI-046": "/catalog-categories/water-tanker.jpg",
+  "LI-047": "/catalog-categories/water-tanker.jpg",
+  // Transportation & Mobilization
+  "LI-048": "/catalog-categories/heavy-haulage.jpg",
+  "LI-049": "/catalog-categories/boom-truck.jpg",
+  "LI-050": "/catalog-categories/boom-truck.jpg",
+  "LI-051": "/catalog-categories/heavy-haulage.jpg"
 };
 
 const normalizeStorefrontCategoryImages = (raw: any): Record<string, string> => {
@@ -1001,7 +1046,7 @@ export const saveStorefrontDefaultHeroConfig = async (
   return normalized;
 };
 
-const resolveStorefrontFallbackImage = (
+export const resolveStorefrontFallbackImage = (
   entry: any,
   categoryImages?: Record<string, string>
 ): string | null => {

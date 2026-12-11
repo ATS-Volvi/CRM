@@ -7,6 +7,10 @@ import {
   mergePriceBookStorefrontMeta,
   parsePriceBookSegmentPricing
 } from "../utils/priceBookMeta";
+import {
+  getStorefrontCategoryImages,
+  resolveStorefrontFallbackImage
+} from "../services/campaignMessageService";
 
 // Roles that can see internal cost and margin
 const COST_VISIBLE_ROLES = ["team_lead", "sales_manager", "sales_director", "admin", "management"];
@@ -51,16 +55,20 @@ export const getPriceBookEntries = async (req: Request, res: Response) => {
       ];
     }
 
-    const items = await sequelize.models.PriceBookEntry.findAll({
-      where,
-      order: [["category", "ASC"], ["name", "ASC"]],
-    });
+    const [items, categoryImages] = await Promise.all([
+      sequelize.models.PriceBookEntry.findAll({
+        where,
+        order: [["category", "ASC"], ["name", "ASC"]],
+      }),
+      getStorefrontCategoryImages(),
+    ]);
 
     const mapped = items.map((i: any) => {
       const json = i.toJSON();
       const meta = extractPriceBookStorefrontMeta(json);
       const seg = parsePriceBookSegmentPricing(json.segmentPricing);
       json.imageUrl = meta.imageUrl;
+      json.resolvedImageUrl = meta.imageUrl || resolveStorefrontFallbackImage(json, categoryImages);
       json.showOnStorefront = meta.showOnStorefront;
       json.isActive = meta.isActive;
       if (!json.uom && seg.uom) json.uom = seg.uom;
