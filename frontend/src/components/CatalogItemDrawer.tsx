@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../context/AuthContext";
 import { X, Save, Loader2, EyeOff, TrendingUp, AlertTriangle, CheckCircle2, Image as ImageIcon, Upload, Store } from "lucide-react";
+import { CategorySelectField } from "./CategorySelectField";
 
 interface CatalogItemDrawerProps {
   item: any | null;        // null = add new
@@ -166,12 +167,12 @@ export function CatalogItemDrawer({ item, isOpen, onClose, userRole }: CatalogIt
           {/* Category + Name */}
           <div className="grid grid-cols-1 gap-4">
             <Field label="Category" required>
-              <input
-                type="text"
+              <CategorySelectField
                 value={form.category}
-                onChange={e => setForm({ ...form, category: e.target.value })}
-                placeholder="e.g. Portable Cabins"
-                className={inputCls}
+                onChange={(nextCat) => setForm({ ...form, category: nextCat })}
+                customImageUrl={form.imageUrl}
+                inputClassName={inputCls}
+                selectClassName={inputCls}
               />
             </Field>
             <Field label="Item Name" required>
@@ -222,7 +223,7 @@ export function CatalogItemDrawer({ item, isOpen, onClose, userRole }: CatalogIt
             <div className="space-y-3">
               {/* Internal Cost — role-gated */}
               {canSeeCost ? (
-                <Field label="Internal Cost (₹)" sublabel="Hidden from Sales Reps">
+                <Field label="Internal Cost (SAR)" sublabel="Hidden from Sales Reps">
                   <div className="relative">
                     <input
                       type="number"
@@ -242,7 +243,7 @@ export function CatalogItemDrawer({ item, isOpen, onClose, userRole }: CatalogIt
                 </div>
               )}
 
-              <Field label="Default Selling Price (₹)" required>
+              <Field label="Default Selling Price (SAR)" required>
                 <input
                   type="number"
                   step="0.01"
@@ -253,7 +254,7 @@ export function CatalogItemDrawer({ item, isOpen, onClose, userRole }: CatalogIt
                 />
               </Field>
 
-              <Field label="Minimum Selling Price (₹)" sublabel="Floor price — approval required below this">
+              <Field label="Minimum Selling Price (SAR)" sublabel="Floor price — approval required below this">
                 <input
                   type="number"
                   step="0.01"

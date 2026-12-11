@@ -173,10 +173,13 @@ test("FACE Master Catalog Sync & Safe Master Data Purge", async () => {
     assert.equal(archivedMeta.isActive, false);
     assert.equal(archivedMeta.showOnStorefront, false);
 
-    // 2. Public catalog exposes strictly the 51 FACE items with service-matched visuals
+    // 2. Public catalog exposes strictly the 51 FACE items with service-matched visuals + categoryImages map
     const pubCatalog = await getPublicStorefrontCatalog();
     assert.equal(pubCatalog.products.length, 51);
     assert.equal(pubCatalog.categories.length, 11);
+    assert.ok(pubCatalog.categoryImages);
+    assert.equal(pubCatalog.categoryImages["Water Supply"], "/catalog-categories/water-tanker.jpg");
+    assert.equal(pubCatalog.categoryImages["Camp Accommodation & Catering"], "/catalog-categories/camp-compound.jpg");
     assert.equal(pubCatalog.products.some((p: any) => p.sku.startsWith("NEX-")), false);
 
     const expectedImgs: Record<string, string> = {

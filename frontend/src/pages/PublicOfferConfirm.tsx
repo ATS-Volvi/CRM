@@ -20,7 +20,10 @@ import {
   Tag,
   Trash2,
   Store,
-  ChevronDown
+  ChevronDown,
+  ArrowLeft,
+  LayoutGrid,
+  List as ListIcon
 } from "lucide-react";
 
 interface PromotedProductDto {
@@ -59,6 +62,7 @@ interface PublicOfferData {
   products?: PromotedProductDto[];
   catalogProducts?: PromotedProductDto[];
   categories?: string[];
+  categoryImages?: Record<string, string>;
   customer: {
     firstName: string;
     lastName: string;
@@ -72,10 +76,14 @@ interface PublicOfferData {
 const isVideoMediaUrl = (url?: string | null) =>
   Boolean(url && /\.(mp4|webm|mov)(?:$|\?|#)/i.test(String(url).trim()));
 
+const isRateSheetCategory = (category: string) =>
+  /camp|water supply|sewage|vacuum|waste/i.test(String(category || ""));
+
 export default function PublicOfferConfirm() {
   const { token, code } = useParams<{ token?: string; code?: string }>();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const urlInterest = searchParams.get("interest") || "";
+  const urlCategory = searchParams.get("category") || "";
   const utmSource = searchParams.get("utm_source") || "";
   const utmMedium = searchParams.get("utm_medium") || "";
   const utmContent = searchParams.get("utm_content") || "";
@@ -104,6 +112,8 @@ export default function PublicOfferConfirm() {
   const [catSearch, setCatSearch] = useState("");
   const [heroVideoFailed, setHeroVideoFailed] = useState(false);
   const [failedImageIds, setFailedImageIds] = useState<Record<string, boolean>>({});
+  const [failedCatCoverIds, setFailedCatCoverIds] = useState<Record<string, boolean>>({});
+  const [categoryViewOverride, setCategoryViewOverride] = useState<"auto" | "cards" | "list">("auto");
 
   // Guest info fields when visiting /catalog without a token
   const [guestFullName, setGuestFullName] = useState("");
@@ -150,6 +160,7 @@ export default function PublicOfferConfirm() {
               products: [],
               catalogProducts,
               categories: Array.isArray(data?.categories) ? data.categories : [],
+              categoryImages: data?.categoryImages || {},
               customer: {
                 firstName: "",
                 lastName: "",
@@ -159,7 +170,11 @@ export default function PublicOfferConfirm() {
                 phone: ""
               }
             });
-            setActiveTab("all");
+            const catsList: string[] = Array.isArray(data?.categories) ? data.categories : [];
+            const matchedUrlCat = urlCategory
+              ? catsList.find((c) => c.toLowerCase() === urlCategory.trim().toLowerCase())
+              : undefined;
+            setActiveTab(matchedUrlCat || "all");
           }
           return;
         }
@@ -178,7 +193,13 @@ export default function PublicOfferConfirm() {
           setHeroVideoFailed(false);
           setOffer(data);
           const featured: PromotedProductDto[] = Array.isArray(data.products) ? data.products : [];
-          if (!data.isExpired && featured.length > 0) {
+          const catsList: string[] = Array.isArray(data.categories) ? data.categories : [];
+          const matchedUrlCat = urlCategory
+            ? catsList.find((c) => c.toLowerCase() === urlCategory.trim().toLowerCase())
+            : undefined;
+          if (matchedUrlCat) {
+            setActiveTab(matchedUrlCat);
+          } else if (!data.isExpired && featured.length > 0) {
             setActiveTab("featured");
             if (featured.length <= 3) {
               const initial: Record<string, number> = {};
@@ -212,8 +233,61 @@ export default function PublicOfferConfirm() {
   const featuredProducts = offer?.products || [];
   const catalogProducts = offer?.catalogProducts || [];
   const categories = offer?.categories || [];
+  const categoryImagesMap = offer?.categoryImages || {};
   const isExpired = Boolean(offer?.isExpired);
-  const currency = offer?.currency || "INR";
+  const currency = offer?.currency || "SAR";
+
+  // Keep browser Back/Forward ?category= navigation synced seamlessly
+  useEffect(() => {
+    if (categories.length === 0) return;
+    if (urlCategory) {
+      const matched = categories.find(
+        (c) => c.toLowerCase() === urlCategory.trim().toLowerCase()
+      );
+      if (matched && matched !== activeTab) {
+        setActiveTab(matched);
+      }
+    } else if (activeTab !== "all" && activeTab !== "featured") {
+      setActiveTab("all");
+    }
+  }, [urlCategory, categories]);
+
+  const selectTabAndSyncUrl = (nextTab: string, options?: { scrollToGrid?: boolean }) => {
+    setActiveTab(nextTab);
+    setCatMenuOpen(false);
+    setCategoryViewOverride("auto");
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextTab !== "all" && nextTab !== "featured") {
+      nextParams.set("category", nextTab);
+    } else {
+      nextParams.delete("category");
+    }
+    setSearchParams(nextParams);
+    if (options?.scrollToGrid && typeof document !== "undefined") {
+      document.getElementById("storefront-catalog-main")?.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
+  const categoryCards = useMemo(() => {
+    return categories.map((cat) => {
+      const items = catalogProducts.filter((p) => p.category === cat);
+      const positivePrices = items
+        .map((i) => Number(i.effectivePrice) || 0)
+        .filter((v) => v > 0);
+      const minPrice = positivePrices.length > 0 ? Math.min(...positivePrices) : 0;
+      const coverImage =
+        categoryImagesMap[cat] || items.find((i) => i.imageUrl)?.imageUrl || null;
+      const hasPromo =
+        !isExpired && items.some((i) => i.promoPrice !== null && i.promoPrice < i.unitPrice);
+      return {
+        name: cat,
+        count: items.length,
+        minPrice,
+        coverImage,
+        hasPromo
+      };
+    });
+  }, [categories, catalogProducts, categoryImagesMap, isExpired]);
 
   // Unified map of every item the buyer can add to their Quote Bag
   const allProductsById = useMemo(() => {
@@ -715,10 +789,7 @@ export default function PublicOfferConfirm() {
             {!isExpired && featuredProducts.length > 0 && (
               <button
                 type="button"
-                onClick={() => {
-                  setActiveTab("featured");
-                  setCatMenuOpen(false);
-                }}
+                onClick={() => selectTabAndSyncUrl("featured")}
                 className={`relative py-4 sm:py-5 text-[10px] sm:text-[11px] font-bold tracking-[0.12em] sm:tracking-[0.16em] uppercase whitespace-nowrap cursor-pointer transition-colors ${
                   activeTab === "featured"
                     ? "text-neutral-950"
@@ -735,10 +806,7 @@ export default function PublicOfferConfirm() {
             )}
             <button
               type="button"
-              onClick={() => {
-                setActiveTab("all");
-                setCatMenuOpen(false);
-              }}
+              onClick={() => selectTabAndSyncUrl("all")}
               className={`relative py-4 sm:py-5 text-[10px] sm:text-[11px] font-bold tracking-[0.12em] sm:tracking-[0.16em] uppercase whitespace-nowrap cursor-pointer transition-colors ${
                 activeTab === "all"
                   ? "text-neutral-950"
@@ -780,9 +848,8 @@ export default function PublicOfferConfirm() {
               alt="FACE"
               className="h-6 sm:h-9 object-contain cursor-pointer"
               onClick={() => {
-                setActiveTab(!isExpired && featuredProducts.length > 0 ? "featured" : "all");
+                selectTabAndSyncUrl(!isExpired && featuredProducts.length > 0 ? "featured" : "all");
                 setSearchQuery("");
-                setCatMenuOpen(false);
               }}
               onError={(e) => {
                 (e.currentTarget as HTMLImageElement).style.display = "none";
@@ -903,8 +970,7 @@ export default function PublicOfferConfirm() {
                         key={cat}
                         type="button"
                         onClick={() => {
-                          setActiveTab(cat);
-                          setCatMenuOpen(false);
+                          selectTabAndSyncUrl(cat, { scrollToGrid: true });
                         }}
                         className={`flex items-center justify-between px-3 py-2 text-left text-xs border transition-colors cursor-pointer ${
                           isActiveCat
@@ -1020,7 +1086,7 @@ export default function PublicOfferConfirm() {
                   {featuredProducts.length > 0 && (
                     <button
                       type="button"
-                      onClick={() => setActiveTab("featured")}
+                      onClick={() => selectTabAndSyncUrl("featured", { scrollToGrid: true })}
                       className="px-6 py-3 bg-white text-neutral-950 hover:bg-neutral-200 text-[10px] font-bold tracking-[0.18em] uppercase transition-colors cursor-pointer"
                     >
                       Explore Featured ({featuredProducts.length})
@@ -1029,10 +1095,10 @@ export default function PublicOfferConfirm() {
                   {categories.length > 0 && (
                     <button
                       type="button"
-                      onClick={() => setActiveTab("all")}
+                      onClick={() => selectTabAndSyncUrl("all", { scrollToGrid: true })}
                       className="px-5 py-3 border border-white/60 bg-neutral-950/35 backdrop-blur-xs text-white hover:bg-white hover:text-neutral-950 text-[10px] font-bold tracking-[0.18em] uppercase transition-colors cursor-pointer"
                     >
-                      Full Catalog ({catalogProducts.length})
+                      Browse Divisions ({categories.length})
                     </button>
                   )}
                 </div>
@@ -1054,8 +1120,8 @@ export default function PublicOfferConfirm() {
         </section>
       )}
 
-      {/* 4. Main Architectural Product Grid */}
-      <main className="flex-1 max-w-[1320px] w-full mx-auto px-6 sm:px-10 py-12 pb-28">
+      {/* 4. Main Architectural Product & Division Grid */}
+      <main id="storefront-catalog-main" className="flex-1 max-w-[1320px] w-full mx-auto px-6 sm:px-10 py-12 pb-28">
         {error && (
           <div className="mb-8 p-4 border border-rose-300 bg-rose-50 text-rose-800 text-xs font-medium flex items-center justify-between">
             <span>{error}</span>
@@ -1065,190 +1131,463 @@ export default function PublicOfferConfirm() {
           </div>
         )}
 
-        {/* Section Title Rule */}
-        <div className="flex items-end justify-between border-b border-neutral-200 pb-4 mb-10 gap-4 flex-wrap">
-          <div>
-            <div className="text-[10px] font-bold tracking-[0.22em] uppercase text-neutral-400">
-              {activeTab === "featured"
-                ? "CURATED CAMPAIGN EDIT"
-                : activeTab === "all"
-                ? "MASTER SOLUTIONS ARCHIVE"
-                : "COLLECTION"}
-            </div>
-            <h2 className="font-serif text-2xl sm:text-3xl text-neutral-950 mt-1">
-              {activeTab === "featured"
-                ? "Featured Campaign Offerings"
-                : activeTab === "all"
-                ? "Complete Product Catalog"
-                : activeTab}
-            </h2>
-          </div>
-          <div className="flex items-center gap-4 text-[11px] font-bold tracking-[0.14em] uppercase">
-            <span className="text-neutral-400">
-              {visibleProducts.length} {visibleProducts.length === 1 ? "ITEM" : "ITEMS"}
-              {searchQuery ? ` · "${searchQuery}"` : ""}
-            </span>
-            {activeTab !== "all" && (
-              <button
-                type="button"
-                onClick={() => setActiveTab("all")}
-                className="text-neutral-900 hover:underline underline-offset-4 cursor-pointer"
-              >
-                View All →
-              </button>
-            )}
-          </div>
-        </div>
+        {(() => {
+          const hasSearch = searchQuery.trim().length > 0;
+          const isBrowsingCategories = activeTab === "all" && !hasSearch && categoryCards.length > 0;
+          const isSpecificCategory = activeTab !== "all" && activeTab !== "featured";
+          const effectiveLayout = isSpecificCategory
+            ? categoryViewOverride !== "auto"
+              ? categoryViewOverride
+              : isRateSheetCategory(activeTab)
+              ? "list"
+              : "cards"
+            : "cards";
+          const activeCategoryCard = isSpecificCategory
+            ? categoryCards.find((c) => c.name === activeTab) || null
+            : null;
 
-        {/* Storefront Grid */}
-        {visibleProducts.length === 0 ? (
-          <div className="border border-neutral-200 bg-[#FAF9F6] p-16 text-center space-y-4">
-            <ShoppingBag className="w-8 h-8 text-neutral-300 mx-auto" />
-            <div className="font-serif text-xl text-neutral-900">No matching offerings found</div>
-            <p className="text-xs text-neutral-500">
-              Clear your search filter or return to the full catalog archive.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery("");
-                setActiveTab("all");
-              }}
-              className="px-6 py-2.5 bg-neutral-950 text-white text-[10px] font-bold tracking-[0.18em] uppercase cursor-pointer"
-            >
-              Show Complete Catalog
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
-            {visibleProducts.map((p) => {
-              const qty = selectedQtyMap[p.id] || 0;
-              const isSelected = qty > 0;
-              const hasDiscount =
-                !isExpired && p.promoPrice !== null && p.promoPrice < p.unitPrice;
-              const discountPct =
-                hasDiscount && p.unitPrice > 0
-                  ? Math.round(((p.unitPrice - Number(p.promoPrice)) / p.unitPrice) * 100)
-                  : 0;
-              const monogram =
-                (p.sku ? p.sku.split("-")[0] : p.name.slice(0, 3)).toUpperCase();
+          return (
+            <>
+              {/* Specific Category Breadcrumb + Quick Switcher Bar */}
+              {isSpecificCategory && (
+                <div className="mb-8 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => selectTabAndSyncUrl("all")}
+                      className="inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.16em] uppercase text-neutral-600 hover:text-neutral-950 cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>All Service Divisions ({categoryCards.length})</span>
+                    </button>
 
-              return (
-                <article key={p.id} className="group flex flex-col">
-                  {/* Editorial Studio Frame */}
-                  <div className="relative aspect-[4/3] bg-[#F4F3EF] border border-neutral-200/80 overflow-hidden">
-                    {p.imageUrl && !failedImageIds[p.id] ? (
-                      <img
-                        src={p.imageUrl}
-                        alt={p.name}
-                        loading="lazy"
-                        onError={() =>
-                          setFailedImageIds((prev) => ({ ...prev, [p.id]: true }))
-                        }
-                        className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center p-6 relative select-none">
-                        {/* Subtle architectural frame lines */}
-                        <div className="absolute inset-3 border border-neutral-300/60 pointer-events-none" />
-                        <span className="font-serif text-6xl font-normal tracking-tight text-neutral-900/[0.07]">
-                          {monogram}
-                        </span>
-                        <span className="mt-1 text-[10px] font-semibold tracking-[0.24em] uppercase text-neutral-400">
-                          {p.sku || "SPECIFICATION"}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Minimal Rectangular Corner Tags */}
-                    {!isExpired && (p.promoBadge || discountPct > 0) && (
-                      <span className="absolute top-3 left-3 px-2.5 py-1 bg-neutral-950 text-white text-[9px] font-bold tracking-[0.18em] uppercase">
-                        {p.promoBadge || `${discountPct}% OFF`}
-                      </span>
-                    )}
-                    {isSelected && (
-                      <span className="absolute top-3 right-3 px-2.5 py-1 bg-[#0F4C3A] text-white text-[9px] font-bold tracking-[0.18em] uppercase">
-                        IN BAG · {qty}
-                      </span>
-                    )}
+                    {/* Cards | List toggle inside category view */}
+                    <div className="inline-flex items-center border border-neutral-300 bg-white">
+                      <button
+                        type="button"
+                        onClick={() => setCategoryViewOverride("cards")}
+                        title="Card Grid View"
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold tracking-[0.14em] uppercase cursor-pointer transition-colors ${
+                          effectiveLayout === "cards"
+                            ? "bg-neutral-950 text-white"
+                            : "text-neutral-600 hover:text-neutral-950"
+                        }`}
+                      >
+                        <LayoutGrid className="w-3.5 h-3.5" />
+                        <span>Cards</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCategoryViewOverride("list")}
+                        title="Compact Rate List View"
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold tracking-[0.14em] uppercase cursor-pointer transition-colors ${
+                          effectiveLayout === "list"
+                            ? "bg-neutral-950 text-white"
+                            : "text-neutral-600 hover:text-neutral-950"
+                        }`}
+                      >
+                        <ListIcon className="w-3.5 h-3.5" />
+                        <span>Rate List</span>
+                      </button>
+                    </div>
                   </div>
 
-                  {/* Clean Editorial Product Typography */}
-                  <div className="pt-4 flex-1 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center justify-between gap-2 text-[10px] font-semibold tracking-[0.16em] uppercase text-neutral-400">
-                        <span className="truncate">{p.category || "Solutions"}</span>
-                        <span className="font-mono shrink-0">{p.sku}</span>
-                      </div>
-                      <h3 className="text-[15px] font-semibold text-neutral-950 mt-1.5 leading-snug">
-                        {p.name}
-                      </h3>
-                      {p.description ? (
-                        <p className="text-xs text-neutral-500 mt-1.5 line-clamp-2 leading-relaxed">
-                          {p.description}
-                        </p>
-                      ) : (
-                        <p className="text-xs text-neutral-400 mt-1.5">
-                          Tailored to commercial site requirements.
-                        </p>
-                      )}
+                  {/* Quick scrollable category pills */}
+                  {categoryCards.length > 1 && (
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                      {categoryCards.map((c) => {
+                        const active = c.name === activeTab;
+                        return (
+                          <button
+                            key={c.name}
+                            type="button"
+                            onClick={() => selectTabAndSyncUrl(c.name)}
+                            className={`px-3 py-1.5 text-[10px] font-bold tracking-[0.12em] uppercase border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                              active
+                                ? "bg-neutral-950 border-neutral-950 text-white"
+                                : "bg-white border-neutral-200 text-neutral-600 hover:border-neutral-900 hover:text-neutral-950"
+                            }`}
+                          >
+                            {c.name} ({c.count})
+                          </button>
+                        );
+                      })}
                     </div>
+                  )}
+                </div>
+              )}
 
-                    <div className="mt-4 pt-3.5 border-t border-neutral-200 flex items-center justify-between gap-3">
-                      <div>
-                        <div className="text-base font-bold text-neutral-950">
-                          {Number(p.effectivePrice || 0) > 0
-                            ? `${currency} ${Number(p.effectivePrice).toLocaleString()}`
-                            : "Price on Request"}
-                        </div>
-                        {hasDiscount && (
-                          <div className="flex items-center gap-2 text-[11px] mt-0.5">
-                            <span className="text-neutral-400 line-through">
-                              {currency} {Number(p.unitPrice).toLocaleString()}
-                            </span>
-                            {discountPct > 0 && (
-                              <span className="font-bold text-[#0F4C3A]">Save {discountPct}%</span>
-                            )}
+              {/* Section Title Rule */}
+              <div className="flex items-end justify-between border-b border-neutral-200 pb-4 mb-10 gap-4 flex-wrap">
+                <div className="flex items-center gap-4">
+                  {activeCategoryCard?.coverImage && !failedCatCoverIds[activeCategoryCard.name] && (
+                    <img
+                      src={activeCategoryCard.coverImage}
+                      alt={activeCategoryCard.name}
+                      className="hidden sm:block w-20 h-16 object-cover border border-neutral-200 shrink-0"
+                    />
+                  )}
+                  <div>
+                    <div className="text-[10px] font-bold tracking-[0.22em] uppercase text-neutral-400">
+                      {activeTab === "featured"
+                        ? "CURATED CAMPAIGN EDIT"
+                        : isBrowsingCategories
+                        ? "FACE SERVICE DIVISIONS"
+                        : activeTab === "all"
+                        ? "SEARCH RESULTS"
+                        : "SERVICE DIVISION"}
+                    </div>
+                    <h2 className="font-serif text-2xl sm:text-3xl text-neutral-950 mt-1">
+                      {activeTab === "featured"
+                        ? "Featured Campaign Offerings"
+                        : isBrowsingCategories
+                        ? "Browse By Service Category"
+                        : activeTab === "all"
+                        ? `Catalog Search: "${searchQuery.trim()}"`
+                        : activeTab}
+                    </h2>
+                  </div>
+                </div>
+                <div className="flex items-center gap-4 text-[11px] font-bold tracking-[0.14em] uppercase">
+                  <span className="text-neutral-400">
+                    {isBrowsingCategories
+                      ? `${categoryCards.length} DIVISIONS · ${catalogProducts.length} ITEMS`
+                      : `${visibleProducts.length} ${visibleProducts.length === 1 ? "ITEM" : "ITEMS"}${
+                          searchQuery ? ` · "${searchQuery}"` : ""
+                        }`}
+                  </span>
+                  {activeTab !== "all" && (
+                    <button
+                      type="button"
+                      onClick={() => selectTabAndSyncUrl("all")}
+                      className="text-neutral-900 hover:underline underline-offset-4 cursor-pointer"
+                    >
+                      All Divisions →
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* 1. Collections Showcase Cards (Top-level Catalog / Full Catalog) */}
+              {isBrowsingCategories ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
+                  {categoryCards.map((cat) => (
+                    <article
+                      key={cat.name}
+                      onClick={() => selectTabAndSyncUrl(cat.name, { scrollToGrid: true })}
+                      className="group flex flex-col cursor-pointer"
+                    >
+                      <div className="relative aspect-[4/3] bg-[#F4F3EF] border border-neutral-200/80 overflow-hidden">
+                        {cat.coverImage && !failedCatCoverIds[cat.name] ? (
+                          <img
+                            src={cat.coverImage}
+                            alt={cat.name}
+                            loading="lazy"
+                            onError={() =>
+                              setFailedCatCoverIds((prev) => ({ ...prev, [cat.name]: true }))
+                            }
+                            className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex flex-col items-center justify-center p-6">
+                            <Layers className="w-8 h-8 text-neutral-300" />
                           </div>
+                        )}
+                        <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/55 via-black/15 to-transparent pointer-events-none" />
+                        <span className="absolute top-3 left-3 px-2.5 py-1 bg-neutral-950 text-white text-[9px] font-bold tracking-[0.18em] uppercase">
+                          {cat.count} {cat.count === 1 ? "SERVICE" : "OPTIONS"}
+                        </span>
+                        {cat.hasPromo && (
+                          <span className="absolute top-3 right-3 px-2.5 py-1 bg-[#0F4C3A] text-white text-[9px] font-bold tracking-[0.18em] uppercase">
+                            CAMPAIGN OFFER
+                          </span>
                         )}
                       </div>
 
-                      {isSelected ? (
-                        <div className="inline-flex items-center border border-neutral-950 bg-neutral-950 text-white">
-                          <button
-                            type="button"
-                            onClick={() => adjustQty(p.id, -1)}
-                            className="px-2.5 py-2 hover:bg-neutral-800 cursor-pointer"
-                            aria-label="Decrease quantity"
-                          >
-                            <Minus className="w-3 h-3" />
-                          </button>
-                          <span className="w-8 text-center text-xs font-bold">{qty}</span>
-                          <button
-                            type="button"
-                            onClick={() => adjustQty(p.id, 1)}
-                            className="px-2.5 py-2 hover:bg-neutral-800 cursor-pointer"
-                            aria-label="Increase quantity"
-                          >
-                            <Plus className="w-3 h-3" />
-                          </button>
+                      <div className="pt-4 flex-1 flex flex-col justify-between">
+                        <div>
+                          <div className="text-[10px] font-semibold tracking-[0.18em] uppercase text-neutral-400">
+                            FACE DIVISION
+                          </div>
+                          <h3 className="font-serif text-xl text-neutral-950 mt-1 group-hover:text-[#0F4C3A] transition-colors">
+                            {cat.name}
+                          </h3>
                         </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => adjustQty(p.id, 1)}
-                          className="px-4 py-2 border border-neutral-900 text-neutral-900 hover:bg-neutral-950 hover:text-white text-[10px] font-bold tracking-[0.16em] uppercase transition-colors cursor-pointer"
-                        >
-                          Add to Quote
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
+
+                        <div className="mt-4 pt-3.5 border-t border-neutral-200 flex items-center justify-between gap-3">
+                          <span className="text-sm font-bold text-neutral-950">
+                            {cat.minPrice > 0
+                              ? `From ${currency} ${cat.minPrice.toLocaleString()}`
+                              : "Price on Request"}
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[0.16em] uppercase text-neutral-900 group-hover:translate-x-1 transition-transform">
+                            <span>View Options</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </span>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : visibleProducts.length === 0 ? (
+                <div className="border border-neutral-200 bg-[#FAF9F6] p-16 text-center space-y-4">
+                  <ShoppingBag className="w-8 h-8 text-neutral-300 mx-auto" />
+                  <div className="font-serif text-xl text-neutral-900">No matching offerings found</div>
+                  <p className="text-xs text-neutral-500">
+                    Clear your search filter or return to all service divisions.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery("");
+                      selectTabAndSyncUrl("all");
+                    }}
+                    className="px-6 py-2.5 bg-neutral-950 text-white text-[10px] font-bold tracking-[0.18em] uppercase cursor-pointer"
+                  >
+                    Browse All Divisions
+                  </button>
+                </div>
+              ) : effectiveLayout === "list" ? (
+                /* 2a. Compact Horizontal Rate Rows (Camp / Water Supply / Sewage / Waste) */
+                <div className="border border-neutral-200 bg-white divide-y divide-neutral-200">
+                  {visibleProducts.map((p) => {
+                    const qty = selectedQtyMap[p.id] || 0;
+                    const isSelected = qty > 0;
+                    const hasDiscount =
+                      !isExpired && p.promoPrice !== null && p.promoPrice < p.unitPrice;
+                    const discountPct =
+                      hasDiscount && p.unitPrice > 0
+                        ? Math.round(((p.unitPrice - Number(p.promoPrice)) / p.unitPrice) * 100)
+                        : 0;
+
+                    return (
+                      <div
+                        key={p.id}
+                        className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#FAF9F6] transition-colors"
+                      >
+                        <div className="flex items-start sm:items-center gap-4 min-w-0 flex-1">
+                          {p.imageUrl && !failedImageIds[p.id] ? (
+                            <img
+                              src={p.imageUrl}
+                              alt={p.name}
+                              loading="lazy"
+                              onError={() =>
+                                setFailedImageIds((prev) => ({ ...prev, [p.id]: true }))
+                              }
+                              className="w-16 h-14 object-cover border border-neutral-200 shrink-0 bg-[#F4F3EF]"
+                            />
+                          ) : (
+                            <div className="w-16 h-14 bg-[#F4F3EF] border border-neutral-200 flex items-center justify-center text-[10px] font-mono text-neutral-500 shrink-0">
+                              {p.sku}
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap text-[10px] font-semibold tracking-[0.14em] uppercase text-neutral-400">
+                              <span className="font-mono text-neutral-500">{p.sku}</span>
+                              {!isExpired && (p.promoBadge || discountPct > 0) && (
+                                <span className="px-2 py-0.5 bg-neutral-950 text-white text-[9px] font-bold">
+                                  {p.promoBadge || `${discountPct}% OFF`}
+                                </span>
+                              )}
+                              {isSelected && (
+                                <span className="px-2 py-0.5 bg-[#0F4C3A] text-white text-[9px] font-bold">
+                                  IN BAG · {qty}
+                                </span>
+                              )}
+                            </div>
+                            <h3 className="text-sm sm:text-[15px] font-semibold text-neutral-950 mt-0.5">
+                              {p.name}
+                            </h3>
+                            {p.description && (
+                              <p className="text-xs text-neutral-500 mt-0.5 line-clamp-1">
+                                {p.description}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between sm:justify-end gap-5 pt-2 sm:pt-0 border-t sm:border-t-0 border-neutral-100 shrink-0">
+                          <div className="text-left sm:text-right">
+                            <div className="text-sm sm:text-base font-bold text-neutral-950">
+                              {Number(p.effectivePrice || 0) > 0
+                                ? `${currency} ${Number(p.effectivePrice).toLocaleString()}`
+                                : "Price on Request"}
+                            </div>
+                            {hasDiscount && (
+                              <div className="text-[11px] text-neutral-400 line-through">
+                                {currency} {Number(p.unitPrice).toLocaleString()}
+                              </div>
+                            )}
+                          </div>
+
+                          {isSelected ? (
+                            <div className="inline-flex items-center border border-neutral-950 bg-neutral-950 text-white">
+                              <button
+                                type="button"
+                                onClick={() => adjustQty(p.id, -1)}
+                                className="px-2.5 py-2 hover:bg-neutral-800 cursor-pointer"
+                                aria-label="Decrease quantity"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+                              <span className="w-8 text-center text-xs font-bold">{qty}</span>
+                              <button
+                                type="button"
+                                onClick={() => adjustQty(p.id, 1)}
+                                className="px-2.5 py-2 hover:bg-neutral-800 cursor-pointer"
+                                aria-label="Increase quantity"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => adjustQty(p.id, 1)}
+                              className="px-4 py-2 border border-neutral-900 text-neutral-900 hover:bg-neutral-950 hover:text-white text-[10px] font-bold tracking-[0.16em] uppercase transition-colors cursor-pointer"
+                            >
+                              Add to Quote
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                /* 2b. Standard 3-Column Editorial Cards Grid (Equipment / Cabins / Featured / Search) */
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
+                  {visibleProducts.map((p) => {
+                    const qty = selectedQtyMap[p.id] || 0;
+                    const isSelected = qty > 0;
+                    const hasDiscount =
+                      !isExpired && p.promoPrice !== null && p.promoPrice < p.unitPrice;
+                    const discountPct =
+                      hasDiscount && p.unitPrice > 0
+                        ? Math.round(((p.unitPrice - Number(p.promoPrice)) / p.unitPrice) * 100)
+                        : 0;
+                    const monogram =
+                      (p.sku ? p.sku.split("-")[0] : p.name.slice(0, 3)).toUpperCase();
+
+                    return (
+                      <article key={p.id} className="group flex flex-col">
+                        {/* Editorial Studio Frame */}
+                        <div className="relative aspect-[4/3] bg-[#F4F3EF] border border-neutral-200/80 overflow-hidden">
+                          {p.imageUrl && !failedImageIds[p.id] ? (
+                            <img
+                              src={p.imageUrl}
+                              alt={p.name}
+                              loading="lazy"
+                              onError={() =>
+                                setFailedImageIds((prev) => ({ ...prev, [p.id]: true }))
+                              }
+                              className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex flex-col items-center justify-center p-6 relative select-none">
+                              {/* Subtle architectural frame lines */}
+                              <div className="absolute inset-3 border border-neutral-300/60 pointer-events-none" />
+                              <span className="font-serif text-6xl font-normal tracking-tight text-neutral-900/[0.07]">
+                                {monogram}
+                              </span>
+                              <span className="mt-1 text-[10px] font-semibold tracking-[0.24em] uppercase text-neutral-400">
+                                {p.sku || "SPECIFICATION"}
+                              </span>
+                            </div>
+                          )}
+
+                          {/* Minimal Rectangular Corner Tags */}
+                          {!isExpired && (p.promoBadge || discountPct > 0) && (
+                            <span className="absolute top-3 left-3 px-2.5 py-1 bg-neutral-950 text-white text-[9px] font-bold tracking-[0.18em] uppercase">
+                              {p.promoBadge || `${discountPct}% OFF`}
+                            </span>
+                          )}
+                          {isSelected && (
+                            <span className="absolute top-3 right-3 px-2.5 py-1 bg-[#0F4C3A] text-white text-[9px] font-bold tracking-[0.18em] uppercase">
+                              IN BAG · {qty}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Clean Editorial Product Typography */}
+                        <div className="pt-4 flex-1 flex flex-col justify-between">
+                          <div>
+                            <div className="flex items-center justify-between gap-2 text-[10px] font-semibold tracking-[0.16em] uppercase text-neutral-400">
+                              <span className="truncate">{p.category || "Solutions"}</span>
+                              <span className="font-mono shrink-0">{p.sku}</span>
+                            </div>
+                            <h3 className="text-[15px] font-semibold text-neutral-950 mt-1.5 leading-snug">
+                              {p.name}
+                            </h3>
+                            {p.description ? (
+                              <p className="text-xs text-neutral-500 mt-1.5 line-clamp-2 leading-relaxed">
+                                {p.description}
+                              </p>
+                            ) : (
+                              <p className="text-xs text-neutral-400 mt-1.5">
+                                Tailored to commercial site requirements.
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="mt-4 pt-3.5 border-t border-neutral-200 flex items-center justify-between gap-3">
+                            <div>
+                              <div className="text-base font-bold text-neutral-950">
+                                {Number(p.effectivePrice || 0) > 0
+                                  ? `${currency} ${Number(p.effectivePrice).toLocaleString()}`
+                                  : "Price on Request"}
+                              </div>
+                              {hasDiscount && (
+                                <div className="flex items-center gap-2 text-[11px] mt-0.5">
+                                  <span className="text-neutral-400 line-through">
+                                    {currency} {Number(p.unitPrice).toLocaleString()}
+                                  </span>
+                                  {discountPct > 0 && (
+                                    <span className="font-bold text-[#0F4C3A]">Save {discountPct}%</span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+
+                            {isSelected ? (
+                              <div className="inline-flex items-center border border-neutral-950 bg-neutral-950 text-white">
+                                <button
+                                  type="button"
+                                  onClick={() => adjustQty(p.id, -1)}
+                                  className="px-2.5 py-2 hover:bg-neutral-800 cursor-pointer"
+                                  aria-label="Decrease quantity"
+                                >
+                                  <Minus className="w-3 h-3" />
+                                </button>
+                                <span className="w-8 text-center text-xs font-bold">{qty}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => adjustQty(p.id, 1)}
+                                  className="px-2.5 py-2 hover:bg-neutral-800 cursor-pointer"
+                                  aria-label="Increase quantity"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => adjustQty(p.id, 1)}
+                                className="px-4 py-2 border border-neutral-900 text-neutral-900 hover:bg-neutral-950 hover:text-white text-[10px] font-bold tracking-[0.16em] uppercase transition-colors cursor-pointer"
+                              >
+                                Add to Quote
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          );
+        })()}
       </main>
 
       {/* 5. Four-Column Light Architectural Footer (Souled Store Echo) */}
@@ -1279,10 +1618,10 @@ export default function PublicOfferConfirm() {
             <div>
               <button
                 type="button"
-                onClick={() => setActiveTab("all")}
+                onClick={() => selectTabAndSyncUrl("all", { scrollToGrid: true })}
                 className="hover:text-neutral-950 cursor-pointer"
               >
-                Explore All Solutions
+                Explore All Divisions
               </button>
             </div>
           </div>

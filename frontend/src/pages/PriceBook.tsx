@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Upload, Download, Edit, MoreVertical, Plus, ChevronLeft, ChevronRight, Gavel, History, Cloud, ShieldCheck, Cpu, Settings, Eye, EyeOff, Store, Image as ImageIcon } from "lucide-react";
 import { formatCurrency } from "../utils/currency";
+import { CategorySelectField } from "../components/CategorySelectField";
 import { MasterDataNav } from "../components/MasterDataNav";
 
 export default function PriceBook() {
@@ -593,7 +594,8 @@ export default function PriceBook() {
       {/* Floating Action Button */}
       <button 
         onClick={() => {
-          setFormData({ name: "", sku: "", category: "Standard Tier", msrp: "", floor_price: "", uplift: "0", status: "Active" });
+          const defaultCat = categories.find((c: string) => c !== "All Categories") || "";
+          setFormData({ name: "", sku: "", category: defaultCat, msrp: "", floor_price: "", uplift: "0", status: "Active", imageUrl: "", showOnStorefront: true });
           setShowModal(true);
         }}
         className="fixed bottom-8 right-8 w-14 h-14 bg-primary text-on-primary rounded-full shadow-lg flex items-center justify-center hover:scale-110 active:scale-95 transition-all z-50"
@@ -620,12 +622,13 @@ export default function PriceBook() {
               </div>
               <div>
                 <label className="block text-sm font-semibold mb-1">Category</label>
-                <select className="w-full bg-surface-container border border-outline-variant rounded p-2 text-sm" value={formData.category} onChange={e => setFormData({...formData, category: e.target.value})}>
-                  <option>Standard Tier</option>
-                  <option>Enterprise / VIP</option>
-                  <option>Regional (GCC)</option>
-                  <option>Distributor Book</option>
-                </select>
+                <CategorySelectField
+                  value={formData.category}
+                  onChange={(nextCat) => setFormData({ ...formData, category: nextCat })}
+                  customImageUrl={formData.imageUrl}
+                  selectClassName="w-full bg-surface-container border border-outline-variant rounded p-2 text-sm"
+                  inputClassName="w-full bg-surface-container border border-outline-variant rounded p-2 text-sm"
+                />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>

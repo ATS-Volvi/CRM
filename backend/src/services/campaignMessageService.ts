@@ -1132,7 +1132,7 @@ const loadAllPublicCatalogItems = async (
   forceStandardPrices = false
 ) => {
   if (!sequelize.models.PriceBookEntry) {
-    return { products: [] as any[], categories: [] as string[] };
+    return { products: [] as any[], categories: [] as string[], categoryImages: {} as Record<string, string> };
   }
   const [rows, categoryImages] = await Promise.all([
     sequelize.models.PriceBookEntry.findAll({
@@ -1156,7 +1156,8 @@ const loadAllPublicCatalogItems = async (
 
   return {
     products,
-    categories: Array.from(catSet).sort((a, b) => a.localeCompare(b))
+    categories: Array.from(catSet).sort((a, b) => a.localeCompare(b)),
+    categoryImages
   };
 };
 
@@ -3002,7 +3003,7 @@ export const getPublicOfferDetails = async (token: string) => {
     campaignId: payload.c || null,
     campaignName: resolvedCampaignName,
     campaignCode: String(campaign?.code || payload.cc || ""),
-    currency: String(campaign?.currency || "INR"),
+    currency: String(campaign?.currency || process.env.DEFAULT_CURRENCY || "SAR"),
     heroBannerUrl: effectiveBanner,
     heroPosterUrl: defaultHero.posterUrl || "/storefront-hero.jpg",
     heroTitle: effectiveHeroTitle,
@@ -3013,6 +3014,7 @@ export const getPublicOfferDetails = async (token: string) => {
     products,
     catalogProducts: fullCatalog.products,
     categories: fullCatalog.categories,
+    categoryImages: fullCatalog.categoryImages,
     customer: {
       firstName,
       lastName,
@@ -3082,6 +3084,7 @@ export const getPublicCampaignStorefront = async (codeOrId: string) => {
     products,
     catalogProducts: fullCatalog.products,
     categories: fullCatalog.categories,
+    categoryImages: fullCatalog.categoryImages,
     customer: {
       firstName: "",
       lastName: "",
@@ -3104,6 +3107,7 @@ export const getPublicStorefrontCatalog = async () => {
     heroPosterUrl: defaultHero.posterUrl || "/storefront-hero.jpg",
     whatsappBusinessNumber: waDigits || undefined,
     categories: fullCatalog.categories,
+    categoryImages: fullCatalog.categoryImages,
     products: fullCatalog.products
   };
 };
@@ -3688,7 +3692,7 @@ export const confirmPublicOfferInterest = async (
     accountId: payload.a || null,
     campaignId: payload.c || null,
     campaignName,
-    currencyCode: String(campaign?.currency || "INR"),
+    currencyCode: String(campaign?.currency || process.env.DEFAULT_CURRENCY || "SAR"),
     ownerId,
     displayName,
     companyLabel,
