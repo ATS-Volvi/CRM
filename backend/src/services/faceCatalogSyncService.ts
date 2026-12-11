@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { Op } from "sequelize";
 import { sequelize } from "@nexus-crm/database";
 import {
   FACE_LINE_ITEMS,
@@ -12,6 +13,7 @@ import {
 } from "../utils/priceBookMeta";
 
 export const STOREFRONT_FACE_CURATION_KEY = "storefront_face_catalog_curated_v1";
+export const STOREFRONT_FACE_PURGE_KEY = "storefront_face_master_purged_v1";
 
 export interface FaceCatalogSyncSummary {
   requirementsCreated: number;
@@ -21,16 +23,72 @@ export interface FaceCatalogSyncSummary {
   curatedApplied: boolean;
   hiddenNonFaceCount: number;
   shownFaceCount: number;
+  purgeApplied: boolean;
+  requirementsDeleted: number;
+  lineItemsDeleted: number;
+  constructionItemsDeleted: number;
+  priceBookDeleted: number;
+  priceBookArchived: number;
 }
+
+const collectReferencedPriceBookIds = async (models: any): Promise<Set<string>> => {
+  const usedIds = new Set<string>();
+  const addIds = (rows: any[], fields: string[]) => {
+    for (const r of rows || []) {
+      for (const f of fields) {
+        if (r?.[f]) usedIds.add(String(r[f]));
+      }
+    }
+  };
+
+  if (models.QuoteLineItem) {
+    const qRows = (await models.QuoteLineItem.findAll({
+      attributes: ["productId", "catalogItemId"],
+      raw: true
+    }).catch(() => [])) as any[];
+    addIds(qRows, ["productId", "catalogItemId"]);
+  }
+  if (models.InvoiceLineItem) {
+    const iRows = (await models.InvoiceLineItem.findAll({
+      attributes: ["productId"],
+      raw: true
+    }).catch(() => [])) as any[];
+    addIds(iRows, ["productId"]);
+  }
+  if (models.WorkOrderLineItem) {
+    const wRows = (await models.WorkOrderLineItem.findAll({
+      attributes: ["priceBookEntryId"],
+      raw: true
+    }).catch(() => [])) as any[];
+    addIds(wRows, ["priceBookEntryId"]);
+  }
+  if (models.FulfillmentItem) {
+    const fRows = (await models.FulfillmentItem.findAll({
+      attributes: ["productServiceId"],
+      raw: true
+    }).catch(() => [])) as any[];
+    addIds(fRows, ["productServiceId"]);
+  }
+  if (models.BundleItem) {
+    const bRows = (await models.BundleItem.findAll({
+      attributes: ["productId"],
+      raw: true
+    }).catch(() => [])) as any[];
+    addIds(bRows, ["productId"]);
+  }
+
+  return usedIds;
+};
 
 /**
  * Ensures all 11 FACE Industrial Service divisions (Requirements), 51 LineItems,
  * and 51 PriceBookEntries (LI-001..LI-051) exist in the active database (SQLite or PostgreSQL),
- * and runs one-time storefront curation so public /catalog and campaign storefronts display
- * FACE Industrial Services cleanly instead of legacy NEX-* SaaS demos or internal construction BOMs.
+ * purges unneeded generic Construction/SaaS Master Data (archiving only FK-referenced historical PriceBook rows),
+ * and runs one-time storefront curation so public /catalog and Master Data contain only clean FACE services.
  */
 export async function ensureFaceStorefrontCatalogSynced(options?: {
   forceCuration?: boolean;
+  forcePurge?: boolean;
 }): Promise<FaceCatalogSyncSummary> {
   const models: any = sequelize.models || {};
   const summary: FaceCatalogSyncSummary = {
@@ -40,7 +98,13 @@ export async function ensureFaceStorefrontCatalogSynced(options?: {
     priceBookNamesFixed: 0,
     curatedApplied: false,
     hiddenNonFaceCount: 0,
-    shownFaceCount: 0
+    shownFaceCount: 0,
+    purgeApplied: false,
+    requirementsDeleted: 0,
+    lineItemsDeleted: 0,
+    constructionItemsDeleted: 0,
+    priceBookDeleted: 0,
+    priceBookArchived: 0
   };
 
   if (!models.PriceBookEntry) {
@@ -117,7 +181,6 @@ export async function ensureFaceStorefrontCatalogSynced(options?: {
       });
       summary.priceBookCreated++;
     } else if (existingPbe.name === pbSeed.legacyTruncatedName && existingPbe.name !== pbSeed.name) {
-      // Upgrade previously truncated/redundant "SubCat - Desc.slice(0,70)" names to full readable titles
       const existingSeg = parsePriceBookSegmentPricing(existingPbe.segmentPricing);
       const mergedSeg = {
         ...pbSeed.segmentPricing,
@@ -131,8 +194,119 @@ export async function ensureFaceStorefrontCatalogSynced(options?: {
     }
   }
 
-  // 4. One-time storefront curation so public /catalog displays only FACE Industrial Services
-  // (admin toggles in Price Book -> Storefront Categories are respected after initial curation)
+  // 4. One-time safe purge of unneeded non-FACE Master Data (Construction BOM & NEX-* SaaS demos)
+  let alreadyPurged = false;
+  if (models.WorkspaceSetting && !options?.forcePurge) {
+    const purgeMarker = (await models.WorkspaceSetting.findOne({
+      where: { key: STOREFRONT_FACE_PURGE_KEY }
+    }).catch(() => null)) as any;
+    alreadyPurged = Boolean(purgeMarker?.value);
+  }
+
+  if (!alreadyPurged) {
+    const keptReqIds = Array.from(reqIdByName.values());
+    const keptReqIdSet = new Set<string>(keptReqIds);
+
+    let keptLineItemIds: string[] = [];
+    if (models.LineItem && keptReqIds.length > 0) {
+      const keptLis = (await models.LineItem.findAll({
+        where: { requirementId: { [Op.in]: keptReqIds } },
+        attributes: ["id"],
+        raw: true
+      }).catch(() => [])) as any[];
+      keptLineItemIds = keptLis.map((l: any) => String(l.id));
+    }
+
+    // 4a. Delete non-FACE ConstructionItems
+    if (models.ConstructionItem) {
+      const delCis = await models.ConstructionItem.destroy({
+        where:
+          keptLineItemIds.length > 0
+            ? { lineItemId: { [Op.notIn]: keptLineItemIds } }
+            : {}
+      }).catch(() => 0);
+      summary.constructionItemsDeleted = Number(delCis) || 0;
+    }
+
+    // 4b. Delete non-FACE LineItems
+    if (models.LineItem) {
+      const delLis = await models.LineItem.destroy({
+        where:
+          keptReqIds.length > 0
+            ? { requirementId: { [Op.notIn]: keptReqIds } }
+            : {}
+      }).catch(() => 0);
+      summary.lineItemsDeleted = Number(delLis) || 0;
+    }
+
+    // 4c. Delete non-FACE Requirements
+    if (models.Requirement) {
+      const allReqs = (await models.Requirement.findAll({
+        attributes: ["id"],
+        raw: true
+      }).catch(() => [])) as any[];
+      const nonFaceReqIds = allReqs
+        .map((r: any) => String(r.id))
+        .filter((id) => !keptReqIdSet.has(id));
+      if (nonFaceReqIds.length > 0) {
+        const delReqs = await models.Requirement.destroy({
+          where: { id: { [Op.in]: nonFaceReqIds } }
+        }).catch(() => 0);
+        summary.requirementsDeleted = Number(delReqs) || 0;
+      }
+    }
+
+    // 4d. Delete unreferenced non-FACE PriceBookEntries; soft-archive only FK-referenced legacy rows
+    const referencedPbeIds = await collectReferencedPriceBookIds(models);
+    const allPbes = (await models.PriceBookEntry.findAll()) as any[];
+    for (const row of allPbes) {
+      const sku = String(row.sku || "").trim().toUpperCase();
+      if (/^LI-\d+/i.test(sku)) continue;
+
+      if (!referencedPbeIds.has(String(row.id))) {
+        await row.destroy().catch(() => {});
+        summary.priceBookDeleted++;
+      } else {
+        const nextSegment = mergePriceBookStorefrontMeta(row.segmentPricing, {
+          isActive: false,
+          showOnStorefront: false
+        });
+        await row.update({ segmentPricing: nextSegment }).catch(() => {});
+        summary.priceBookArchived++;
+      }
+    }
+
+    if (models.WorkspaceSetting) {
+      const payload = JSON.stringify({
+        version: 1,
+        appliedAt: new Date().toISOString(),
+        requirementsDeleted: summary.requirementsDeleted,
+        lineItemsDeleted: summary.lineItemsDeleted,
+        constructionItemsDeleted: summary.constructionItemsDeleted,
+        priceBookDeleted: summary.priceBookDeleted,
+        priceBookArchived: summary.priceBookArchived
+      });
+      const existingMarker = (await models.WorkspaceSetting.findOne({
+        where: { key: STOREFRONT_FACE_PURGE_KEY }
+      }).catch(() => null)) as any;
+
+      if (existingMarker) {
+        await existingMarker.update({ value: payload });
+      } else {
+        await models.WorkspaceSetting.create({
+          id: crypto.randomUUID(),
+          key: STOREFRONT_FACE_PURGE_KEY,
+          value: payload,
+          description:
+            "Tracks one-time cleanup of unneeded Construction/SaaS Master Data while preserving historical FKs"
+        });
+      }
+    }
+
+    summary.purgeApplied = true;
+  }
+
+  // 5. Ensure FACE items stay visible on storefront initially (respecting admin overrides afterwards)
   let alreadyCurated = false;
   if (models.WorkspaceSetting && !options?.forceCuration) {
     const marker = (await models.WorkspaceSetting.findOne({
@@ -146,19 +320,24 @@ export async function ensureFaceStorefrontCatalogSynced(options?: {
     for (const row of allRows) {
       const sku = String(row.sku || "").trim().toUpperCase();
       const isFaceService = /^LI-\d+/i.test(sku);
-      const desiredShow = isFaceService;
       const currentMeta = extractPriceBookStorefrontMeta(row);
 
-      if (currentMeta.showOnStorefront !== desiredShow) {
-        const nextSegment = mergePriceBookStorefrontMeta(row.segmentPricing, {
-          showOnStorefront: desiredShow
-        });
-        await row.update({ segmentPricing: nextSegment });
-      }
-
       if (isFaceService) {
+        if (!currentMeta.showOnStorefront || !currentMeta.isActive) {
+          const nextSegment = mergePriceBookStorefrontMeta(row.segmentPricing, {
+            isActive: true,
+            showOnStorefront: true
+          });
+          await row.update({ segmentPricing: nextSegment });
+        }
         summary.shownFaceCount++;
       } else {
+        if (currentMeta.showOnStorefront) {
+          const nextSegment = mergePriceBookStorefrontMeta(row.segmentPricing, {
+            showOnStorefront: false
+          });
+          await row.update({ segmentPricing: nextSegment });
+        }
         summary.hiddenNonFaceCount++;
       }
     }

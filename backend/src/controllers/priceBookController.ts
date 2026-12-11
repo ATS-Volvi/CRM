@@ -4,7 +4,8 @@ import { Op } from "sequelize";
 import crypto from "crypto";
 import {
   extractPriceBookStorefrontMeta,
-  mergePriceBookStorefrontMeta
+  mergePriceBookStorefrontMeta,
+  parsePriceBookSegmentPricing
 } from "../utils/priceBookMeta";
 
 // Roles that can see internal cost and margin
@@ -34,22 +35,12 @@ function computeMargin(item: any) {
 // ──────────────────────────────────────────────────────────────
 export const getPriceBookEntries = async (req: Request, res: Response) => {
   try {
-    const { category, uom, isActive, search, storefront } = req.query;
+    const { category, uom, isActive, search, storefront, includeArchived } = req.query;
     const userRole: string = (req as any).user?.role || "sales_rep";
     const where: any = {};
 
     if (category && category !== "All Categories" && category !== "all") {
       where.category = category;
-    }
-    if (uom && uom !== "all") {
-      where.uom = uom;
-    }
-    if (sequelize.getDialect() !== "sqlite") {
-      if (isActive === "true") {
-        where.isActive = true;
-      } else if (isActive === "false") {
-        where.isActive = false;
-      }
     }
     if (search) {
       where[Op.or] = [
@@ -68,16 +59,25 @@ export const getPriceBookEntries = async (req: Request, res: Response) => {
     const mapped = items.map((i: any) => {
       const json = i.toJSON();
       const meta = extractPriceBookStorefrontMeta(json);
+      const seg = parsePriceBookSegmentPricing(json.segmentPricing);
       json.imageUrl = meta.imageUrl;
       json.showOnStorefront = meta.showOnStorefront;
+      json.isActive = meta.isActive;
+      if (!json.uom && seg.uom) json.uom = seg.uom;
       computeMargin(json);
       stripCostFields(json, userRole);
       return json;
     });
 
     const result = mapped.filter((json: any) => {
-      if (isActive === "true" && json.isActive === false) return false;
-      if (isActive === "false" && json.isActive !== false) return false;
+      if (isActive === "false") {
+        if (json.isActive !== false) return false;
+      } else if (includeArchived !== "true") {
+        if (json.isActive === false) return false;
+      }
+      if (uom && uom !== "all" && String(json.uom || "").toLowerCase() !== String(uom).toLowerCase()) {
+        return false;
+      }
       if (storefront === "true" && !json.showOnStorefront) return false;
       return true;
     });
@@ -93,13 +93,16 @@ export const getPriceBookEntries = async (req: Request, res: Response) => {
 // ──────────────────────────────────────────────────────────────
 export const getCatalogCategories = async (req: Request, res: Response) => {
   try {
-    const results = await sequelize.models.PriceBookEntry.findAll({
-      attributes: [[sequelize.fn("DISTINCT", sequelize.col("category")), "category"]],
-      where: { isActive: true },
+    const rows = (await sequelize.models.PriceBookEntry.findAll({
+      attributes: ["category", "segmentPricing"],
       raw: true,
-    });
-    const categories = (results as any[]).map((r: any) => r.category).filter(Boolean).sort();
-    res.json(categories);
+    })) as any[];
+    const catSet = new Set<string>();
+    for (const r of rows) {
+      if (extractPriceBookStorefrontMeta(r).isActive === false) continue;
+      if (r.category) catSet.add(String(r.category));
+    }
+    res.json(Array.from(catSet).sort());
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -110,13 +113,15 @@ export const getCatalogCategories = async (req: Request, res: Response) => {
 // ──────────────────────────────────────────────────────────────
 export const getCatalogUoms = async (req: Request, res: Response) => {
   try {
-    const results = await sequelize.models.PriceBookEntry.findAll({
-      attributes: [[sequelize.fn("DISTINCT", sequelize.col("uom")), "uom"]],
-      where: { isActive: true },
-      raw: true,
-    });
-    const uoms = (results as any[]).map((r: any) => r.uom).filter(Boolean).sort();
-    res.json(uoms);
+    const rows = (await sequelize.models.PriceBookEntry.findAll({ raw: true })) as any[];
+    const uomSet = new Set<string>();
+    for (const r of rows) {
+      if (extractPriceBookStorefrontMeta(r).isActive === false) continue;
+      const seg = parsePriceBookSegmentPricing(r.segmentPricing);
+      const u = r.uom || seg.uom;
+      if (u) uomSet.add(String(u));
+    }
+    res.json(Array.from(uomSet).sort());
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -214,12 +219,13 @@ export const updatePriceBookEntry = async (req: Request, res: Response) => {
     delete updateData.msrp;
     delete updateData.floor_price;
 
-    if (imageUrl !== undefined || showOnStorefront !== undefined) {
+    if (imageUrl !== undefined || showOnStorefront !== undefined || updateData.isActive !== undefined) {
       updateData.segmentPricing = mergePriceBookStorefrontMeta(
         updateData.segmentPricing !== undefined ? updateData.segmentPricing : (entry as any).segmentPricing,
         {
           imageUrl: imageUrl !== undefined ? imageUrl : undefined,
           showOnStorefront: showOnStorefront !== undefined ? Boolean(showOnStorefront) : undefined,
+          isActive: updateData.isActive !== undefined ? Boolean(updateData.isActive) : undefined,
         }
       );
     }
@@ -258,18 +264,30 @@ export const deletePriceBookEntry = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
 
-    // Check if used in any QuoteLineItem
-    const usageCount = await sequelize.models.QuoteLineItem.count({
-      where: { catalogItemId: String(id) },
+    // Check if used in any QuoteLineItem or InvoiceLineItem
+    const quoteUsageCount = await sequelize.models.QuoteLineItem.count({
+      where: {
+        [Op.or]: [{ catalogItemId: String(id) }, { productId: String(id) }],
+      },
     });
+    const invoiceUsageCount = sequelize.models.InvoiceLineItem
+      ? await sequelize.models.InvoiceLineItem.count({
+          where: { productId: String(id) },
+        }).catch(() => 0)
+      : 0;
+    const usageCount = quoteUsageCount + invoiceUsageCount;
 
     const entry = await sequelize.models.PriceBookEntry.findByPk(String(id));
     if (!entry) return res.status(404).json({ error: "Item not found" });
 
     if (usageCount > 0) {
-      // Soft delete — deactivate instead of destroy
-      await entry.update({ isActive: false });
-      return res.json({ message: "Item deactivated (used in existing quotes). Not permanently deleted.", softDeleted: true });
+      // Soft delete — deactivate safely so existing quotes/invoices keep intact references
+      const nextSegment = mergePriceBookStorefrontMeta((entry as any).segmentPricing, {
+        isActive: false,
+        showOnStorefront: false,
+      });
+      await entry.update({ segmentPricing: nextSegment });
+      return res.json({ message: "Item deactivated (used in existing quotes/invoices). Not permanently deleted.", softDeleted: true });
     }
 
     await entry.destroy();

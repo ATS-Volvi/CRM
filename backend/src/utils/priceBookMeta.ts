@@ -1,6 +1,7 @@
 export interface PriceBookStorefrontMeta {
   imageUrl: string | null;
   showOnStorefront: boolean;
+  isActive: boolean;
 }
 
 export const parsePriceBookSegmentPricing = (raw: any): Record<string, any> => {
@@ -23,16 +24,19 @@ export const extractPriceBookStorefrontMeta = (entry: any): PriceBookStorefrontM
   const meta = parsePriceBookSegmentPricing(entry?.segmentPricing);
   const rawImg = meta._imageUrl ?? entry?.imageUrl ?? null;
   const imageUrl = typeof rawImg === "string" && rawImg.trim() ? rawImg.trim() : null;
-  const showOnStorefront = meta._showOnStorefront !== false && entry?.showOnStorefront !== false;
+  const isActive = meta._isActive !== false && entry?.isActive !== false;
+  const showOnStorefront =
+    isActive && meta._showOnStorefront !== false && entry?.showOnStorefront !== false;
   return {
     imageUrl,
-    showOnStorefront
+    showOnStorefront,
+    isActive
   };
 };
 
 export const mergePriceBookStorefrontMeta = (
   existingRaw: any,
-  patch: { imageUrl?: string | null; showOnStorefront?: boolean }
+  patch: { imageUrl?: string | null; showOnStorefront?: boolean; isActive?: boolean }
 ): string => {
   const meta = parsePriceBookSegmentPricing(existingRaw);
   if (patch.imageUrl !== undefined) {
@@ -42,6 +46,9 @@ export const mergePriceBookStorefrontMeta = (
   }
   if (patch.showOnStorefront !== undefined) {
     meta._showOnStorefront = Boolean(patch.showOnStorefront);
+  }
+  if (patch.isActive !== undefined) {
+    meta._isActive = Boolean(patch.isActive);
   }
   return JSON.stringify(meta);
 };

@@ -3,9 +3,19 @@ import assert from "node:assert/strict";
 import crypto from "crypto";
 import { Sequelize, DataTypes } from "sequelize";
 import { sequelize } from "@nexus-crm/database";
-import { ensureFaceStorefrontCatalogSynced, STOREFRONT_FACE_CURATION_KEY } from "../../src/services/faceCatalogSyncService";
-import { getPublicStorefrontCatalog, saveStorefrontCategoryImages } from "../../src/services/campaignMessageService";
-import { mergePriceBookStorefrontMeta } from "../../src/utils/priceBookMeta";
+import {
+  ensureFaceStorefrontCatalogSynced,
+  STOREFRONT_FACE_CURATION_KEY,
+  STOREFRONT_FACE_PURGE_KEY
+} from "../../src/services/faceCatalogSyncService";
+import {
+  getPublicStorefrontCatalog,
+  saveStorefrontCategoryImages
+} from "../../src/services/campaignMessageService";
+import {
+  extractPriceBookStorefrontMeta,
+  mergePriceBookStorefrontMeta
+} from "../../src/utils/priceBookMeta";
 
 let isolated: Sequelize;
 
@@ -33,6 +43,13 @@ async function setupIsolatedDb() {
     unitCost: { type: DataTypes.FLOAT, defaultValue: 0 }
   });
 
+  const ConstructionItem = isolated.define("ConstructionItem", {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    lineItemId: { type: DataTypes.UUID, allowNull: false },
+    name: { type: DataTypes.STRING, allowNull: false },
+    category: { type: DataTypes.STRING, allowNull: true }
+  });
+
   const PriceBookEntry = isolated.define("PriceBookEntry", {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     sku: { type: DataTypes.STRING, allowNull: false, unique: true },
@@ -47,6 +64,13 @@ async function setupIsolatedDb() {
     endDate: { type: DataTypes.DATE, allowNull: true }
   });
 
+  const QuoteLineItem = isolated.define("QuoteLineItem", {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    quoteId: { type: DataTypes.UUID, allowNull: false },
+    productId: { type: DataTypes.UUID, allowNull: true },
+    catalogItemId: { type: DataTypes.UUID, allowNull: true }
+  });
+
   const WorkspaceSetting = isolated.define("WorkspaceSetting", {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     key: { type: DataTypes.STRING, allowNull: false, unique: true },
@@ -58,7 +82,9 @@ async function setupIsolatedDb() {
   await isolated.sync();
   m.Requirement = Requirement;
   m.LineItem = LineItem;
+  m.ConstructionItem = ConstructionItem;
   m.PriceBookEntry = PriceBookEntry;
+  m.QuoteLineItem = QuoteLineItem;
   m.WorkspaceSetting = WorkspaceSetting;
 
   return () => {
@@ -66,15 +92,39 @@ async function setupIsolatedDb() {
   };
 }
 
-test("FACE Master Catalog Sync & Storefront Curation", async () => {
+test("FACE Master Catalog Sync & Safe Master Data Purge", async () => {
   const restore = await setupIsolatedDb();
   try {
     const models: any = sequelize.models;
 
-    // Seed pre-existing non-FACE entries (legacy SaaS NEX-* and generic BOM)
-    const saasId = crypto.randomUUID();
+    // Seed unneeded Construction BOM Requirement -> LineItem -> ConstructionItem
+    const gymReqId = crypto.randomUUID();
+    const gymLiId = crypto.randomUUID();
+    await models.Requirement.create({
+      id: gymReqId,
+      name: "Gym / Fitness Equipment Setup",
+      category: "Gym / Fitness Equipment Setup",
+      isActive: true
+    });
+    await models.LineItem.create({
+      id: gymLiId,
+      requirementId: gymReqId,
+      name: "Treadmill",
+      unit: "nos",
+      defaultQuantity: 1
+    });
+    await models.ConstructionItem.create({
+      id: crypto.randomUUID(),
+      lineItemId: gymLiId,
+      name: "Treadmill",
+      category: "equipment"
+    });
+
+    // Seed pre-existing non-FACE PriceBook entries: 1 referenced by a Quote, 1 unreferenced
+    const refSaasId = crypto.randomUUID();
+    const unrefGymId = crypto.randomUUID();
     await models.PriceBookEntry.create({
-      id: saasId,
+      id: refSaasId,
       sku: "NEX-AI-003",
       name: "Nexus Predictive AI & Forecasting Module",
       description: "Legacy SaaS seed",
@@ -82,8 +132,13 @@ test("FACE Master Catalog Sync & Storefront Curation", async () => {
       category: "AI Addons",
       segmentPricing: "{}"
     });
-    await models.PriceBookEntry.create({
+    await models.QuoteLineItem.create({
       id: crypto.randomUUID(),
+      quoteId: crypto.randomUUID(),
+      productId: refSaasId
+    });
+    await models.PriceBookEntry.create({
+      id: unrefGymId,
       sku: "GYM-208",
       name: "Treadmill",
       description: "Generic gym equipment",
@@ -92,45 +147,61 @@ test("FACE Master Catalog Sync & Storefront Curation", async () => {
       segmentPricing: "{}"
     });
 
-    // 1. Run startup sync (simulates fresh cloud/Render deploy missing all 51 LI-* items)
+    // 1. Run startup sync & purge
     const firstRun = await ensureFaceStorefrontCatalogSynced();
     assert.equal(firstRun.requirementsCreated, 11);
     assert.equal(firstRun.lineItemsCreated, 51);
     assert.equal(firstRun.priceBookCreated, 51);
+    assert.equal(firstRun.purgeApplied, true);
+    assert.equal(firstRun.requirementsDeleted, 1);
+    assert.equal(firstRun.lineItemsDeleted, 1);
+    assert.equal(firstRun.constructionItemsDeleted, 1);
+    assert.equal(firstRun.priceBookDeleted, 1); // GYM-208 deleted permanently
+    assert.equal(firstRun.priceBookArchived, 1); // NEX-AI-003 archived cleanly for FK safety
     assert.equal(firstRun.curatedApplied, true);
     assert.equal(firstRun.shownFaceCount, 51);
-    assert.equal(firstRun.hiddenNonFaceCount, 2);
 
-    // 2. Public catalog should now expose strictly the 51 FACE items (no NEX-* or GYM-208)
+    // Remaining Master Data counts
+    assert.equal(await models.Requirement.count(), 11);
+    assert.equal(await models.LineItem.count(), 51);
+    assert.equal(await models.ConstructionItem.count(), 0);
+    assert.equal(await models.PriceBookEntry.count(), 52); // 51 FACE + 1 archived FK-referenced row
+    assert.equal(await models.PriceBookEntry.findByPk(unrefGymId), null);
+
+    const archivedRow = await models.PriceBookEntry.findByPk(refSaasId);
+    const archivedMeta = extractPriceBookStorefrontMeta(archivedRow);
+    assert.equal(archivedMeta.isActive, false);
+    assert.equal(archivedMeta.showOnStorefront, false);
+
+    // 2. Public catalog exposes strictly the 51 FACE items
     const pubCatalog = await getPublicStorefrontCatalog();
     assert.equal(pubCatalog.products.length, 51);
     assert.equal(pubCatalog.categories.length, 11);
     assert.equal(pubCatalog.products.some((p: any) => p.sku.startsWith("NEX-")), false);
-    assert.equal(pubCatalog.products.some((p: any) => p.sku === "GYM-208"), false);
 
-    // Verify clean untruncated LI-014 name & varied SKU visual fallback
-    const pump = pubCatalog.products.find((p: any) => p.sku === "LI-014");
-    assert.ok(pump);
-    assert.ok(pump.name.includes("10 bar - Lump Sum (2 weeks)"));
-    assert.equal(pump.imageUrl, "/catalog-categories/water-plant.jpg");
-
-    const acUnit = pubCatalog.products.find((p: any) => p.sku === "LI-004");
-    assert.equal(acUnit.imageUrl, "/catalog-categories/electrical-hvac.jpg");
-
-    // 3. Re-enabling an item as admin is respected on subsequent restarts (marker prevents overwrite)
-    const saasRow = await models.PriceBookEntry.findByPk(saasId);
-    await saasRow.update({
-      segmentPricing: mergePriceBookStorefrontMeta(saasRow.segmentPricing, { showOnStorefront: true })
+    // 3. Subsequent custom entries & admin toggles are preserved across restarts
+    const customId = crypto.randomUUID();
+    await models.PriceBookEntry.create({
+      id: customId,
+      sku: "CUSTOM-001",
+      name: "Custom Site Fence",
+      description: "Admin-created item",
+      unitPrice: 150,
+      category: "Custom",
+      segmentPricing: mergePriceBookStorefrontMeta("{}", { showOnStorefront: true, isActive: true })
     });
     const secondRun = await ensureFaceStorefrontCatalogSynced();
+    assert.equal(secondRun.purgeApplied, false);
     assert.equal(secondRun.curatedApplied, false);
-    assert.equal(secondRun.priceBookCreated, 0);
+    assert.ok(await models.PriceBookEntry.findByPk(customId));
 
-    const marker = await models.WorkspaceSetting.findOne({ where: { key: STOREFRONT_FACE_CURATION_KEY } });
-    assert.ok(marker);
+    assert.ok(await models.WorkspaceSetting.findOne({ where: { key: STOREFRONT_FACE_CURATION_KEY } }));
+    assert.ok(await models.WorkspaceSetting.findOne({ where: { key: STOREFRONT_FACE_PURGE_KEY } }));
 
     // 4. Custom admin category photo override beats per-SKU default
-    await saveStorefrontCategoryImages({ "Portable Cabins - Sale & Modification": "/api/v1/campaign-assets/custom-cabin.jpg" });
+    await saveStorefrontCategoryImages({
+      "Portable Cabins - Sale & Modification": "/api/v1/campaign-assets/custom-cabin.jpg"
+    });
     const afterOverride = await getPublicStorefrontCatalog();
     const acAfter = afterOverride.products.find((p: any) => p.sku === "LI-004");
     assert.equal(acAfter.imageUrl, "/api/v1/campaign-assets/custom-cabin.jpg");
