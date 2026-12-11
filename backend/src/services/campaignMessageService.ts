@@ -826,7 +826,7 @@ const STOREFRONT_CATEGORY_IMAGES_KEY = "storefront_category_images";
 export const DEFAULT_STOREFRONT_CATEGORY_IMAGES: Record<string, string> = {
   "Portable Cabins / Site Cabins": "/catalog-categories/cabins.jpg",
   "Portable Cabins - Sale & Modification": "/catalog-categories/cabins.jpg",
-  "Camp Accommodation & Catering": "/catalog-categories/cabins.jpg",
+  "Camp Accommodation & Catering": "/catalog-categories/camp-compound.jpg",
   "Prefab Structures / Steel Sheds": "/catalog-categories/prefab-pavilion.jpg",
   "Landscaping & Gardening": "/catalog-categories/prefab-pavilion.jpg",
   "Event / Exhibition Stall Setup": "/catalog-categories/prefab-pavilion.jpg",
@@ -853,11 +853,11 @@ export const DEFAULT_STOREFRONT_CATEGORY_IMAGES: Record<string, string> = {
   "Plumbing & Sanitary": "/catalog-categories/water-plant.jpg",
   "Sewage & Vacuum Tanker Services": "/catalog-categories/water-plant.jpg",
   "Equipment & Vehicle Rental": "/catalog-categories/equipment-rental.jpg",
-  "Portable Toilets - Sale": "/catalog-categories/equipment-rental.jpg",
-  "Portable Toilets - Rental & Service": "/catalog-categories/equipment-rental.jpg",
+  "Portable Toilets - Sale": "/catalog-categories/prefab-pavilion.jpg",
+  "Portable Toilets - Rental & Service": "/catalog-categories/cabins.jpg",
   "Transportation & Mobilization": "/catalog-categories/civil-logistics.jpg",
   "Waste Management - General (Non-Hazardous)": "/catalog-categories/civil-logistics.jpg",
-  "Waste Management - Hazardous": "/catalog-categories/civil-logistics.jpg",
+  "Waste Management - Hazardous": "/catalog-categories/security-fire.jpg",
   "Warehouse Racking Systems": "/catalog-categories/civil-logistics.jpg",
   "Fabrication & Industrial Works": "/catalog-categories/fabrication.jpg",
   "Software Licensing": "/catalog-categories/enterprise-ops.jpg",
@@ -869,6 +869,27 @@ export const DEFAULT_STOREFRONT_CATEGORY_IMAGES: Record<string, string> = {
   "Mobile Addons": "/catalog-categories/enterprise-ops.jpg",
   Analytics: "/catalog-categories/enterprise-ops.jpg",
   Marketing: "/catalog-categories/enterprise-ops.jpg"
+};
+
+// Per-SKU visual defaults give distinct FACE service lines inside the same category
+// varied, relevant thumbnails unless overridden via per-item Image URL or custom category photo.
+export const DEFAULT_STOREFRONT_SKU_IMAGES: Record<string, string> = {
+  "LI-002": "/catalog-categories/electrical-hvac.jpg",
+  "LI-003": "/catalog-categories/interior-fitout.jpg",
+  "LI-004": "/catalog-categories/electrical-hvac.jpg",
+  "LI-007": "/catalog-categories/water-plant.jpg",
+  "LI-008": "/catalog-categories/water-plant.jpg",
+  "LI-013": "/catalog-categories/civil-logistics.jpg",
+  "LI-014": "/catalog-categories/water-plant.jpg",
+  "LI-020": "/catalog-categories/interior-fitout.jpg",
+  "LI-021": "/catalog-categories/interior-fitout.jpg",
+  "LI-022": "/catalog-categories/interior-fitout.jpg",
+  "LI-023": "/catalog-categories/interior-fitout.jpg",
+  "LI-024": "/catalog-categories/prefab-pavilion.jpg",
+  "LI-033": "/catalog-categories/civil-logistics.jpg",
+  "LI-035": "/catalog-categories/civil-logistics.jpg",
+  "LI-048": "/catalog-categories/cabins.jpg",
+  "LI-051": "/catalog-categories/equipment-rental.jpg"
 };
 
 const normalizeStorefrontCategoryImages = (raw: any): Record<string, string> => {
@@ -980,6 +1001,25 @@ export const saveStorefrontDefaultHeroConfig = async (
   return normalized;
 };
 
+const resolveStorefrontFallbackImage = (
+  entry: any,
+  categoryImages?: Record<string, string>
+): string | null => {
+  const category = String(entry?.category || "").trim();
+  const catResolved = resolveCategoryFallbackImage(category, categoryImages);
+  const catDefault = category ? DEFAULT_STOREFRONT_CATEGORY_IMAGES[category] || null : null;
+  const sku = String(entry?.sku || "").trim().toUpperCase();
+  const hasAdminCategoryOverride = Boolean(catResolved && catResolved !== catDefault);
+
+  if (hasAdminCategoryOverride) {
+    return catResolved;
+  }
+  if (sku && DEFAULT_STOREFRONT_SKU_IMAGES[sku]) {
+    return DEFAULT_STOREFRONT_SKU_IMAGES[sku];
+  }
+  return catResolved;
+};
+
 const toPublicCatalogDto = (
   entry: any,
   cfg?: PromotedProductConfig | null,
@@ -1001,7 +1041,7 @@ const toPublicCatalogDto = (
     name: String(entry.name || "Product"),
     description: sanitizePublicCatalogDescription(entry.description),
     category: String(entry.category || "General"),
-    imageUrl: meta.imageUrl || resolveCategoryFallbackImage(entry.category, categoryImages),
+    imageUrl: meta.imageUrl || resolveStorefrontFallbackImage(entry, categoryImages),
     unitPrice: basePrice,
     promoPrice,
     effectivePrice: promoPrice !== null ? promoPrice : basePrice,

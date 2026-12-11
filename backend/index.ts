@@ -83,6 +83,23 @@ const startServer = async () => {
     const { seedDefaultMessageTemplates } = require("./src/services/communicationService");
     await seedDefaultMessageTemplates();
 
+    // Ensure canonical FACE Industrial Services (11 divisions, 51 LI-* items) exist and storefront is curated
+    if (process.env.NODE_ENV !== "test") {
+      try {
+        const { ensureFaceStorefrontCatalogSynced } = require("./src/services/faceCatalogSyncService");
+        const syncResult = await ensureFaceStorefrontCatalogSynced();
+        if (
+          syncResult.priceBookCreated > 0 ||
+          syncResult.priceBookNamesFixed > 0 ||
+          syncResult.curatedApplied
+        ) {
+          console.log("[FACE Catalog Sync]", JSON.stringify(syncResult));
+        }
+      } catch (faceErr: any) {
+        console.warn("[STARTUP] FACE catalog sync warning:", faceErr?.message);
+      }
+    }
+
     // Recover any campaign sends interrupted during previous server shutdown
     const { recoverStuckCampaignSends, getCampaignWhatsAppConfig } = require("./src/services/campaignMessageService");
     await recoverStuckCampaignSends();

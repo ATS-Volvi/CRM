@@ -1197,7 +1197,9 @@ export default function PublicOfferConfirm() {
                     <div className="mt-4 pt-3.5 border-t border-neutral-200 flex items-center justify-between gap-3">
                       <div>
                         <div className="text-base font-bold text-neutral-950">
-                          {currency} {Number(p.effectivePrice || 0).toLocaleString()}
+                          {Number(p.effectivePrice || 0) > 0
+                            ? `${currency} ${Number(p.effectivePrice).toLocaleString()}`
+                            : "Price on Request"}
                         </div>
                         {hasDiscount && (
                           <div className="flex items-center gap-2 text-[11px] mt-0.5">
@@ -1398,11 +1400,19 @@ export default function PublicOfferConfirm() {
                           {product.name}
                         </div>
                         <div className="text-[11px] text-neutral-500 mt-0.5">
-                          {currency} {Number(product.effectivePrice).toLocaleString()} × {quantity} ={" "}
-                          <span className="font-bold text-neutral-900">
-                            {currency}{" "}
-                            {(Number(product.effectivePrice) * quantity).toLocaleString()}
-                          </span>
+                          {Number(product.effectivePrice || 0) > 0 ? (
+                            <>
+                              {currency} {Number(product.effectivePrice).toLocaleString()} × {quantity} ={" "}
+                              <span className="font-bold text-neutral-900">
+                                {currency}{" "}
+                                {(Number(product.effectivePrice) * quantity).toLocaleString()}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="font-bold text-neutral-900">
+                              Price on Request × {quantity}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -1540,7 +1550,11 @@ export default function PublicOfferConfirm() {
                   Estimated Total ({totalUnits} units)
                 </span>
                 <span className="text-base text-neutral-950">
-                  {currency} {estimatedTotal.toLocaleString()}
+                  {estimatedTotal > 0
+                    ? selectedEntries.some((s) => !(Number(s.product.effectivePrice) > 0))
+                      ? `${currency} ${estimatedTotal.toLocaleString()} + Custom Quote`
+                      : `${currency} ${estimatedTotal.toLocaleString()}`
+                    : "Price on Request"}
                 </span>
               </div>
               <button
