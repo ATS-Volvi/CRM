@@ -359,11 +359,12 @@ export const campaignsApi = {
   resumeCampaignMessage: async (
     campaignId: string,
     messageId: string,
-    confirm: boolean = true
+    confirm: boolean = true,
+    retryFailed: boolean = false
   ): Promise<{ message: string; recipientCount: number; status: string }> => {
     const res = await apiClient(`/api/v1/campaigns/${campaignId}/messages/${messageId}/resume`, {
       method: "POST",
-      body: JSON.stringify({ confirm })
+      body: JSON.stringify({ confirm, ...(retryFailed ? { retryFailed: true } : {}) })
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));

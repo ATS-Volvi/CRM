@@ -188,4 +188,39 @@ describe("Visual Poster Campaigns & Click Tracking", () => {
       if (fs.existsSync(dummyPath)) fs.unlinkSync(dummyPath);
     }
   });
+
+  it("resolves {{storefrontUrl}} and {{campaignCode}} in renderEmailForLead and upgrades /c/:code in test previews", () => {
+    const {
+      personalizePreviewLinksForTestEmail
+    } = require("../../src/services/campaignMessageService");
+
+    const rendered = renderEmailForLead(
+      `<html data-nexus-visual="true"><body><a href="{{storefrontUrl}}">Shop {{campaignCode}}</a><a href="http://localhost:5173/c/CABIN-26">Direct</a></body></html>`,
+      { id: "lead-9", firstName: "Nadia" },
+      "Cabin Drive",
+      "rcpt-777",
+      {
+        baseUrlOverride: "https://crm-k8g4.onrender.com",
+        frontendUrlOverride: "https://crm-k8g4.onrender.com",
+        campaignCode: "CABIN-26"
+      }
+    );
+
+    assert.ok(
+      rendered.includes(encodeURIComponent("https://crm-k8g4.onrender.com/c/CABIN-26")),
+      "Should resolve {{storefrontUrl}} to tracked campaign storefront URL"
+    );
+    assert.ok(rendered.includes("Shop CABIN-26"), "Should resolve {{campaignCode}} placeholder");
+
+    const previewOut = personalizePreviewLinksForTestEmail(
+      `<a href="https://crm-k8g4.onrender.com/c/CABIN-26" data-nexus-tag="Cabins">Open Storefront</a>`,
+      { id: "preview", firstName: "Alex", lastName: "Morgan", company: "Acme Corp" },
+      "preview@acme.com",
+      { id: "camp-9", code: "CABIN-26", name: "Cabin Drive" }
+    );
+    assert.ok(
+      previewOut.includes("https://crm-k8g4.onrender.com/offer/"),
+      "Test email preview should upgrade /c/:code to /offer/:token matching live click tracking"
+    );
+  });
 });

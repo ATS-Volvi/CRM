@@ -32,22 +32,26 @@ import {
   CampaignAudienceFilter,
   CampaignAudienceScope,
   AudiencePreviewResponse,
-  CampaignMessageConfig,
   CampaignSendModeResponse
 } from "../types/marketing";
 import { useAuth } from "../context/AuthContext";
-import { localDateTimeToUtcIso, utcIsoToLocalDisplay } from "../utils/campaignDateHelper";
+import {
+  localDateTimeToUtcIso,
+  utcIsoToLocalDisplay,
+  formatLocalDateTimeMin
+} from "../utils/campaignDateHelper";
 import {
   CampaignSendModeBanner,
   computeChannelSendMode
 } from "./CampaignSendModeBanner";
 import { WhatsAppTemplatePicker } from "./WhatsAppTemplatePicker";
-import { CampaignEmailBuilder } from "./CampaignEmailBuilder";
+import { CampaignEmailBuilder, validateCampaignEmailBodyHtml } from "./CampaignEmailBuilder";
 
 interface CampaignMessagesTabProps {
   campaignId: string;
   campaignName: string;
   campaignCode?: string;
+  currency?: string;
 }
 
 const AVAILABLE_STATUSES = [
@@ -60,14 +64,12 @@ const AVAILABLE_STATUSES = [
   "CLOSED_LOST"
 ];
 
-const PLACEHOLDERS = [
-  { tag: "{{firstName}}", label: "First Name" },
-  { tag: "{{lastName}}", label: "Last Name" },
-  { tag: "{{company}}", label: "Company" },
-  { tag: "{{campaignName}}", label: "Campaign Name" }
-];
-
-export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: CampaignMessagesTabProps) {
+export function CampaignMessagesTab({
+  campaignId,
+  campaignName,
+  campaignCode,
+  currency = "SAR"
+}: CampaignMessagesTabProps) {
   const queryClient = useQueryClient();
   const { user, token } = useAuth();
   const userRole = (user?.role || "").toLowerCase();
@@ -106,11 +108,11 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
 
   const [isSendConfirmOpen, setIsSendConfirmOpen] = useState(false);
   const [messageToSend, setMessageToSend] = useState<CampaignMessage | null>(null);
-  const [confirmInput, setConfirmInput] = useState("");
   const [isScheduling, setIsScheduling] = useState(false);
   const [scheduleDateTime, setScheduleDateTime] = useState("");
   const [liveConfirmed, setLiveConfirmed] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [bannerError, setBannerError] = useState<string | null>(null);
 
   const [messageToDelete, setMessageToDelete] = useState<CampaignMessage | null>(null);
   const [channelFilter, setChannelFilter] = useState<"ALL" | "EMAIL" | "WHATSAPP">("ALL");
@@ -138,10 +140,20 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
   const [formError, setFormError] = useState<string | null>(null);
   const [openSendAfterSave, setOpenSendAfterSave] = useState(false);
 
-  // Extract valid-looking emails from pasted text or CSV
+  // Extract valid-looking emails from pasted text or CSV (case-insensitive deduplication)
   const parsedManualEmails = useMemo(() => {
     const matches = formManualEmailsText.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [];
-    return Array.from(new Set(matches.map((e) => e.trim())));
+    const seen = new Set<string>();
+    const results: string[] = [];
+    for (const raw of matches) {
+      const trimmed = raw.trim();
+      const lower = trimmed.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        results.push(trimmed);
+      }
+    }
+    return results;
   }, [formManualEmailsText]);
 
   // Extract valid-looking phone numbers (8-15 digits matching backend isValidPhone, ignoring ISO dates)
@@ -183,8 +195,12 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
   const toggleEmailLiveMutation = useMutation({
     mutationFn: (live: boolean) => campaignsApi.updateCampaignSendMode(live),
     onSuccess: () => {
+      setBannerError(null);
       queryClient.invalidateQueries({ queryKey: ["campaigns-send-mode"] });
       queryClient.invalidateQueries({ queryKey: ["campaign-message-config", campaignId] });
+    },
+    onError: (err: any) => {
+      setBannerError(err?.message || "Failed to update email delivery mode");
     }
   });
 
@@ -196,26 +212,21 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
   const { data: allCampaignsData } = useQuery({
     queryKey: ["campaigns-list-for-audience"],
     queryFn: () => campaignsApi.getCampaigns({ limit: 100 }),
-    staleTime: 60000
+    staleTime: 60000,
+    enabled: Boolean(token)
   });
   const otherCampaigns = useMemo(() => {
     const list = allCampaignsData?.data || [];
     return list.filter((c: Campaign) => c.id !== campaignId);
   }, [allCampaignsData, campaignId]);
 
-  // Query: Safety config (legacy endpoint)
-  const { data: config } = useQuery<CampaignMessageConfig>({
-    queryKey: ["campaign-message-config", campaignId],
-    queryFn: () => campaignsApi.getCampaignMessageConfig(campaignId),
-    staleTime: 60000
-  });
-
   // Query: Send-mode visibility (Feature 3 endpoint)
   const { data: sendModeData } = useQuery<CampaignSendModeResponse>({
     queryKey: ["campaigns-send-mode"],
     queryFn: () => campaignsApi.getCampaignSendMode(),
     staleTime: 30000,
-    retry: 1
+    retry: 1,
+    enabled: Boolean(token)
   });
 
   // Query: Messages list with auto-polling when SENDING
@@ -226,6 +237,7 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
   } = useQuery<CampaignMessage[]>({
     queryKey: ["campaign-messages", campaignId],
     queryFn: () => campaignsApi.getCampaignMessages(campaignId),
+    enabled: Boolean(canManage && token),
     refetchInterval: (query) => {
       const msgs = query.state.data;
       if (Array.isArray(msgs) && msgs.some((m) => m.status === "SENDING")) {
@@ -349,25 +361,6 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
     setIsModalOpen(true);
   };
 
-  // Insert placeholder tag into form body or active template variable
-  const handleInsertTag = (tag: string) => {
-    if (formChannel === "WHATSAPP") {
-      // Append to last variable value
-      setFormTemplateVariables((prev) => {
-        if (prev.length === 0) return [{ key: "1", value: tag }];
-        const updated = [...prev];
-        const lastIdx = updated.length - 1;
-        updated[lastIdx] = {
-          ...updated[lastIdx],
-          value: updated[lastIdx].value ? `${updated[lastIdx].value} ${tag}` : tag
-        };
-        return updated;
-      });
-    } else {
-      setFormBodyHtml((prev) => prev + " " + tag);
-    }
-  };
-
   const buildAudienceFilterObj = (): CampaignAudienceFilter => {
     if (formChannel === "WHATSAPP") {
       if (formAudienceScope === "SPECIFIC_LEADS") {
@@ -484,7 +477,6 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
         const msgObj: CampaignMessage | null = savedMsg?.campaignMessage || savedMsg?.data || savedMsg || null;
         if (msgObj && msgObj.id) {
           setMessageToSend(msgObj);
-          setConfirmInput("SEND");
           setSendError(null);
           setIsScheduling(false);
           setScheduleDateTime("");
@@ -529,7 +521,6 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
       queryClient.invalidateQueries({ queryKey: ["campaign-messages", campaignId] });
       setIsSendConfirmOpen(false);
       setMessageToSend(null);
-      setConfirmInput("");
       setIsScheduling(false);
       setScheduleDateTime("");
       setSendError(null);
@@ -546,20 +537,21 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
       queryClient.invalidateQueries({ queryKey: ["campaign-messages", campaignId] });
     },
     onError: (err: any) => {
-      alert(err.message || "Failed to unschedule message");
+      setBannerError(err.message || "Failed to unschedule message");
     }
   });
 
-  // Resume Send Mutation
+  // Resume / Retry Failed Send Mutation
   const resumeMutation = useMutation({
-    mutationFn: async (msgId: string) => {
-      return campaignsApi.resumeCampaignMessage(campaignId, msgId, true);
+    mutationFn: async ({ msgId, retryFailed }: { msgId: string; retryFailed?: boolean }) => {
+      return campaignsApi.resumeCampaignMessage(campaignId, msgId, true, Boolean(retryFailed));
     },
     onSuccess: () => {
+      setBannerError(null);
       queryClient.invalidateQueries({ queryKey: ["campaign-messages", campaignId] });
     },
     onError: (err: any) => {
-      alert(err.message || "Failed to resume message send");
+      setBannerError(err.message || "Failed to resume message send");
     }
   });
 
@@ -680,6 +672,22 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
           </button>
         )}
       </div>
+
+      {bannerError && (
+        <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{bannerError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setBannerError(null)}
+            className="text-rose-500 hover:text-rose-700 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* ── HEADER & ACTIONS ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
@@ -938,55 +946,103 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
                   </div>
 
                   {canManage && (
-                    <div className="flex items-center gap-2">
-                      {(msg.status === "DRAFT" || msg.status === "SCHEDULED") && (
+                    <div className="flex items-center flex-wrap gap-2">
+                      {(msg.status === "DRAFT" ||
+                        msg.status === "SCHEDULED" ||
+                        msg.status === "PARTIAL" ||
+                        msg.status === "FAILED") && (
+                        <button
+                          onClick={() => handleOpenEdit(msg)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                      )}
+
+                      {msg.status === "SCHEDULED" && (
                         <>
                           <button
-                            onClick={() => handleOpenEdit(msg)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
+                            onClick={() => unscheduleMutation.mutate(msg.id)}
+                            disabled={unscheduleMutation.isPending}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-xs font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-100 cursor-pointer"
                           >
-                            <Edit2 className="w-3.5 h-3.5" />
-                            <span>Edit</span>
+                            <Clock className="w-3.5 h-3.5 text-amber-600" />
+                            <span>Unschedule</span>
                           </button>
-
-                          {msg.status === "SCHEDULED" ? (
-                            <button
-                              onClick={() => unscheduleMutation.mutate(msg.id)}
-                              disabled={unscheduleMutation.isPending}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-xs font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-100 cursor-pointer"
-                            >
-                              <Clock className="w-3.5 h-3.5 text-amber-600" />
-                              <span>Unschedule</span>
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => {
-                                setMessageToSend(msg);
-                                setConfirmInput("");
-                                setIsScheduling(false);
-                                setScheduleDateTime("");
-                                setSendError(null);
-                                setLiveConfirmed(false);
-                                setIsSendConfirmOpen(true);
-                              }}
-                              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer"
-                            >
-                              <Send className="w-3.5 h-3.5" />
-                              <span>Send Broadcast</span>
-                            </button>
-                          )}
+                          <button
+                            onClick={() => {
+                              setMessageToSend(msg);
+                              setIsScheduling(false);
+                              setScheduleDateTime("");
+                              setSendError(null);
+                              setLiveConfirmed(false);
+                              setIsSendConfirmOpen(true);
+                            }}
+                            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            <span>Send Now</span>
+                          </button>
+                          <button
+                            onClick={() => cancelMutation.mutate(msg.id)}
+                            disabled={cancelMutation.isPending}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 text-xs font-bold cursor-pointer"
+                          >
+                            <Ban className="w-3.5 h-3.5" />
+                            <span>Cancel</span>
+                          </button>
                         </>
                       )}
 
-                      {(msg.status === "PARTIAL" || msg.status === "FAILED") && (
+                      {msg.status === "DRAFT" && (
                         <button
-                          onClick={() => resumeMutation.mutate(msg.id)}
-                          disabled={resumeMutation.isPending}
-                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                          onClick={() => {
+                            if ((msg.channel || "EMAIL").toUpperCase() === "EMAIL") {
+                              const emailErr = validateCampaignEmailBodyHtml(msg.bodyHtml || "");
+                              if (emailErr) {
+                                setBannerError(`${msg.name}: ${emailErr} Click Edit to fix.`);
+                                return;
+                              }
+                            }
+                            setBannerError(null);
+                            setMessageToSend(msg);
+                            setIsScheduling(false);
+                            setScheduleDateTime("");
+                            setSendError(null);
+                            setLiveConfirmed(false);
+                            setIsSendConfirmOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer"
                         >
-                          <RefreshCw className={`w-3.5 h-3.5 ${resumeMutation.isPending ? "animate-spin" : ""}`} />
-                          <span>Resume Send</span>
+                          <Send className="w-3.5 h-3.5" />
+                          <span>Send Broadcast</span>
                         </button>
+                      )}
+
+                      {(msg.status === "PARTIAL" || msg.status === "FAILED") && (
+                        <>
+                          {(stats.queued > 0 || stats.failed === 0) && (
+                            <button
+                              onClick={() => resumeMutation.mutate({ msgId: msg.id, retryFailed: false })}
+                              disabled={resumeMutation.isPending}
+                              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                            >
+                              <RefreshCw className={`w-3.5 h-3.5 ${resumeMutation.isPending ? "animate-spin" : ""}`} />
+                              <span>{msg.status === "FAILED" ? "Retry Failed" : "Resume Send"}</span>
+                            </button>
+                          )}
+                          {stats.failed > 0 && (
+                            <button
+                              onClick={() => resumeMutation.mutate({ msgId: msg.id, retryFailed: true })}
+                              disabled={resumeMutation.isPending}
+                              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                            >
+                              <RefreshCw className={`w-3.5 h-3.5 ${resumeMutation.isPending ? "animate-spin" : ""}`} />
+                              <span>Retry Failed ({stats.failed})</span>
+                            </button>
+                          )}
+                        </>
                       )}
 
                       {msg.status === "SENDING" && (
@@ -1158,11 +1214,12 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
                     campaignId={campaignId}
                     campaignName={campaignName}
                     campaignCode={campaignCode}
+                    currency={currency}
                     subject={formSubject}
                     bodyHtml={formBodyHtml}
                     onChangeBodyHtml={setFormBodyHtml}
                     defaultTestEmail={user?.email || ""}
-                    whatsappNumber={sendModeData?.whatsappBusinessNumber || sendModeData?.whatsapp?.businessNumber}
+                    whatsappNumber={sendModeData?.whatsappBusinessNumber}
                     token={token}
                   />
                 </div>
@@ -1497,7 +1554,7 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
                 </div>
 
                 {/* Also include leads from campaigns */}
-                {(formChannel === "WHATSAPP" || formAudienceScope === "CAMPAIGN") && otherCampaigns.length > 0 && (
+                {formAudienceScope === "CAMPAIGN" && otherCampaigns.length > 0 && (
                   <div className="space-y-1.5 pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
                     <span className="font-semibold text-slate-600 dark:text-slate-400 text-[11px] block">
                       Also include leads from campaigns:
@@ -1650,6 +1707,14 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
                   (formChannel === "WHATSAPP" ? !formTemplateSid : !formSubject || !formBodyHtml)
                 }
                 onClick={() => {
+                  if (formChannel === "EMAIL") {
+                    const emailErr = validateCampaignEmailBodyHtml(formBodyHtml);
+                    if (emailErr) {
+                      setFormError(emailErr);
+                      return;
+                    }
+                  }
+                  setFormError(null);
                   setOpenSendAfterSave(true);
                   saveMutation.mutate();
                 }}
@@ -1736,7 +1801,7 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
                   <input
                     type="datetime-local"
                     value={scheduleDateTime}
-                    min={new Date(Date.now() + 60000).toISOString().slice(0, 16)}
+                    min={formatLocalDateTimeMin(60000)}
                     onChange={(e) => setScheduleDateTime(e.target.value)}
                     className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs bg-white dark:bg-slate-900"
                   />
@@ -2081,6 +2146,31 @@ export function CampaignMessagesTab({ campaignId, campaignName, campaignCode }: 
                     })}
                   </tbody>
                 </table>
+                {recipientsData.total > 20 && (
+                  <div className="flex items-center justify-between px-3 py-2 bg-slate-50 dark:bg-slate-800/70 border-t border-slate-200 dark:border-slate-800 text-[11px]">
+                    <span className="text-slate-500">
+                      Showing page {recipientsPage} of {Math.max(1, Math.ceil(recipientsData.total / 20))} ({recipientsData.total} total)
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={recipientsPage <= 1}
+                        onClick={() => setRecipientsPage((p) => Math.max(1, p - 1))}
+                        className="px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold disabled:opacity-40 cursor-pointer"
+                      >
+                        Prev
+                      </button>
+                      <button
+                        type="button"
+                        disabled={recipientsPage >= Math.ceil(recipientsData.total / 20)}
+                        onClick={() => setRecipientsPage((p) => p + 1)}
+                        className="px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold disabled:opacity-40 cursor-pointer"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="p-8 text-center text-slate-400 text-xs bg-slate-50 dark:bg-slate-800 rounded-xl">

@@ -18,6 +18,7 @@ import {
   getCampaignEmailLogoAttachments,
   resolveEffectivePublicUrls,
   rewriteLocalhostUrl,
+  buildCampaignStorefrontPublicUrl,
   getPublicOfferDetails,
   confirmPublicOfferInterest,
   getPublicStorefrontCatalog,
@@ -613,7 +614,13 @@ export const resumeCampaignMessage = async (req: Request, res: Response) => {
     }
 
     const { resumeMessageSend } = require("../services/campaignMessageService");
-    const result = await resumeMessageSend(campaignId, messageId, { confirm: true });
+    const { backendBaseUrl, frontendBaseUrl } = resolveEffectivePublicUrls(req);
+    const result = await resumeMessageSend(campaignId, messageId, {
+      confirm: true,
+      retryFailed: Boolean(req.body?.retryFailed),
+      baseUrlOverride: backendBaseUrl,
+      frontendUrlOverride: frontendBaseUrl
+    });
     res.status(202).json({
       message: "Resuming send delivery",
       ...result
@@ -888,18 +895,29 @@ export const sendTestCampaignEmail = async (req: Request, res: Response) => {
 
     const campaign = (await sequelize.models.Campaign.findByPk(campaignId)) as any;
     const campaignName = campaign?.name || "Campaign Preview";
+    const campaignCode = campaign?.code ? String(campaign.code).trim() : undefined;
     const sampleLead = {
       id: "preview",
       firstName: "Alex",
       lastName: "Morgan",
-      company: "Acme Corp"
+      company: "Acme Corp",
+      email: cleanEmail
     };
 
     const { backendBaseUrl, frontendBaseUrl } = resolveEffectivePublicUrls(req);
-    const renderedSubject = `[TEST] ${renderEmailSubjectForLead(String(subject), sampleLead, campaignName)}`;
+    const storefrontUrl = buildCampaignStorefrontPublicUrl(campaignCode || campaignId, frontendBaseUrl);
+    const renderedSubject = `[TEST] ${renderEmailSubjectForLead(
+      String(subject),
+      sampleLead,
+      campaignName,
+      undefined,
+      { campaignCode }
+    )}`;
     let renderedHtml = renderEmailForLead(String(bodyHtml), sampleLead, campaignName, "", {
       baseUrlOverride: backendBaseUrl,
-      frontendUrlOverride: frontendBaseUrl
+      frontendUrlOverride: frontendBaseUrl,
+      campaignCode,
+      storefrontUrl
     });
     renderedHtml = personalizePreviewLinksForTestEmail(
       renderedHtml,

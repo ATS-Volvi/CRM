@@ -77,7 +77,8 @@ import {
 } from "../../../backend/src/controllers/leadController";
 import {
   localDateTimeToUtcIso,
-  utcIsoToLocalDisplay
+  utcIsoToLocalDisplay,
+  formatLocalDateTimeMin
 } from "../utils/campaignDateHelper";
 import { sequelize } from "@nexus-crm/database";
 
@@ -1027,6 +1028,40 @@ describe("Phase B: Campaign Email Execution & Safety Engine (Real Service Implem
       expect(statusCode).toBe(200);
       expect(jsonResponse.message).toBe("Message unscheduled successfully");
       expect(jsonResponse.campaignMessage.status).toBe("DRAFT");
+    });
+
+    test("resumeMessageSend retries FAILED recipients only when retryFailed: true", async () => {
+      const msgMock = {
+        id: "msg-failed-retry",
+        campaignId: "camp-1",
+        status: "FAILED",
+        save: jest.fn().mockResolvedValue(true)
+      };
+
+      (sequelize.models.CampaignMessage.findOne as jest.Mock).mockResolvedValueOnce(msgMock);
+      (sequelize.models.Campaign.findByPk as jest.Mock).mockResolvedValueOnce({
+        id: "camp-1",
+        name: "Enterprise Q4"
+      });
+      (sequelize.models.CampaignRecipient.update as jest.Mock).mockResolvedValue([2]);
+      (sequelize.models.CampaignRecipient.count as jest.Mock).mockResolvedValueOnce(2);
+
+      const result = await resumeMessageSend("camp-1", "msg-failed-retry", {
+        confirm: true,
+        retryFailed: true
+      });
+
+      expect(sequelize.models.CampaignRecipient.update).toHaveBeenCalledWith(
+        { status: "QUEUED", error: null },
+        { where: { campaignMessageId: "msg-failed-retry", status: "FAILED" } }
+      );
+      expect(result.recipientCount).toBe(2);
+      expect(result.status).toBe("SENDING");
+    });
+
+    test("formatLocalDateTimeMin formats YYYY-MM-DDTHH:mm in local timezone", () => {
+      const minStr = formatLocalDateTimeMin(60000);
+      expect(minStr).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
     });
   });
 });

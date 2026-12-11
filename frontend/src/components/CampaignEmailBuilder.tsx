@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import { campaignsApi } from "../api/marketing";
 import { apiClient } from "../lib/apiClient";
-import { buildTrackedCampaignUrl } from "../utils/campaignTrackingUrl";
+import { buildTrackedCampaignUrl, DEFAULT_PUBLIC_QUOTE_URL } from "../utils/campaignTrackingUrl";
 
 export type BuilderThemeId = "dark_promo" | "clean_corporate" | "brand_emerald";
 
@@ -92,6 +92,7 @@ interface CampaignEmailBuilderProps {
   campaignId: string;
   campaignName: string;
   campaignCode?: string;
+  currency?: string;
   subject: string;
   bodyHtml: string;
   onChangeBodyHtml: (html: string) => void;
@@ -174,8 +175,10 @@ const BUTTON_PRESETS = [
 
 const PLACEHOLDERS = [
   { tag: "{{firstName}}", label: "First Name" },
+  { tag: "{{lastName}}", label: "Last Name" },
   { tag: "{{company}}", label: "Company" },
-  { tag: "{{campaignName}}", label: "Campaign" }
+  { tag: "{{campaignName}}", label: "Campaign" },
+  { tag: "{{storefrontUrl}}", label: "Storefront Link" }
 ];
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -220,6 +223,32 @@ const decodeState = (html: string): EmailBuilderState | null => {
   } catch {
     return null;
   }
+};
+
+export const validateCampaignEmailBodyHtml = (html: string): string | null => {
+  const decoded = decodeState(html);
+  if (!decoded) return null;
+
+  const hasEmptyPoster = decoded.blocks.some(
+    (b) => b.type === "poster" && !String(b.imageUrl || "").trim()
+  );
+  if (hasEmptyPoster) {
+    return "Upload or generate a poster image (or remove the blank poster block) before sending.";
+  }
+
+  const firstPosterHref = decoded.blocks
+    .filter((b): b is Extract<EmailBuilderBlock, { type: "poster" }> => b.type === "poster")
+    .map((b) => normalizeUrl(b.clickUrl))
+    .find(Boolean);
+
+  const hasDeadButton = decoded.blocks.some(
+    (b) => b.type === "button" && !normalizeUrl(b.url) && !firstPosterHref
+  );
+  if (hasDeadButton) {
+    return "Set a destination URL on every CTA button before sending.";
+  }
+
+  return null;
 };
 
 const normalizeUrl = (url: string): string => {
@@ -300,7 +329,7 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
               <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td align="center" style="border-radius: 8px; background-color: ${safeBtnBg}; background-image: linear-gradient(${safeBtnBg}, ${safeBtnBg});">
-                    <a class="nexus-cta-btn" href="${escapeHtml(safeHref)}" data-nexus-tag="${safeLabel}" target="_blank" style="display: inline-block; padding: 14px 34px; font-family: Arial, Helvetica, sans-serif; font-size: 15px; font-weight: 700; color: ${safeBtnText}; text-decoration: none; border-radius: 8px; letter-spacing: 0.3px;">
+                    <a class="nexus-cta-btn" href="${escapeHtml(safeHref)}" data-nexus-tag="${safeLabel}" target="_blank" style="display: inline-block; padding: 14px 34px; mso-padding-alt: 14px 34px; font-family: Arial, Helvetica, sans-serif; font-size: 15px; font-weight: 700; color: ${safeBtnText}; text-decoration: none; border-radius: 8px; letter-spacing: 0.3px;">
                       ${safeLabel}
                     </a>
                   </td>
@@ -376,6 +405,10 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${theme.outerBg};margin:0;padding:0;">
     <tr>
       <td class="nexus-outer-td" align="center" style="padding: ${outerPadding};">
+        <!--[if mso]>
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center">
+        <tr><td style="background-color:${theme.cardBg};">
+        <![endif]-->
         <table class="nexus-card-table" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background-color:${theme.cardBg};border-radius:${cardRadius};border:1px solid ${theme.dividerColor};box-shadow:0 6px 24px rgba(15,23,42,0.12);overflow:hidden;">
           ${logoHeaderRow}
           ${blockRows}
@@ -390,6 +423,9 @@ export const compileVisualEmailHtml = (state: EmailBuilderState): string => {
             </td>
           </tr>
         </table>
+        <!--[if mso]>
+        </td></tr></table>
+        <![endif]-->
       </td>
     </tr>
   </table>
@@ -403,13 +439,22 @@ const getDefaultCrmQuoteBase = (): string =>
 const getDefaultCxOfferBase = (): string =>
   typeof window !== "undefined" ? `${window.location.origin}/offer` : "/offer";
 
+const getDefaultCampaignStorefrontBase = (campaignCode?: string): string => {
+  const origin =
+    typeof window !== "undefined" && window.location?.origin
+      ? window.location.origin
+      : "http://localhost:5173";
+  const cleanCode = String(campaignCode || "").trim();
+  return cleanCode ? `${origin}/c/${encodeURIComponent(cleanCode)}` : `${origin}/catalog`;
+};
+
 const createDefaultBuilderState = (campaignName: string, campaignCode?: string): EmailBuilderState => {
   const slug = (campaignCode || campaignName || "campaign").trim();
   const defaultDestination = buildTrackedCampaignUrl(
     slug,
     "email",
     "newsletter",
-    getDefaultCrmQuoteBase()
+    getDefaultCampaignStorefrontBase(campaignCode || campaignName)
   );
   return {
     theme: "dark_promo",
@@ -449,6 +494,7 @@ export function CampaignEmailBuilder({
   campaignId,
   campaignName,
   campaignCode,
+  currency = "SAR",
   subject,
   bodyHtml,
   onChangeBodyHtml,
@@ -460,6 +506,8 @@ export function CampaignEmailBuilder({
   const isLegacyRawHtml = Boolean(bodyHtml && bodyHtml.trim() && !initialDecoded);
 
   const [mode, setMode] = useState<"VISUAL" | "HTML">(isLegacyRawHtml ? "HTML" : "VISUAL");
+  const [hasRawHtmlEdits, setHasRawHtmlEdits] = useState(false);
+  const [pendingModeSwitchConfirm, setPendingModeSwitchConfirm] = useState(false);
   const [builderState, setBuilderState] = useState<EmailBuilderState>(
     () => initialDecoded || createDefaultBuilderState(campaignName, campaignCode)
   );
@@ -561,6 +609,8 @@ export function CampaignEmailBuilder({
     }));
   };
 
+  const cleanWaDigits = String(whatsappNumber || "").replace(/\D/g, "");
+
   const buildDestinationPreset = (
     kind: "face_quote" | "crm_quote" | "cx_offer" | "campaign_storefront" | "whatsapp",
     tag?: string
@@ -569,17 +619,12 @@ export function CampaignEmailBuilder({
     const cleanTag = (tag || "").trim();
 
     if (kind === "whatsapp") {
-      const cleanDigits = String(whatsappNumber || "").replace(/\D/g, "");
+      if (!cleanWaDigits) return "";
       const greeting = cleanTag
         ? `Hi FACE team, I saw your "${campaignName || "Email"}" poster on ${cleanTag} and would like a quote.`
         : `Hi FACE team, I saw your "${campaignName || "Email"}" poster and would like a quote.`;
-      return `https://wa.me/${cleanDigits}?text=${encodeURIComponent(greeting)}`;
+      return `https://wa.me/${cleanWaDigits}?text=${encodeURIComponent(greeting)}`;
     }
-
-    const origin =
-      typeof window !== "undefined" && window.location?.origin
-        ? window.location.origin
-        : "http://localhost:5173";
 
     const base =
       kind === "crm_quote"
@@ -587,8 +632,8 @@ export function CampaignEmailBuilder({
         : kind === "cx_offer"
         ? getDefaultCxOfferBase()
         : kind === "campaign_storefront"
-        ? `${origin}/c/${encodeURIComponent(codeOrSlug)}`
-        : "https://face-website-fawn.vercel.app/quote.html";
+        ? getDefaultCampaignStorefrontBase(codeOrSlug)
+        : DEFAULT_PUBLIC_QUOTE_URL;
 
     let url = buildTrackedCampaignUrl(codeOrSlug, "email", "newsletter", base);
     if (cleanTag) {
@@ -605,7 +650,7 @@ export function CampaignEmailBuilder({
         id: uid(),
         type: "poster",
         imageUrl: "",
-        clickUrl: buildDestinationPreset("crm_quote"),
+        clickUrl: buildDestinationPreset("campaign_storefront"),
         altText: "Campaign Poster Slice",
         interestTag: "",
         fullBleed: true
@@ -613,7 +658,14 @@ export function CampaignEmailBuilder({
     } else if (type === "text") {
       newBlock = { id: uid(), type: "text", heading: "", body: "Add your offer details here...", align: "center" };
     } else if (type === "button") {
-      newBlock = { id: uid(), type: "button", label: "Request Quote", url: buildDestinationPreset("crm_quote"), bgColor: themeAccent, textColor: "#ffffff" };
+      newBlock = {
+        id: uid(),
+        type: "button",
+        label: "Explore Storefront",
+        url: buildDestinationPreset("campaign_storefront"),
+        bgColor: themeAccent,
+        textColor: "#ffffff"
+      };
     } else {
       newBlock = { id: uid(), type: "divider" };
     }
@@ -744,23 +796,37 @@ export function CampaignEmailBuilder({
   // Sample-personalized HTML for live iframe preview
   const livePreviewHtml = useMemo(() => {
     const raw = mode === "VISUAL" ? compileVisualEmailHtml(builderState) : bodyHtml || "";
+    const previewStorefrontUrl = getDefaultCampaignStorefrontBase(campaignCode || campaignName);
     return raw
       .replace(/{{\s*firstName\s*}}/gi, "Alex")
       .replace(/{{\s*lastName\s*}}/gi, "Morgan")
       .replace(/{{\s*company\s*}}/gi, "Acme Corp")
       .replace(/{{\s*campaignName\s*}}/gi, campaignName || "Campaign")
+      .replace(/{{\s*campaignCode\s*}}/gi, campaignCode || "")
+      .replace(/{{\s*storefrontUrl\s*}}/gi, previewStorefrontUrl)
       .replace(/{{\s*faceLogoDarkUrl\s*}}/gi, "/face-logo-dark.png")
       .replace(/{{\s*faceLogoLightUrl\s*}}/gi, "/face-logo.png")
       .replace(/{{\s*faceLogoUrl\s*}}/gi, "/face-logo.png")
       .replace(/{{\s*unsubscribeUrl\s*}}/gi, "#unsubscribe-preview");
-  }, [mode, builderState, bodyHtml, campaignName]);
+  }, [mode, builderState, bodyHtml, campaignName, campaignCode]);
 
   const previewSubject = useMemo(() => {
     return (subject || "(No subject yet)")
       .replace(/{{\s*firstName\s*}}/gi, "Alex")
+      .replace(/{{\s*lastName\s*}}/gi, "Morgan")
       .replace(/{{\s*company\s*}}/gi, "Acme Corp")
-      .replace(/{{\s*campaignName\s*}}/gi, campaignName || "Campaign");
-  }, [subject, campaignName]);
+      .replace(/{{\s*campaignName\s*}}/gi, campaignName || "Campaign")
+      .replace(/{{\s*campaignCode\s*}}/gi, campaignCode || "");
+  }, [subject, campaignName, campaignCode]);
+
+  const handleSelectVisualMode = () => {
+    if (mode === "VISUAL") return;
+    if (hasRawHtmlEdits) {
+      setPendingModeSwitchConfirm(true);
+      return;
+    }
+    setMode("VISUAL");
+  };
 
   return (
     <div className="space-y-4">
@@ -769,7 +835,7 @@ export function CampaignEmailBuilder({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setMode("VISUAL")}
+            onClick={handleSelectVisualMode}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               mode === "VISUAL"
                 ? "bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-sm border border-blue-200 dark:border-blue-800"
@@ -781,7 +847,10 @@ export function CampaignEmailBuilder({
           </button>
           <button
             type="button"
-            onClick={() => setMode("HTML")}
+            onClick={() => {
+              setPendingModeSwitchConfirm(false);
+              setMode("HTML");
+            }}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               mode === "HTML"
                 ? "bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-sm border border-blue-200 dark:border-blue-800"
@@ -803,6 +872,34 @@ export function CampaignEmailBuilder({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* LEFT COLUMN: Editor */}
         <div className="lg:col-span-7 space-y-3">
+          {pendingModeSwitchConfirm && (
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between flex-wrap gap-2">
+              <span className="font-medium">
+                Switching back to Visual Builder will overwrite your manual Raw HTML edits.
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingModeSwitchConfirm(false)}
+                  className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-amber-300 text-xs font-semibold cursor-pointer"
+                >
+                  Stay in Raw HTML
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingModeSwitchConfirm(false);
+                    setHasRawHtmlEdits(false);
+                    setMode("VISUAL");
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-xs font-bold cursor-pointer"
+                >
+                  Switch &amp; Regenerate
+                </button>
+              </div>
+            </div>
+          )}
+
           {mode === "HTML" ? (
             <div className="space-y-2">
               <div className="flex items-center gap-1.5 flex-wrap">
@@ -810,7 +907,10 @@ export function CampaignEmailBuilder({
                   <button
                     key={p.tag}
                     type="button"
-                    onClick={() => onChangeBodyHtml(`${bodyHtml}${p.tag}`)}
+                    onClick={() => {
+                      setHasRawHtmlEdits(true);
+                      onChangeBodyHtml(`${bodyHtml}${p.tag}`);
+                    }}
                     className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-mono text-[11px] hover:bg-blue-100 cursor-pointer"
                   >
                     {p.tag}
@@ -820,7 +920,10 @@ export function CampaignEmailBuilder({
               <textarea
                 rows={12}
                 value={bodyHtml}
-                onChange={(e) => onChangeBodyHtml(e.target.value)}
+                onChange={(e) => {
+                  setHasRawHtmlEdits(true);
+                  onChangeBodyHtml(e.target.value);
+                }}
                 placeholder="<p>Hi {{firstName}}, ...</p>"
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-xs"
               />
@@ -1008,7 +1111,7 @@ export function CampaignEmailBuilder({
                             <div className="flex items-center justify-between">
                               <span className="text-[11px] font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
                                 <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                                Generate Poster with AI (Gemini)
+                                Generate Poster with AI
                               </span>
                               <button
                                 type="button"
@@ -1052,6 +1155,7 @@ export function CampaignEmailBuilder({
                                   [
                                     { id: "16:9" as const, label: "16:9 Banner" },
                                     { id: "1:1" as const, label: "1:1 Square" },
+                                    { id: "4:5" as const, label: "4:5 Portrait" },
                                     { id: "3:4" as const, label: "3:4 Tall" }
                                   ]
                                 ).map((ratio) => (
@@ -1147,12 +1251,18 @@ export function CampaignEmailBuilder({
                               </button>
                               <button
                                 type="button"
+                                disabled={!cleanWaDigits}
+                                title={
+                                  cleanWaDigits
+                                    ? "Link to WhatsApp Business sales chat"
+                                    : "Configure TWILIO_WHATSAPP_NUMBER to enable WhatsApp Sales link"
+                                }
                                 onClick={() =>
                                   updateBlock(block.id, {
                                     clickUrl: buildDestinationPreset("whatsapp", block.interestTag)
                                   })
                                 }
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold hover:bg-emerald-100 cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold hover:bg-emerald-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                               >
                                 <MessageCircle className="w-3 h-3" />
                                 <span>WhatsApp Sales</span>
@@ -1318,10 +1428,16 @@ export function CampaignEmailBuilder({
                             </button>
                             <button
                               type="button"
+                              disabled={!cleanWaDigits}
+                              title={
+                                cleanWaDigits
+                                  ? "Link to WhatsApp Business sales chat"
+                                  : "Configure TWILIO_WHATSAPP_NUMBER to enable WhatsApp Sales link"
+                              }
                               onClick={() =>
                                 updateBlock(block.id, { url: buildDestinationPreset("whatsapp", block.label) })
                               }
-                              className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold hover:bg-emerald-100 cursor-pointer"
+                              className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold hover:bg-emerald-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                             >
                               WhatsApp Sales
                             </button>
@@ -1466,7 +1582,7 @@ export function CampaignEmailBuilder({
                                 </div>
                                 <div className="text-[10px] text-slate-500">
                                   {entry?.sku ? `SKU: ${entry.sku} · ` : ""}
-                                  Std: {Number(entry?.unitPrice || 0).toLocaleString()}
+                                  Std: {currency} {Number(entry?.unitPrice || 0).toLocaleString()}
                                 </div>
                               </div>
                               <input
@@ -1550,7 +1666,7 @@ export function CampaignEmailBuilder({
                                 </div>
                               </div>
                               <span className="font-mono text-[11px] font-bold text-slate-700 dark:text-slate-300 shrink-0">
-                                {Number(item.unitPrice || 0).toLocaleString()}
+                                {currency} {Number(item.unitPrice || 0).toLocaleString()}
                               </span>
                             </label>
                           );

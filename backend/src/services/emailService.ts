@@ -1,3 +1,4 @@
+import fs from "fs";
 import FormData from "form-data";
 import Mailgun from "mailgun.js";
 import nodemailer from "nodemailer";
@@ -245,6 +246,17 @@ export const sendEmail = async (
         html: htmlContent,
       };
       if (cc && cc.length > 0) payload.cc = cc;
+      if (attachments && attachments.length > 0) {
+        const inlineFiles = attachments
+          .filter((att) => att?.path && fs.existsSync(att.path))
+          .map((att) => ({
+            filename: att.cid || att.filename,
+            data: fs.readFileSync(att.path)
+          }));
+        if (inlineFiles.length > 0) {
+          payload.inline = inlineFiles;
+        }
+      }
       if (typeof replyToOrHeaders === "string") {
         if (replyToOrHeaders.trim()) {
           payload["h:Reply-To"] = replyToOrHeaders.trim();

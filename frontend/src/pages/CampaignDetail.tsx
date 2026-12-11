@@ -1578,7 +1578,12 @@ export default function CampaignDetail() {
 
       {/* ── 8. TAB 6: MESSAGES & BROADCASTS ── */}
       {activeTab === "messages" && id && (
-        <CampaignMessagesTab campaignId={id} campaignName={campaign.name} campaignCode={campaign.code} />
+        <CampaignMessagesTab
+          campaignId={id}
+          campaignName={campaign.name}
+          campaignCode={campaign.code}
+          currency={currency}
+        />
       )}
 
       {/* ── 9. TAB 7: CAMPAIGN OFFERS & STOREFRONT ── */}

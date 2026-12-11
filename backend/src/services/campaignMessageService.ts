@@ -424,7 +424,8 @@ export const renderEmailSubjectForLead = (
   rawSubject: string | null | undefined,
   lead: any,
   campaignName: string,
-  maxLength: number = MAX_SUBJECT_LENGTH
+  maxLength: number = MAX_SUBJECT_LENGTH,
+  extraData?: { campaignCode?: string }
 ): string => {
   if (!rawSubject) return "";
 
@@ -432,7 +433,8 @@ export const renderEmailSubjectForLead = (
     firstName: lead?.firstName ? String(lead.firstName).trim() : "",
     lastName: lead?.lastName ? String(lead.lastName).trim() : "",
     company: lead?.company ? String(lead.company).trim() : "",
-    campaignName: campaignName ? String(campaignName).trim() : ""
+    campaignName: campaignName ? String(campaignName).trim() : "",
+    ...(extraData?.campaignCode ? { campaignCode: String(extraData.campaignCode).trim() } : {})
   };
 
   let rendered = String(rawSubject);
@@ -1229,7 +1231,11 @@ export const personalizePreviewLinksForTestEmail = (
       try {
         const parsed = new URL(personalized);
         const cleanPath = parsed.pathname.replace(/\/+$/, "");
-        if (cleanPath === "/offer" || (featuredProducts.length > 0 && cleanPath === "/quote")) {
+        if (
+          cleanPath === "/offer" ||
+          cleanPath.startsWith("/c/") ||
+          (featuredProducts.length > 0 && cleanPath === "/quote")
+        ) {
           const previewToken = createSignedOfferToken({
             c: campaign?.id ? String(campaign.id) : undefined,
             cn: campaign?.name ? String(campaign.name) : undefined,
@@ -1341,7 +1347,12 @@ export const renderEmailForLead = (
   lead: any,
   campaignName: string,
   recipientId: string,
-  options?: { baseUrlOverride?: string; frontendUrlOverride?: string }
+  options?: {
+    baseUrlOverride?: string;
+    frontendUrlOverride?: string;
+    campaignCode?: string;
+    storefrontUrl?: string;
+  }
 ): string => {
   const rawBaseUrl =
     options?.baseUrlOverride ||
@@ -1356,12 +1367,23 @@ export const renderEmailForLead = (
   const faceLogoLightUrl = useCidAssets ? `cid:${FACE_LOGO_CID}` : `${baseUrl}/static/face-logo.png`;
   const faceLogoDarkUrl = useCidAssets ? `cid:${FACE_LOGO_DARK_CID}` : `${baseUrl}/static/face-logo-dark.png`;
   const unsubscribeUrl = buildCampaignUnsubscribeUrl(baseUrl, lead);
+  const targetFrontendBase =
+    options?.frontendUrlOverride ||
+    process.env.FRONTEND_URL ||
+    process.env.PUBLIC_URL ||
+    (!isLocalhost ? baseUrl : undefined);
+  const resolvedCampaignCode = String(options?.campaignCode || lead?.campaignCode || "").trim();
+  const resolvedStorefrontUrl =
+    options?.storefrontUrl ||
+    buildCampaignStorefrontPublicUrl(resolvedCampaignCode || undefined, targetFrontendBase);
 
   const dataObj = {
     firstName: escapeHtml(lead?.firstName || ""),
     lastName: escapeHtml(lead?.lastName || ""),
     company: escapeHtml(lead?.company || ""),
     campaignName: escapeHtml(campaignName || ""),
+    campaignCode: escapeHtml(resolvedCampaignCode),
+    storefrontUrl: escapeHtml(resolvedStorefrontUrl),
     faceLogoUrl: faceLogoLightUrl,
     faceLogoLightUrl,
     faceLogoDarkUrl,
@@ -1388,7 +1410,6 @@ export const renderEmailForLead = (
   );
 
   // Rewrite any localhost <a href="..."> links to reachable public/LAN frontend/backend URLs when active
-  const targetFrontendBase = options?.frontendUrlOverride || (!isLocalhost ? baseUrl : undefined);
   if (targetFrontendBase || !isLocalhost) {
     cleanedSource = cleanedSource.replace(
       /\bhref=(["'])(https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?[^"']*)\1/gi,
@@ -4269,7 +4290,12 @@ export const runClaimedMessage = async (
 export const resumeMessageSend = async (
   campaignId: string,
   messageId: string,
-  options?: { confirm?: boolean }
+  options?: {
+    confirm?: boolean;
+    retryFailed?: boolean;
+    baseUrlOverride?: string;
+    frontendUrlOverride?: string;
+  }
 ) => {
   if (options?.confirm !== true) {
     throw new Error("Explicit confirmation (confirm: true) is required to resume campaign messages");
@@ -4299,6 +4325,14 @@ export const resumeMessageSend = async (
     { where: { campaignMessageId: messageId, status: "SENDING" } }
   );
 
+  // Optionally retry explicitly failed recipients when requested
+  if (options?.retryFailed === true) {
+    await sequelize.models.CampaignRecipient.update(
+      { status: "QUEUED", error: null },
+      { where: { campaignMessageId: messageId, status: "FAILED" } }
+    );
+  }
+
   // Resume NEVER creates new recipient rows; only counts remaining QUEUED rows
   const remainingCount = await sequelize.models.CampaignRecipient.count({
     where: { campaignMessageId: messageId, status: "QUEUED" }
@@ -4319,9 +4353,14 @@ export const resumeMessageSend = async (
   setImmediate(async () => {
     try {
       if (channel === "WHATSAPP") {
-        await processAsyncWhatsAppDelivery(campaignId, messageId, campaign.name);
+        await processAsyncWhatsAppDelivery(campaignId, messageId, campaign.name, {
+          frontendUrlOverride: options?.frontendUrlOverride
+        });
       } else {
-        await processAsyncDelivery(campaignId, messageId, campaign.name);
+        await processAsyncDelivery(campaignId, messageId, campaign.name, {
+          baseUrlOverride: options?.baseUrlOverride,
+          frontendUrlOverride: options?.frontendUrlOverride
+        });
       }
     } catch (err) {
       console.error("[CampaignMessageService] Error during async delivery resume:", err);
@@ -4348,6 +4387,18 @@ export const processAsyncDelivery = async (
 
   const message = (await sequelize.models.CampaignMessage.findByPk(messageId)) as any;
   if (!message) return;
+
+  let campaignRecord: any = null;
+  try {
+    if (typeof sequelize.models.Campaign?.findByPk === "function") {
+      campaignRecord = await sequelize.models.Campaign.findByPk(campaignId);
+    }
+  } catch {}
+  const campaignCode = String(campaignRecord?.code || "").trim() || undefined;
+  const storefrontUrl = buildCampaignStorefrontPublicUrl(
+    campaignCode || campaignId,
+    deliveryOptions?.frontendUrlOverride
+  );
 
   // Query only pending QUEUED recipients
   const pendingRecipients = (await sequelize.models.CampaignRecipient.findAll({
@@ -4493,9 +4544,17 @@ export const processAsyncDelivery = async (
 
         const renderedHtml = renderEmailForLead(message.bodyHtml, lead, campaignName, recipient.id, {
           baseUrlOverride: deliveryOptions?.baseUrlOverride,
-          frontendUrlOverride: deliveryOptions?.frontendUrlOverride
+          frontendUrlOverride: deliveryOptions?.frontendUrlOverride,
+          campaignCode,
+          storefrontUrl
         });
-        const renderedSubject = renderEmailSubjectForLead(message.subject, lead, campaignName);
+        const renderedSubject = renderEmailSubjectForLead(
+          message.subject,
+          lead,
+          campaignName,
+          MAX_SUBJECT_LENGTH,
+          { campaignCode }
+        );
 
         if (config.dryRun) {
           // Logging ONLY when dry run is active
@@ -4522,9 +4581,19 @@ export const processAsyncDelivery = async (
               }
             : undefined;
           const attachments = getCampaignEmailLogoAttachments(renderedHtml);
-          await sendEmail(recipient.email, renderedSubject, renderedHtml, undefined, headers, attachments);
+          const sendResult = await sendEmail(
+            recipient.email,
+            renderedSubject,
+            renderedHtml,
+            undefined,
+            headers,
+            attachments
+          );
           recipient.status = "SENT";
           recipient.sentAt = new Date();
+          if (sendResult && (sendResult as any).id) {
+            recipient.providerMessageId = String((sendResult as any).id).slice(0, 255);
+          }
           await recipient.save();
         } catch (err: any) {
           recipient.status = "FAILED";
