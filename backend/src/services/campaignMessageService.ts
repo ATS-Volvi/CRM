@@ -3176,6 +3176,34 @@ const resolveSelectedCatalogLineItems = async (
   return out;
 };
 
+const resolveCampaignChannelCode = (
+  campaignChannel?: string | null,
+  utmSource?: string | null,
+  fallback = "EMAIL"
+): string => {
+  const mapToken = (raw?: string | null): string | null => {
+    const low = String(raw || "").trim().toLowerCase();
+    if (!low) return null;
+    if (low.includes("instagram") || low === "ig") return "INSTAGRAM";
+    if (low.includes("whatsapp") || low === "wa") return "WHATSAPP";
+    if (low.includes("facebook") || low.includes("meta")) return "FACEBOOK";
+    if (low.includes("google")) return "GOOGLE";
+    if (low.includes("linkedin")) return "LINKEDIN";
+    if (low.includes("email")) return "EMAIL";
+    if (low.includes("website") || low.includes("web") || low.includes("catalog")) return "WEBSITE";
+    return null;
+  };
+
+  const utmMatch = mapToken(utmSource);
+  if (utmMatch) return utmMatch;
+  if (String(utmSource || "").trim()) return "WEBSITE";
+
+  const campMatch = mapToken(campaignChannel);
+  if (campMatch) return campMatch;
+
+  return fallback;
+};
+
 const persistPublicQuoteOutcome = async (params: {
   now: Date;
   lead: any;
@@ -3228,6 +3256,13 @@ const persistPublicQuoteOutcome = async (params: {
   );
   const itemizedSummary = resolvedLineItems.map((i) => `${i.quantity}x ${i.name}`).join(", ");
   const targetAccountId = account?.id || accountId || null;
+
+  const resolveChannelFallback = () => {
+    const ov = String(sourceChannelOverride || "").trim().toUpperCase();
+    if (ov) return ov;
+    return sourceType === "PUBLIC_CATALOG" ? "WEBSITE" : "EMAIL";
+  };
+  const resolvedSourceChannel = resolveChannelFallback();
 
   if (sequelize.models.Activity && (lead?.id || targetAccountId)) {
     await sequelize.models.Activity.create({
@@ -3297,8 +3332,7 @@ const persistPublicQuoteOutcome = async (params: {
       adId: adId || null,
       adName: adName || null,
       sourceType,
-      sourceChannel:
-        sourceChannelOverride || (sourceType === "PUBLIC_CATALOG" ? "WEBSITE" : "EMAIL"),
+      sourceChannel: resolvedSourceChannel,
       sourceName: campaignName,
       currentActivity: itemizedSummary
         ? `Showcase Selected: ${itemizedSummary.slice(0, 180)}`
@@ -3311,6 +3345,40 @@ const persistPublicQuoteOutcome = async (params: {
         createdDealId = dealId;
       })
       .catch(() => {});
+  }
+
+  if (dealCreated && lead) {
+    try {
+      const currentStatus = String(lead.status || "").toUpperCase();
+      if (currentStatus !== "WON" && currentStatus !== "CONVERTED") {
+        lead.status = "CONVERTED";
+      }
+      if (!lead.company && companyLabel && companyLabel !== displayName) {
+        lead.company = companyLabel;
+      }
+      if (!lead.phone && phone) {
+        lead.phone = phone;
+      }
+      const reqSummary = itemizedSummary || topicLabel;
+      if (!lead.body && reqSummary) {
+        lead.body = `Storefront Quote (${campaignName}): ${reqSummary}${notes ? ` | Note: ${notes}` : ""}`;
+      }
+      if ((!lead.budgetRange || String(lead.budgetRange) === "0") && estimatedTotal > 0) {
+        lead.budgetRange = String(estimatedTotal);
+      }
+      const existingQual =
+        lead.qualificationData && typeof lead.qualificationData === "object"
+          ? lead.qualificationData
+          : {};
+      lead.qualificationData = {
+        ...existingQual,
+        ...(reqSummary ? { requirement: reqSummary } : {}),
+        ...(estimatedTotal > 0 ? { estimatedValue: estimatedTotal } : {}),
+        ...(notes ? { notes } : {})
+      };
+      lead.lastInboundAt = now;
+      if (typeof lead.save === "function") await lead.save().catch(() => {});
+    } catch {}
   }
 
   if (
@@ -3703,7 +3771,8 @@ export const confirmPublicOfferInterest = async (
     notes,
     resolvedLineItems,
     sourceType: "CAMPAIGN_MESSAGE",
-    activityPrefix: "Campaign Offer Confirmed"
+    activityPrefix: "Campaign Offer Confirmed",
+    sourceChannelOverride: resolveCampaignChannelCode(campaign?.channel, null, "EMAIL")
   });
 
   return {
@@ -3796,17 +3865,11 @@ export const submitPublicCatalogQuote = async (
   const cleanUtmSource = String(input?.utmSource || "").trim();
   const cleanUtmMedium = String(input?.utmMedium || "").trim();
   const cleanUtmContent = String(input?.utmContent || "").trim();
-  const mapUtmSourceToChannel = (src: string): string | null => {
-    const low = src.toLowerCase();
-    if (!low) return null;
-    if (low.includes("instagram") || low.includes("ig")) return "INSTAGRAM";
-    if (low.includes("whatsapp") || low.includes("wa")) return "WHATSAPP";
-    if (low.includes("facebook") || low.includes("meta")) return "FACEBOOK";
-    if (low.includes("google")) return "GOOGLE";
-    if (low.includes("linkedin")) return "LINKEDIN";
-    if (low.includes("email")) return "EMAIL";
-    return "WEBSITE";
-  };
+  const resolvedSourceChannel = resolveCampaignChannelCode(
+    camp?.channel,
+    cleanUtmSource,
+    camp ? "EMAIL" : "WEBSITE"
+  );
 
   if (camp || cleanUtmSource || cleanUtmContent) {
     try {
@@ -3822,7 +3885,7 @@ export const submitPublicCatalogQuote = async (
       if (lead?.id) {
         await recordLeadTouch({
           leadId: String(lead.id),
-          channel: mapUtmSourceToChannel(cleanUtmSource) || "Website",
+          channel: resolvedSourceChannel,
           source: camp ? "Campaign Storefront" : "Public Catalog",
           sourceType: "CAMPAIGN_STOREFRONT",
           campaignId: camp ? String(camp.id) : undefined,
@@ -3864,7 +3927,7 @@ export const submitPublicCatalogQuote = async (
     activityPrefix: camp ? "Campaign Storefront Quote" : "Storefront Quote Request",
     adId: resolvedAdId,
     adName: cleanUtmContent || null,
-    sourceChannelOverride: mapUtmSourceToChannel(cleanUtmSource)
+    sourceChannelOverride: resolvedSourceChannel
   });
 
   return {

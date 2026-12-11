@@ -1039,7 +1039,7 @@ export const FACE_PRICE_BOOK_ENTRIES: FacePriceBookSeed[] = [
       "minBilling": null,
       "faceCategory": "CAT-06",
       "legalEntity": "FACEC / FTC",
-      "_showOnStorefront": true
+      "_showOnStorefront": false
     }
   },
   {

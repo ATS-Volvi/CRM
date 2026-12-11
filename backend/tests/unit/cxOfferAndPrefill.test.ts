@@ -988,4 +988,106 @@ describe("CX 1-Click Offer Page, Token Signing & Smart Pre-Fill", () => {
       models.Contact.findAll = origConFindAll;
     }
   });
+
+  test("WhatsApp campaign storefront quote sets sourceChannel=WHATSAPP and transitions Lead to CONVERTED", async () => {
+    const models = sequelize.models as any;
+    const origPriceBookFindAll = models.PriceBookEntry.findAll;
+    const origLeadFindOne = models.Lead.findOne;
+    const origDealFindOne = models.Deal.findOne;
+    const origStageFindOne = models.PipelineStage.findOne;
+    const origUserFindOne = models.User.findOne;
+    const origActCreate = models.Activity.create;
+    const origTaskCreate = models.Task.create;
+    const origDealCreate = models.Deal.create;
+    const origQuoteCreate = models.Quote.create;
+    const origQuoteLineCreate = models.QuoteLineItem.create;
+    const origNotifCreate = models.Notification.create;
+
+    const existingLead: any = {
+      id: "lead-wa-friend-1",
+      firstName: "Swastik",
+      lastName: "Inquiry",
+      company: "Volvi",
+      email: "friend@volvi.sa",
+      phone: "6366053479",
+      status: "QUALIFIED",
+      leadScore: 60,
+      temperature: "Warm",
+      assignedToId: "rep-1",
+      save: async () => existingLead
+    };
+    let createdDeal: any = null;
+
+    models.PriceBookEntry.findAll = async () => [
+      {
+        id: "prod-wa-cabin-1",
+        sku: "LI-001",
+        name: "Portable Cabin Office - Sale",
+        category: "Portable Cabins - Sale & Modification",
+        unitPrice: 1250,
+        segmentPricing: JSON.stringify({ _showOnStorefront: true })
+      }
+    ];
+    models.Lead.findOne = async () => existingLead;
+    models.Deal.findOne = async () => null;
+    models.PipelineStage.findOne = async () => ({ id: "stage-1" });
+    models.User.findOne = async () => ({ id: "rep-1" });
+    models.Activity.create = async (p: any) => p;
+    models.Task.create = async (p: any) => p;
+    models.Deal.create = async (p: any) => {
+      createdDeal = p;
+      return p;
+    };
+    models.Quote.create = async (p: any) => p;
+    models.QuoteLineItem.create = async (p: any) => p;
+    models.Notification.create = async (p: any) => p;
+
+    try {
+      const res = await submitPublicCatalogQuote(
+        {
+          fullName: "Swastik Inquiry",
+          email: "friend@volvi.sa",
+          company: "Volvi",
+          phone: "6366053479",
+          preferredContact: "whatsapp",
+          selectedItems: [{ productId: "prod-wa-cabin-1", quantity: 10 }]
+        },
+        {
+          campaign: {
+            id: "camp-wa-1",
+            code: "WA-BG-SHE",
+            name: "Cabin Campaign",
+            channel: "WhatsApp",
+            currency: "SAR",
+            endDate: new Date(Date.now() + 7 * 86400 * 1000)
+          },
+          config: {
+            enabled: true,
+            expiredBehavior: "catalog_fallback",
+            featuredProducts: []
+          }
+        }
+      );
+
+      assert.equal(res.success, true);
+      assert.equal(res.dealCreated, true);
+      assert.equal(createdDeal.sourceChannel, "WHATSAPP");
+      assert.equal(existingLead.status, "CONVERTED");
+      assert.equal(existingLead.qualificationData.estimatedValue, 12500);
+      assert.ok(String(existingLead.qualificationData.requirement).includes("Portable Cabin Office"));
+      assert.ok(String(existingLead.body).includes("Portable Cabin Office"));
+    } finally {
+      models.PriceBookEntry.findAll = origPriceBookFindAll;
+      models.Lead.findOne = origLeadFindOne;
+      models.Deal.findOne = origDealFindOne;
+      models.PipelineStage.findOne = origStageFindOne;
+      models.User.findOne = origUserFindOne;
+      models.Activity.create = origActCreate;
+      models.Task.create = origTaskCreate;
+      models.Deal.create = origDealCreate;
+      models.Quote.create = origQuoteCreate;
+      models.QuoteLineItem.create = origQuoteLineCreate;
+      models.Notification.create = origNotifCreate;
+    }
+  });
 });

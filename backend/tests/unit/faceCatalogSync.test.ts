@@ -159,9 +159,9 @@ test("FACE Master Catalog Sync & Safe Master Data Purge", async () => {
     assert.equal(firstRun.priceBookDeleted, 1); // GYM-208 deleted permanently
     assert.equal(firstRun.priceBookArchived, 1); // NEX-AI-003 archived cleanly for FK safety
     assert.equal(firstRun.curatedApplied, true);
-    assert.equal(firstRun.shownFaceCount, 51);
+    assert.equal(firstRun.shownFaceCount, 50);
 
-    // Remaining Master Data counts
+    // Remaining Master Data counts (LI-024 stays active in DB for internal quotes, hidden on /catalog)
     assert.equal(await models.Requirement.count(), 11);
     assert.equal(await models.LineItem.count(), 51);
     assert.equal(await models.ConstructionItem.count(), 0);
@@ -173,14 +173,15 @@ test("FACE Master Catalog Sync & Safe Master Data Purge", async () => {
     assert.equal(archivedMeta.isActive, false);
     assert.equal(archivedMeta.showOnStorefront, false);
 
-    // 2. Public catalog exposes strictly the 51 FACE items with service-matched visuals + categoryImages map
+    // 2. Public catalog exposes strictly the 50 standalone FACE items (excluding LI-024 add-on) + categoryImages map
     const pubCatalog = await getPublicStorefrontCatalog();
-    assert.equal(pubCatalog.products.length, 51);
+    assert.equal(pubCatalog.products.length, 50);
     assert.equal(pubCatalog.categories.length, 11);
     assert.ok(pubCatalog.categoryImages);
     assert.equal(pubCatalog.categoryImages["Water Supply"], "/catalog-categories/water-tanker.jpg");
     assert.equal(pubCatalog.categoryImages["Camp Accommodation & Catering"], "/catalog-categories/camp-compound.jpg");
     assert.equal(pubCatalog.products.some((p: any) => p.sku.startsWith("NEX-")), false);
+    assert.equal(pubCatalog.products.some((p: any) => p.sku === "LI-024"), false);
 
     const expectedImgs: Record<string, string> = {
       "LI-001": "/catalog-categories/cabins.jpg",

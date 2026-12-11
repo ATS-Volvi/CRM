@@ -14,6 +14,9 @@ import {
 
 export const STOREFRONT_FACE_CURATION_KEY = "storefront_face_catalog_curated_v1";
 export const STOREFRONT_FACE_PURGE_KEY = "storefront_face_master_purged_v1";
+export const STOREFRONT_FACE_ADDON_CLEANUP_KEY = "storefront_face_addon_cleanup_v1";
+
+const STOREFRONT_HIDDEN_ADDON_SKUS = new Set(["LI-024"]);
 
 export interface FaceCatalogSyncSummary {
   requirementsCreated: number;
@@ -323,14 +326,17 @@ export async function ensureFaceStorefrontCatalogSynced(options?: {
       const currentMeta = extractPriceBookStorefrontMeta(row);
 
       if (isFaceService) {
-        if (!currentMeta.showOnStorefront || !currentMeta.isActive) {
+        const isAddonHidden = STOREFRONT_HIDDEN_ADDON_SKUS.has(sku);
+        const desiredShow = !isAddonHidden;
+        if (currentMeta.showOnStorefront !== desiredShow || !currentMeta.isActive) {
           const nextSegment = mergePriceBookStorefrontMeta(row.segmentPricing, {
             isActive: true,
-            showOnStorefront: true
+            showOnStorefront: desiredShow
           });
           await row.update({ segmentPricing: nextSegment });
         }
-        summary.shownFaceCount++;
+        if (desiredShow) summary.shownFaceCount++;
+        else summary.hiddenNonFaceCount++;
       } else {
         if (currentMeta.showOnStorefront) {
           const nextSegment = mergePriceBookStorefrontMeta(row.segmentPricing, {
@@ -367,6 +373,49 @@ export async function ensureFaceStorefrontCatalogSynced(options?: {
     }
 
     summary.curatedApplied = true;
+  }
+
+  // 6. One-time hide of low-value standalone packaging add-ons (e.g. LI-024) from public /catalog
+  let alreadyAddonCleaned = false;
+  if (models.WorkspaceSetting && !options?.forceCuration) {
+    const addonMarker = (await models.WorkspaceSetting.findOne({
+      where: { key: STOREFRONT_FACE_ADDON_CLEANUP_KEY }
+    }).catch(() => null)) as any;
+    alreadyAddonCleaned = Boolean(addonMarker?.value);
+  }
+  if (!alreadyAddonCleaned) {
+    for (const addonSku of STOREFRONT_HIDDEN_ADDON_SKUS) {
+      const addonRow = (await models.PriceBookEntry.findOne({
+        where: { sku: addonSku }
+      }).catch(() => null)) as any;
+      if (addonRow) {
+        const nextSegment = mergePriceBookStorefrontMeta(addonRow.segmentPricing, {
+          isActive: true,
+          showOnStorefront: false
+        });
+        await addonRow.update({ segmentPricing: nextSegment }).catch(() => {});
+      }
+    }
+    if (models.WorkspaceSetting) {
+      const existingAddonMarker = (await models.WorkspaceSetting.findOne({
+        where: { key: STOREFRONT_FACE_ADDON_CLEANUP_KEY }
+      }).catch(() => null)) as any;
+      const addonPayload = JSON.stringify({
+        version: 1,
+        appliedAt: new Date().toISOString(),
+        hiddenAddons: Array.from(STOREFRONT_HIDDEN_ADDON_SKUS)
+      });
+      if (existingAddonMarker) {
+        await existingAddonMarker.update({ value: addonPayload });
+      } else {
+        await models.WorkspaceSetting.create({
+          id: crypto.randomUUID(),
+          key: STOREFRONT_FACE_ADDON_CLEANUP_KEY,
+          value: addonPayload,
+          description: "Tracks one-time hiding of standalone add-on fees (LI-024) from /catalog"
+        });
+      }
+    }
   }
 
   return summary;
