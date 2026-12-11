@@ -26,6 +26,8 @@ import {
   saveCampaignOfferConfig,
   getStorefrontDefaultHeroConfig,
   saveStorefrontDefaultHeroConfig,
+  getStorefrontCategoryImages,
+  saveStorefrontCategoryImages,
   getPublicCampaignStorefront,
   submitPublicCampaignStorefrontQuote,
   getMessageStats,
@@ -1094,6 +1096,25 @@ export const updateStorefrontDefaultHeroHandler = async (req: Request, res: Resp
     return res.json(config);
   } catch (error: any) {
     return res.status(500).json({ error: error?.message || "Failed to save default hero settings" });
+  }
+};
+
+export const getStorefrontCategoryImagesHandler = async (_req: Request, res: Response) => {
+  try {
+    const categoryImages = await getStorefrontCategoryImages();
+    return res.json({ categoryImages });
+  } catch (error: any) {
+    return res.status(500).json({ error: error?.message || "Failed to load category default images" });
+  }
+};
+
+export const updateStorefrontCategoryImagesHandler = async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user?.id || null;
+    const categoryImages = await saveStorefrontCategoryImages(req.body || {}, userId);
+    return res.json({ categoryImages });
+  } catch (error: any) {
+    return res.status(500).json({ error: error?.message || "Failed to save category default images" });
   }
 };
 

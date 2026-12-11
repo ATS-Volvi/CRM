@@ -157,6 +157,8 @@ import {
   updateCampaignOfferConfigHandler,
   getStorefrontDefaultHeroHandler,
   updateStorefrontDefaultHeroHandler,
+  getStorefrontCategoryImagesHandler,
+  updateStorefrontCategoryImagesHandler,
   getPublicCampaignStorefrontHandler,
   submitPublicCampaignStorefrontQuoteHandler
 } from "../controllers/campaignMessageController";
@@ -643,6 +645,8 @@ router.post("/price-book", authMiddleware, createPriceBookEntry);
 router.post("/price-book/import-preview", authMiddleware, importPriceBookEntriesPreview);
 router.post("/price-book/import", authMiddleware, importPriceBookEntries);
 router.post("/price-book/storefront-visibility", authMiddleware, updateStorefrontVisibility);
+router.get("/price-book/category-images", authMiddleware, getStorefrontCategoryImagesHandler);
+router.put("/price-book/category-images", authMiddleware, updateStorefrontCategoryImagesHandler);
 router.post("/price-book/upload-image", authMiddleware, upload.single("image"), uploadCampaignAsset);
 router.get("/price-book/suggest/:id", authMiddleware, getPriceSuggestion);
 router.put("/price-book/:id", authMiddleware, updatePriceBookEntry);

@@ -62,7 +62,21 @@ export default function PriceBook() {
   const [bulkPreview, setBulkPreview] = useState<any>(null);
   const [showVisibilityModal, setShowVisibilityModal] = useState(false);
   const [visibleCatDraft, setVisibleCatDraft] = useState<string[]>([]);
+  const [categoryImagesDraft, setCategoryImagesDraft] = useState<Record<string, string>>({});
+  const [uploadingCategory, setUploadingCategory] = useState<string | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  const { data: categoryImages = {} } = useQuery<Record<string, string>>({
+    queryKey: ["priceBookCategoryImages"],
+    queryFn: async () => {
+      const res = await fetch("/api/v1/price-book/category-images", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) return {};
+      const data = await res.json();
+      return data?.categoryImages || {};
+    }
+  });
 
   const toggleItemStorefrontMutation = useMutation({
     mutationFn: async ({ productId, showOnStorefront }: { productId: string; showOnStorefront: boolean }) => {
@@ -81,21 +95,58 @@ export default function PriceBook() {
   });
 
   const saveBulkVisibilityMutation = useMutation({
-    mutationFn: async (visibleCategories: string[]) => {
-      const res = await fetch("/api/v1/price-book/storefront-visibility", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ mode: "bulk_categories", visibleCategories }),
-      });
-      if (!res.ok) throw new Error(await res.text());
-      return res.json();
+    mutationFn: async ({
+      visibleCategories,
+      categoryImagesMap
+    }: {
+      visibleCategories: string[];
+      categoryImagesMap: Record<string, string>;
+    }) => {
+      const [visRes, imgRes] = await Promise.all([
+        fetch("/api/v1/price-book/storefront-visibility", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ mode: "bulk_categories", visibleCategories }),
+        }),
+        fetch("/api/v1/price-book/category-images", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ categoryImages: categoryImagesMap }),
+        })
+      ]);
+      if (!visRes.ok) throw new Error(await visRes.text());
+      if (!imgRes.ok) throw new Error(await imgRes.text());
+      return visRes.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["priceBook"] });
       queryClient.invalidateQueries({ queryKey: ["priceBookAllCategories"] });
+      queryClient.invalidateQueries({ queryKey: ["priceBookCategoryImages"] });
       setShowVisibilityModal(false);
     },
   });
+
+  const handleCategoryPhotoUpload = async (categoryName: string, file: File | undefined) => {
+    if (!file) return;
+    setUploadingCategory(categoryName);
+    try {
+      const fd = new FormData();
+      fd.append("image", file);
+      const res = await fetch("/api/v1/price-book/upload-image", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: fd,
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const url = data?.relativeUrl || data?.url;
+        if (url) {
+          setCategoryImagesDraft((prev) => ({ ...prev, [categoryName]: url }));
+        }
+      }
+    } catch {}
+    setUploadingCategory(null);
+  };
 
   const handleModalPhotoUpload = async (file: File | undefined) => {
     if (!file) return;
@@ -236,6 +287,7 @@ export default function PriceBook() {
                   )
                 );
                 setVisibleCatDraft(currentlyVisible);
+                setCategoryImagesDraft({ ...categoryImages });
                 setShowVisibilityModal(true);
               }}
               className="flex items-center gap-2 px-4 py-2 border border-emerald-600/40 bg-emerald-50 text-emerald-800 rounded-lg hover:bg-emerald-100 transition-colors cursor-pointer"
@@ -384,8 +436,15 @@ export default function PriceBook() {
                     <tr key={item.id || i} className="hover:bg-surface-container-high transition-colors group">
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
-                          {item.imageUrl ? (
-                            <img src={item.imageUrl} alt={item.name} className="w-9 h-9 rounded-lg object-cover border border-outline-variant shrink-0" />
+                          {item.imageUrl || (item.category && categoryImages[item.category]) ? (
+                            <img
+                              src={item.imageUrl || categoryImages[item.category]}
+                              alt={item.name}
+                              title={item.imageUrl ? "Product photo" : "Using category default photo"}
+                              className={`w-9 h-9 rounded-lg object-cover border shrink-0 ${
+                                item.imageUrl ? "border-outline-variant" : "border-emerald-300 opacity-90"
+                              }`}
+                            />
                           ) : (
                             <div className="w-9 h-9 bg-primary/10 text-primary flex items-center justify-center rounded-lg font-bold text-xs shrink-0">
                               {item.sku ? item.sku.split("-")[0] : "ITM"}
@@ -625,12 +684,12 @@ export default function PriceBook() {
 
       {showVisibilityModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-surface-container-lowest rounded-2xl max-w-xl w-full p-6 border border-outline-variant shadow-2xl space-y-4">
+          <div className="bg-surface-container-lowest rounded-2xl max-w-3xl w-full p-6 border border-outline-variant shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-lg font-bold text-on-surface">Manage Public Storefront Categories</h3>
+                <h3 className="text-lg font-bold text-on-surface">Storefront Categories &amp; Default Photos</h3>
                 <p className="text-xs text-on-surface-variant mt-0.5">
-                  Tick which categories customers can see on <code>/catalog</code> and campaign storefronts. Unchecked items still work in internal Quotes &amp; Work Orders.
+                  Tick which categories customers see on <code>/catalog</code> and campaign storefronts, and set 1 default photo per category (applies to every product without its own photo).
                 </p>
               </div>
               <button onClick={() => setShowVisibilityModal(false)} className="text-on-surface-variant font-bold px-2 cursor-pointer">X</button>
@@ -654,42 +713,103 @@ export default function PriceBook() {
                 </button>
               </div>
             </div>
-            <div className="max-h-72 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="max-h-96 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-3 pr-1">
               {categories.filter(c => c !== "All Categories").map((cat) => {
                 const checked = visibleCatDraft.includes(cat);
                 const count = (allEntries || []).filter((e: any) => e.category === cat).length;
+                const catImg = categoryImagesDraft[cat] || "";
+                const isUploadingCat = uploadingCategory === cat;
                 return (
-                  <label
+                  <div
                     key={cat}
-                    className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-xs cursor-pointer ${
-                      checked ? "bg-emerald-50 border-emerald-400 text-emerald-950 font-bold" : "bg-surface border-outline-variant text-on-surface-variant"
+                    className={`p-3 rounded-xl border text-xs space-y-2 ${
+                      checked ? "bg-emerald-50/70 border-emerald-400 text-emerald-950" : "bg-surface border-outline-variant text-on-surface-variant"
                     }`}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
+                    <label className="flex items-center justify-between gap-2 cursor-pointer font-bold">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setVisibleCatDraft((prev) =>
+                              prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
+                            )
+                          }
+                        />
+                        <span className="truncate">{cat}</span>
+                      </div>
+                      <span className="text-[11px] opacity-70 shrink-0">{count} items</span>
+                    </label>
+
+                    <div className="flex items-center gap-2">
+                      {catImg ? (
+                        <img
+                          src={catImg}
+                          alt={cat}
+                          className="w-10 h-10 rounded-lg object-cover border border-outline-variant bg-white shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-lg border border-dashed border-outline-variant bg-white/70 flex items-center justify-center text-on-surface-variant shrink-0">
+                          <ImageIcon className="w-4 h-4 opacity-50" />
+                        </div>
+                      )}
                       <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() =>
-                          setVisibleCatDraft((prev) =>
-                            prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
-                          )
+                        type="text"
+                        value={catImg}
+                        onChange={(e) =>
+                          setCategoryImagesDraft((prev) => ({ ...prev, [cat]: e.target.value }))
                         }
+                        placeholder="Category default image URL..."
+                        className="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-outline-variant bg-white text-[11px] text-on-surface"
                       />
-                      <span className="truncate">{cat}</span>
+                      <label className="px-2.5 py-1.5 rounded-lg bg-white border border-outline-variant hover:bg-surface-container text-[11px] font-bold text-on-surface cursor-pointer shrink-0">
+                        {isUploadingCat ? "..." : "Upload"}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            handleCategoryPhotoUpload(cat, f);
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                      {catImg && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCategoryImagesDraft((prev) => {
+                              const next = { ...prev };
+                              delete next[cat];
+                              return next;
+                            })
+                          }
+                          title="Clear category photo"
+                          className="px-2 py-1.5 rounded-lg border border-outline-variant bg-white hover:bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer shrink-0"
+                        >
+                          ×
+                        </button>
+                      )}
                     </div>
-                    <span className="text-[11px] opacity-70 shrink-0">{count}</span>
-                  </label>
+                  </div>
                 );
               })}
             </div>
             <div className="flex justify-end gap-3 pt-2 border-t border-outline-variant">
               <button onClick={() => setShowVisibilityModal(false)} className="px-4 py-2 text-xs font-bold cursor-pointer">Cancel</button>
               <button
-                onClick={() => saveBulkVisibilityMutation.mutate(visibleCatDraft)}
+                onClick={() =>
+                  saveBulkVisibilityMutation.mutate({
+                    visibleCategories: visibleCatDraft,
+                    categoryImagesMap: categoryImagesDraft
+                  })
+                }
                 disabled={saveBulkVisibilityMutation.isPending}
                 className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold cursor-pointer"
               >
-                {saveBulkVisibilityMutation.isPending ? "Saving..." : "Apply Visibility"}
+                {saveBulkVisibilityMutation.isPending ? "Saving..." : "Apply Categories & Photos"}
               </button>
             </div>
           </div>

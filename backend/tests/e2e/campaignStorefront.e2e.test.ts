@@ -436,5 +436,35 @@ describe("E2E: Campaign Storefront, Hero Video Range Streaming, Overrides & Quot
       if (prevFrontend !== undefined) process.env.FRONTEND_URL = prevFrontend; else delete process.env.FRONTEND_URL;
       if (prevRender !== undefined) process.env.RENDER_EXTERNAL_URL = prevRender; else delete process.env.RENDER_EXTERNAL_URL;
     }
+
+    // 7G. Category default photos inherit cleanly for items without individual imageUrl, sanitize XSS URLs, and preserve item overrides
+    const catPhotoProductId = crypto.randomUUID();
+    await models.PriceBookEntry.create({
+      id: catPhotoProductId,
+      sku: "CAB-NOIMG-1",
+      name: "Unphotographed Cabin",
+      category: "Cabins",
+      unitPrice: 12000,
+      isActive: true
+    });
+    const catImgRes = await request(app)
+      .put("/api/v1/price-book/category-images")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        categoryImages: {
+          Cabins: "https://cdn.example.com/cabins-default.jpg",
+          UnsafeCat: "javascript:alert(1)"
+        }
+      });
+    expect(catImgRes.status).toBe(200);
+    expect(catImgRes.body.categoryImages.Cabins).toBe("https://cdn.example.com/cabins-default.jpg");
+    expect(catImgRes.body.categoryImages.UnsafeCat).toBeUndefined();
+
+    const catalogAfterCatImg = await request(app).get("/api/v1/public/catalog");
+    expect(catalogAfterCatImg.status).toBe(200);
+    const inheritedItem = catalogAfterCatImg.body.products.find((p: any) => p.id === catPhotoProductId);
+    const overriddenItem = catalogAfterCatImg.body.products.find((p: any) => p.id === publicProductId);
+    expect(inheritedItem?.imageUrl).toBe("https://cdn.example.com/cabins-default.jpg");
+    expect(overriddenItem?.imageUrl).toBe("/api/v1/campaign-assets/sample.png");
   });
 });

@@ -103,6 +103,7 @@ export default function PublicOfferConfirm() {
   const [catMenuOpen, setCatMenuOpen] = useState(false);
   const [catSearch, setCatSearch] = useState("");
   const [heroVideoFailed, setHeroVideoFailed] = useState(false);
+  const [failedImageIds, setFailedImageIds] = useState<Record<string, boolean>>({});
 
   // Guest info fields when visiting /catalog without a token
   const [guestFullName, setGuestFullName] = useState("");
@@ -922,20 +923,6 @@ export default function PublicOfferConfirm() {
         )}
       </header>
 
-      {/* Mobile Search Strip */}
-      <div className="lg:hidden border-b border-neutral-200 px-4 py-2.5 bg-neutral-50">
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search products, SKUs, or categories..."
-            className="w-full pl-9 pr-8 py-1.5 border border-neutral-300 bg-white text-xs text-neutral-900 focus:outline-none focus:border-neutral-900"
-          />
-        </div>
-      </div>
-
       {/* Expired Campaign Soft-Landing Banner */}
       {isExpired && (
         <div className="w-full bg-amber-50 border-b border-amber-200">
@@ -1150,10 +1137,14 @@ export default function PublicOfferConfirm() {
                 <article key={p.id} className="group flex flex-col">
                   {/* Editorial Studio Frame */}
                   <div className="relative aspect-[4/3] bg-[#F4F3EF] border border-neutral-200/80 overflow-hidden">
-                    {p.imageUrl ? (
+                    {p.imageUrl && !failedImageIds[p.id] ? (
                       <img
                         src={p.imageUrl}
                         alt={p.name}
+                        loading="lazy"
+                        onError={() =>
+                          setFailedImageIds((prev) => ({ ...prev, [p.id]: true }))
+                        }
                         className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
                       />
                     ) : (

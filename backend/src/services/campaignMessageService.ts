@@ -821,6 +821,84 @@ export const getStorefrontDefaultHeroConfig = async (): Promise<StorefrontDefaul
   }
 };
 
+const STOREFRONT_CATEGORY_IMAGES_KEY = "storefront_category_images";
+
+const normalizeStorefrontCategoryImages = (raw: any): Record<string, string> => {
+  const source =
+    raw && typeof raw === "object" && raw.categoryImages && typeof raw.categoryImages === "object"
+      ? raw.categoryImages
+      : raw;
+  if (!source || typeof source !== "object" || Array.isArray(source)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(source)) {
+    const cat = String(k || "").trim().slice(0, 120);
+    if (!cat) continue;
+    const cleanUrl = sanitizePublicMediaUrl(typeof v === "string" ? v : null);
+    if (cleanUrl) {
+      out[cat] = cleanUrl;
+    }
+  }
+  return out;
+};
+
+export const getStorefrontCategoryImages = async (): Promise<Record<string, string>> => {
+  if (!sequelize.models.WorkspaceSetting) return {};
+  try {
+    const row = (await sequelize.models.WorkspaceSetting.findOne({
+      where: { key: STOREFRONT_CATEGORY_IMAGES_KEY }
+    }).catch(() => null)) as any;
+    if (!row?.value) return {};
+    const parsed = typeof row.value === "string" ? JSON.parse(row.value) : row.value;
+    return normalizeStorefrontCategoryImages(parsed);
+  } catch {
+    return {};
+  }
+};
+
+export const saveStorefrontCategoryImages = async (
+  input: Record<string, any>,
+  updatedBy?: string | null
+): Promise<Record<string, string>> => {
+  if (!sequelize.models.WorkspaceSetting) {
+    throw new Error("WorkspaceSettings model is unavailable");
+  }
+  const normalized = normalizeStorefrontCategoryImages(input);
+  const serialized = JSON.stringify(normalized);
+  const existing = (await sequelize.models.WorkspaceSetting.findOne({
+    where: { key: STOREFRONT_CATEGORY_IMAGES_KEY }
+  })) as any;
+  if (existing) {
+    await existing.update({
+      value: serialized,
+      updatedBy: updatedBy || existing.updatedBy || null
+    });
+  } else {
+    await sequelize.models.WorkspaceSetting.create({
+      id: crypto.randomUUID(),
+      key: STOREFRONT_CATEGORY_IMAGES_KEY,
+      value: serialized,
+      description: "Default product thumbnail URLs per Price Book category for public storefronts",
+      updatedBy: updatedBy || null
+    });
+  }
+  return normalized;
+};
+
+const resolveCategoryFallbackImage = (
+  category: string | null | undefined,
+  categoryImages?: Record<string, string>
+): string | null => {
+  if (!category || !categoryImages) return null;
+  const trimmed = String(category).trim();
+  if (!trimmed) return null;
+  if (categoryImages[trimmed]) return categoryImages[trimmed];
+  const lower = trimmed.toLowerCase();
+  for (const [k, v] of Object.entries(categoryImages)) {
+    if (k.trim().toLowerCase() === lower && v) return v;
+  }
+  return null;
+};
+
 export const saveStorefrontDefaultHeroConfig = async (
   input: Partial<StorefrontDefaultHeroConfig>,
   updatedBy?: string | null
@@ -853,7 +931,12 @@ export const saveStorefrontDefaultHeroConfig = async (
   return normalized;
 };
 
-const toPublicCatalogDto = (entry: any, cfg?: PromotedProductConfig | null, forceStandardPrices = false) => {
+const toPublicCatalogDto = (
+  entry: any,
+  cfg?: PromotedProductConfig | null,
+  forceStandardPrices = false,
+  categoryImages?: Record<string, string>
+) => {
   const basePrice = Number(entry.unitPrice) || 0;
   const hasPromo =
     !forceStandardPrices &&
@@ -869,7 +952,7 @@ const toPublicCatalogDto = (entry: any, cfg?: PromotedProductConfig | null, forc
     name: String(entry.name || "Product"),
     description: sanitizePublicCatalogDescription(entry.description),
     category: String(entry.category || "General"),
-    imageUrl: meta.imageUrl,
+    imageUrl: meta.imageUrl || resolveCategoryFallbackImage(entry.category, categoryImages),
     unitPrice: basePrice,
     promoPrice,
     effectivePrice: promoPrice !== null ? promoPrice : basePrice,
@@ -887,9 +970,12 @@ const loadPublicCatalogProducts = async (
   const ids = configs.map((c) => c.productId).filter(Boolean);
   if (ids.length === 0) return [];
 
-  const rows = (await sequelize.models.PriceBookEntry.findAll({
-    where: { id: { [Op.in]: ids } }
-  }).catch(() => [])) as any[];
+  const [rows, categoryImages] = await Promise.all([
+    sequelize.models.PriceBookEntry.findAll({
+      where: { id: { [Op.in]: ids } }
+    }).catch(() => []) as Promise<any[]>,
+    getStorefrontCategoryImages()
+  ]);
 
   const byId = new Map<string, any>();
   for (const row of rows) {
@@ -902,7 +988,7 @@ const loadPublicCatalogProducts = async (
   for (const cfg of configs) {
     const entry = byId.get(cfg.productId);
     if (!entry) continue;
-    ordered.push(toPublicCatalogDto(entry, cfg, Boolean(options?.forceStandardPrices)));
+    ordered.push(toPublicCatalogDto(entry, cfg, Boolean(options?.forceStandardPrices), categoryImages));
   }
   return ordered;
 };
@@ -914,9 +1000,12 @@ const loadAllPublicCatalogItems = async (
   if (!sequelize.models.PriceBookEntry) {
     return { products: [] as any[], categories: [] as string[] };
   }
-  const rows = (await sequelize.models.PriceBookEntry.findAll({
-    order: [["category", "ASC"], ["name", "ASC"]]
-  }).catch(() => [])) as any[];
+  const [rows, categoryImages] = await Promise.all([
+    sequelize.models.PriceBookEntry.findAll({
+      order: [["category", "ASC"], ["name", "ASC"]]
+    }).catch(() => []) as Promise<any[]>,
+    getStorefrontCategoryImages()
+  ]);
 
   const products: any[] = [];
   const catSet = new Set<string>();
@@ -926,7 +1015,7 @@ const loadAllPublicCatalogItems = async (
     const meta = extractPriceBookStorefrontMeta(plain);
     if (!meta.showOnStorefront) continue;
     const cfg = promotedById?.get(String(plain.id)) || null;
-    const dto = toPublicCatalogDto(plain, cfg, forceStandardPrices);
+    const dto = toPublicCatalogDto(plain, cfg, forceStandardPrices, categoryImages);
     products.push(dto);
     if (dto.category) catSet.add(dto.category);
   }
