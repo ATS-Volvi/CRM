@@ -71,6 +71,8 @@ export const getPriceBookEntries = async (req: Request, res: Response) => {
       json.resolvedImageUrl = meta.imageUrl || resolveStorefrontFallbackImage(json, categoryImages);
       json.showOnStorefront = meta.showOnStorefront;
       json.isActive = meta.isActive;
+      json.variantGroup = meta.variantGroup;
+      json.variantLabel = meta.variantLabel;
       if (!json.uom && seg.uom) json.uom = seg.uom;
       computeMargin(json);
       stripCostFields(json, userRole);
@@ -147,7 +149,7 @@ export const createPriceBookEntry = async (req: Request, res: Response) => {
       sku, name, category, description, uom,
       internalCost, unitPrice, msrp, minSellingPrice, targetMarginPct, tax,
       minPrice, floor_price, maxPrice, segmentPricing, startDate, endDate, isActive,
-      imageUrl, showOnStorefront
+      imageUrl, showOnStorefront, variantGroup, variantLabel
     } = req.body;
 
     // Only cost-visible roles can set internalCost / targetMarginPct
@@ -161,6 +163,8 @@ export const createPriceBookEntry = async (req: Request, res: Response) => {
     const serializedSegmentPricing = mergePriceBookStorefrontMeta(segmentPricing, {
       imageUrl: imageUrl !== undefined ? imageUrl : undefined,
       showOnStorefront: showOnStorefront !== undefined ? Boolean(showOnStorefront) : true,
+      variantGroup: variantGroup !== undefined ? variantGroup : undefined,
+      variantLabel: variantLabel !== undefined ? variantLabel : undefined,
     });
 
     const resolvedUnitPrice = unitPrice ?? msrp;
@@ -190,6 +194,8 @@ export const createPriceBookEntry = async (req: Request, res: Response) => {
     const meta = extractPriceBookStorefrontMeta(json);
     json.imageUrl = meta.imageUrl;
     json.showOnStorefront = meta.showOnStorefront;
+    json.variantGroup = meta.variantGroup;
+    json.variantLabel = meta.variantLabel;
     computeMargin(json);
     stripCostFields(json, userRole);
     res.status(201).json(json);
@@ -211,9 +217,11 @@ export const updatePriceBookEntry = async (req: Request, res: Response) => {
     if (!entry) return res.status(404).json({ error: "Item not found" });
 
     const updateData: any = { ...req.body, updatedById: userId };
-    const { imageUrl, showOnStorefront } = updateData;
+    const { imageUrl, showOnStorefront, variantGroup, variantLabel } = updateData;
     delete updateData.imageUrl;
     delete updateData.showOnStorefront;
+    delete updateData.variantGroup;
+    delete updateData.variantLabel;
     delete updateData.currentMarginPct;
     delete updateData.listPrice;
     delete updateData.itemCode;
@@ -227,13 +235,21 @@ export const updatePriceBookEntry = async (req: Request, res: Response) => {
     delete updateData.msrp;
     delete updateData.floor_price;
 
-    if (imageUrl !== undefined || showOnStorefront !== undefined || updateData.isActive !== undefined) {
+    if (
+      imageUrl !== undefined ||
+      showOnStorefront !== undefined ||
+      updateData.isActive !== undefined ||
+      variantGroup !== undefined ||
+      variantLabel !== undefined
+    ) {
       updateData.segmentPricing = mergePriceBookStorefrontMeta(
         updateData.segmentPricing !== undefined ? updateData.segmentPricing : (entry as any).segmentPricing,
         {
           imageUrl: imageUrl !== undefined ? imageUrl : undefined,
           showOnStorefront: showOnStorefront !== undefined ? Boolean(showOnStorefront) : undefined,
           isActive: updateData.isActive !== undefined ? Boolean(updateData.isActive) : undefined,
+          variantGroup: variantGroup !== undefined ? variantGroup : undefined,
+          variantLabel: variantLabel !== undefined ? variantLabel : undefined,
         }
       );
     }
@@ -257,6 +273,8 @@ export const updatePriceBookEntry = async (req: Request, res: Response) => {
     const meta = extractPriceBookStorefrontMeta(json);
     json.imageUrl = meta.imageUrl;
     json.showOnStorefront = meta.showOnStorefront;
+    json.variantGroup = meta.variantGroup;
+    json.variantLabel = meta.variantLabel;
     computeMargin(json);
     stripCostFields(json, userRole);
     res.json(json);

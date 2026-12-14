@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../context/AuthContext";
 import { X, Save, Loader2, EyeOff, TrendingUp, AlertTriangle, CheckCircle2, Image as ImageIcon, Upload, Store } from "lucide-react";
 import { CategorySelectField } from "./CategorySelectField";
@@ -32,7 +32,30 @@ export function CatalogItemDrawer({ item, isOpen, onClose, userRole }: CatalogIt
     isActive: true,
     imageUrl: "",
     showOnStorefront: true,
+    variantGroup: "",
+    variantLabel: "",
   };
+
+  const { data: allCatalogEntries = [] } = useQuery<any[]>({
+    queryKey: ["priceBookAllCategories"],
+    queryFn: async () => {
+      const res = await fetch("/api/v1/price-book", {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: isOpen,
+    staleTime: 60_000,
+  });
+
+  const existingVariantGroups: string[] = Array.from(
+    new Set<string>(
+      (allCatalogEntries || [])
+        .map((p: any) => (typeof p?.variantGroup === "string" ? p.variantGroup.trim() : ""))
+        .filter(Boolean)
+    )
+  ).sort((a, b) => a.localeCompare(b));
 
   const [form, setForm] = useState<any>(defaultForm);
   const [computedMargin, setComputedMargin] = useState<number | null>(null);
@@ -54,6 +77,8 @@ export function CatalogItemDrawer({ item, isOpen, onClose, userRole }: CatalogIt
         isActive: item.isActive !== false,
         imageUrl: item.imageUrl || "",
         showOnStorefront: item.showOnStorefront !== false,
+        variantGroup: item.variantGroup || "",
+        variantLabel: item.variantLabel || "",
       });
     } else {
       setForm(defaultForm);
@@ -213,6 +238,35 @@ export function CatalogItemDrawer({ item, isOpen, onClose, userRole }: CatalogIt
                 className={`${inputCls} resize-none`}
               />
             </Field>
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+              <p className="text-[10px] font-black text-slate-500 uppercase tracking-wider">
+                Product Variants <span className="font-medium normal-case text-slate-400">(Storefront grouping)</span>
+              </p>
+              <Field label="Variant Group / Family" sublabel="Same name groups variants together">
+                <input
+                  type="text"
+                  list="catalog-variant-group-list"
+                  value={form.variantGroup}
+                  onChange={e => setForm({ ...form, variantGroup: e.target.value })}
+                  placeholder="e.g. Camp Accommodation Plans (blank = standalone)"
+                  className={inputCls}
+                />
+                <datalist id="catalog-variant-group-list">
+                  {existingVariantGroups.map((g) => (
+                    <option key={g} value={g} />
+                  ))}
+                </datalist>
+              </Field>
+              <Field label="Variant Option Label" sublabel="Short label shown on variant row">
+                <input
+                  type="text"
+                  value={form.variantLabel}
+                  onChange={e => setForm({ ...form, variantLabel: e.target.value })}
+                  placeholder="e.g. 2x1 Junior · 2 Meals (Sat–Thu)"
+                  className={inputCls}
+                />
+              </Field>
+            </div>
           </div>
 
           <hr className="border-slate-100" />

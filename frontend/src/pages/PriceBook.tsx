@@ -39,6 +39,9 @@ export default function PriceBook() {
   });
 
   const categories = ["All Categories", ...Array.from(new Set(allEntries?.map((p: any) => p.category).filter(Boolean) || []))];
+  const existingVariantGroups = Array.from(
+    new Set((allEntries || []).map((p: any) => (typeof p?.variantGroup === "string" ? p.variantGroup.trim() : "")).filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b));
 
   const filteredItems = (priceBook || []).filter((item: any) => {
     if (!searchQuery.trim()) return true;
@@ -56,7 +59,7 @@ export default function PriceBook() {
 
   const queryClient = useQueryClient();
   const [showModal, setShowModal] = useState(false);
-  const [formData, setFormData] = useState<any>({ name: "", sku: "", category: "Standard Tier", msrp: "", floor_price: "", uplift: "0", status: "Active", imageUrl: "", showOnStorefront: true });
+  const [formData, setFormData] = useState<any>({ name: "", sku: "", category: "Standard Tier", msrp: "", floor_price: "", uplift: "0", status: "Active", imageUrl: "", showOnStorefront: true, variantGroup: "", variantLabel: "" });
   
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [bulkText, setBulkText] = useState("");
@@ -221,7 +224,7 @@ export default function PriceBook() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["priceBook"] });
       setShowModal(false);
-      setFormData({ name: "", sku: "", category: "Standard Tier", msrp: "", floor_price: "", uplift: "0", status: "Active" });
+      setFormData({ name: "", sku: "", category: "Standard Tier", msrp: "", floor_price: "", uplift: "0", status: "Active", imageUrl: "", showOnStorefront: true, variantGroup: "", variantLabel: "" });
     }
   });
 
@@ -453,7 +456,18 @@ export default function PriceBook() {
                           )}
                           <div>
                             <span className="font-bold block text-xs">{item.name}</span>
-                            <span className="text-[11px] text-on-surface-variant font-mono">{item.sku}</span>
+                            <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                              <span className="text-[11px] text-on-surface-variant font-mono">{item.sku}</span>
+                              {item.variantGroup && (
+                                <span
+                                  className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold"
+                                  title={item.variantLabel ? `Variant: ${item.variantLabel}` : undefined}
+                                >
+                                  Variant: {item.variantGroup}
+                                  {item.variantLabel ? ` · ${item.variantLabel}` : ""}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -489,6 +503,8 @@ export default function PriceBook() {
                               floor_price: item.minPrice ?? item.floor_price ?? "",
                               imageUrl: item.imageUrl || "",
                               showOnStorefront: item.showOnStorefront !== false,
+                              variantGroup: item.variantGroup || "",
+                              variantLabel: item.variantLabel || "",
                             });
                             setShowModal(true);
                           }}
@@ -595,7 +611,7 @@ export default function PriceBook() {
       <button 
         onClick={() => {
           const defaultCat = categories.find((c: string) => c !== "All Categories") || "";
-          setFormData({ name: "", sku: "", category: defaultCat, msrp: "", floor_price: "", uplift: "0", status: "Active", imageUrl: "", showOnStorefront: true });
+          setFormData({ name: "", sku: "", category: defaultCat, msrp: "", floor_price: "", uplift: "0", status: "Active", imageUrl: "", showOnStorefront: true, variantGroup: "", variantLabel: "" });
           setShowModal(true);
         }}
         className="fixed bottom-8 right-8 w-14 h-14 bg-primary text-on-primary rounded-full shadow-lg flex items-center justify-center hover:scale-110 active:scale-95 transition-all z-50"
@@ -605,8 +621,8 @@ export default function PriceBook() {
 
       {/* Add/Edit Modal */}
       {showModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-surface p-6 rounded-xl w-[400px] max-w-full shadow-2xl relative">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-surface p-6 rounded-xl w-[460px] max-w-full max-h-[90vh] overflow-y-auto shadow-2xl relative">
             <button onClick={() => setShowModal(false)} className="absolute top-4 right-4 text-on-surface-variant hover:text-on-surface transition-colors">
               <span className="font-bold">X</span>
             </button>
@@ -663,6 +679,37 @@ export default function PriceBook() {
                       onChange={e => handleModalPhotoUpload(e.target.files?.[0])}
                     />
                   </label>
+                </div>
+              </div>
+              <div className="rounded-lg border border-outline-variant bg-surface-container/60 p-3 space-y-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+                  Product Variants (Storefront Grouping)
+                </p>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Variant Family / Group</label>
+                  <input
+                    type="text"
+                    list="pricebook-variant-groups"
+                    placeholder="e.g. Camp Accommodation Plans (blank = standalone)"
+                    className="w-full bg-surface border border-outline-variant rounded p-2 text-xs"
+                    value={formData.variantGroup || ""}
+                    onChange={e => setFormData({ ...formData, variantGroup: e.target.value })}
+                  />
+                  <datalist id="pricebook-variant-groups">
+                    {existingVariantGroups.map((g) => (
+                      <option key={g} value={g} />
+                    ))}
+                  </datalist>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Variant Option Label</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 2x1 Junior · 2 Meals (Sat–Thu)"
+                    className="w-full bg-surface border border-outline-variant rounded p-2 text-xs"
+                    value={formData.variantLabel || ""}
+                    onChange={e => setFormData({ ...formData, variantLabel: e.target.value })}
+                  />
                 </div>
               </div>
               <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">

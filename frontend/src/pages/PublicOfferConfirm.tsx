@@ -30,19 +30,14 @@ import {
   DEFAULT_COUNTRY_DIAL_CODE,
   formatPhoneWithCountryCode
 } from "../utils/phoneCountryCodes";
+import { StorefrontProductVariantsPage } from "../components/StorefrontProductVariantsPage";
+import {
+  getVariantCountByProductId,
+  mergeVariantPool,
+  StorefrontProductItem
+} from "../utils/storefrontVariants";
 
-interface PromotedProductDto {
-  id: string;
-  sku: string;
-  name: string;
-  description: string;
-  category: string;
-  imageUrl?: string | null;
-  unitPrice: number;
-  promoPrice: number | null;
-  effectivePrice: number;
-  promoBadge: string | null;
-}
+interface PromotedProductDto extends StorefrontProductItem {}
 
 interface PublicOfferData {
   valid: boolean;
@@ -89,6 +84,7 @@ export default function PublicOfferConfirm() {
   const [searchParams, setSearchParams] = useSearchParams();
   const urlInterest = searchParams.get("interest") || "";
   const urlCategory = searchParams.get("category") || "";
+  const urlProduct = searchParams.get("product") || "";
   const utmSource = searchParams.get("utm_source") || "";
   const utmMedium = searchParams.get("utm_medium") || "";
   const utmContent = searchParams.get("utm_content") || "";
@@ -268,6 +264,7 @@ export default function PublicOfferConfirm() {
     } else {
       nextParams.delete("category");
     }
+    nextParams.delete("product");
     setSearchParams(nextParams);
     if (options?.scrollToGrid && typeof document !== "undefined") {
       document.getElementById("storefront-catalog-main")?.scrollIntoView({ behavior: "smooth" });
@@ -305,6 +302,48 @@ export default function PublicOfferConfirm() {
     return map;
   }, [catalogProducts, featuredProducts, isExpired]);
 
+  const variantPool = useMemo(
+    () => mergeVariantPool(isExpired ? [] : featuredProducts, catalogProducts),
+    [featuredProducts, catalogProducts, isExpired]
+  );
+
+  const variantCountById = useMemo(
+    () => getVariantCountByProductId(variantPool),
+    [variantPool]
+  );
+
+  const activeProduct = useMemo(() => {
+    if (!urlProduct) return null;
+    const lower = urlProduct.toLowerCase();
+    return (
+      variantPool.find(
+        (p) => p.id === urlProduct || String(p.sku || "").toLowerCase() === lower
+      ) || null
+    );
+  }, [urlProduct, variantPool]);
+
+  const openProductDetail = (p: PromotedProductDto) => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set("product", p.sku || p.id);
+    setSearchParams(nextParams);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  const closeProductDetail = () => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("product");
+    setSearchParams(nextParams);
+  };
+
+  const handleSearchChange = (nextQuery: string) => {
+    setSearchQuery(nextQuery);
+    if (urlProduct) {
+      closeProductDetail();
+    }
+  };
+
   const useStorefrontLayout =
     isCatalogOnly ||
     isCampaignSlug ||
@@ -329,7 +368,7 @@ export default function PublicOfferConfirm() {
         p.name.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q) ||
-        p.description.toLowerCase().includes(q)
+        (p.description || "").toLowerCase().includes(q)
     );
   }, [activeTab, catalogProducts, featuredProducts, isExpired, searchQuery]);
 
@@ -871,7 +910,7 @@ export default function PublicOfferConfirm() {
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => handleSearchChange(e.target.value)}
                 placeholder="Search solutions, SKU..."
                 className="w-full pl-5 pr-5 py-1.5 border-b border-neutral-300 focus:border-neutral-900 bg-transparent text-xs text-neutral-900 placeholder-neutral-400 focus:outline-none"
               />
@@ -915,7 +954,7 @@ export default function PublicOfferConfirm() {
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target.value)}
               placeholder="Search products, SKU..."
               className="w-full pl-8 pr-7 py-1.5 border border-neutral-200 bg-neutral-50 text-base sm:text-xs text-neutral-900 placeholder-neutral-400 focus:outline-none focus:border-neutral-900"
             />
@@ -1022,7 +1061,30 @@ export default function PublicOfferConfirm() {
         </div>
       )}
 
-      {/* 2. ONE UNIFIED FULL-BLEED EDGE-TO-EDGE HERO BANNER */}
+      {activeProduct ? (
+        <StorefrontProductVariantsPage
+          selectedProduct={activeProduct}
+          pool={variantPool}
+          currency={currency}
+          isExpired={isExpired}
+          selectedQtyMap={selectedQtyMap}
+          backLabel={
+            activeTab === "featured"
+              ? "Back to Featured"
+              : activeTab === "all"
+              ? "Back to Divisions"
+              : `Back to ${activeTab}`
+          }
+          onBack={closeProductDetail}
+          onAdjustQty={adjustQty}
+          onSelectCategory={(cat) => {
+            selectTabAndSyncUrl(cat, { scrollToGrid: true });
+          }}
+          onOpenBag={() => setBagOpen(true)}
+        />
+      ) : (
+        <>
+          {/* 2. ONE UNIFIED FULL-BLEED EDGE-TO-EDGE HERO BANNER */}
       {!isExpired && (
         <section className="w-full border-b border-neutral-200">
           <div className="relative w-full min-h-[360px] sm:min-h-[430px] lg:min-h-[500px] bg-[#070d17] text-white overflow-hidden flex items-end">
@@ -1367,12 +1429,25 @@ export default function PublicOfferConfirm() {
                         ? Math.round(((p.unitPrice - Number(p.promoPrice)) / p.unitPrice) * 100)
                         : 0;
 
+                    const variantCount = variantCountById[p.id] || 1;
+
                     return (
                       <div
                         key={p.id}
                         className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#FAF9F6] transition-colors"
                       >
-                        <div className="flex items-start sm:items-center gap-4 min-w-0 flex-1">
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => openProductDetail(p)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              openProductDetail(p);
+                            }
+                          }}
+                          className="flex items-start sm:items-center gap-4 min-w-0 flex-1 cursor-pointer text-left group/row"
+                        >
                           {p.imageUrl && !failedImageIds[p.id] ? (
                             <img
                               src={p.imageUrl}
@@ -1391,6 +1466,11 @@ export default function PublicOfferConfirm() {
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2 flex-wrap text-[10px] font-semibold tracking-[0.14em] uppercase text-neutral-400">
                               <span className="font-mono text-neutral-500">{p.sku}</span>
+                              {variantCount > 1 && (
+                                <span className="px-2 py-0.5 bg-neutral-100 border border-neutral-300 text-neutral-800 text-[9px] font-bold">
+                                  {variantCount} Variants →
+                                </span>
+                              )}
                               {!isExpired && (p.promoBadge || discountPct > 0) && (
                                 <span className="px-2 py-0.5 bg-neutral-950 text-white text-[9px] font-bold">
                                   {p.promoBadge || `${discountPct}% OFF`}
@@ -1402,7 +1482,7 @@ export default function PublicOfferConfirm() {
                                 </span>
                               )}
                             </div>
-                            <h3 className="text-sm sm:text-[15px] font-semibold text-neutral-950 mt-0.5">
+                            <h3 className="text-sm sm:text-[15px] font-semibold text-neutral-950 mt-0.5 group-hover/row:underline underline-offset-4">
                               {p.name}
                             </h3>
                             {p.description && (
@@ -1475,11 +1555,23 @@ export default function PublicOfferConfirm() {
                         : 0;
                     const monogram =
                       (p.sku ? p.sku.split("-")[0] : p.name.slice(0, 3)).toUpperCase();
+                    const variantCount = variantCountById[p.id] || 1;
 
                     return (
                       <article key={p.id} className="group flex flex-col">
                         {/* Editorial Studio Frame */}
-                        <div className="relative aspect-[4/3] bg-[#F4F3EF] border border-neutral-200/80 overflow-hidden">
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => openProductDetail(p)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              openProductDetail(p);
+                            }
+                          }}
+                          className="relative aspect-[4/3] bg-[#F4F3EF] border border-neutral-200/80 overflow-hidden cursor-pointer text-left"
+                        >
                           {p.imageUrl && !failedImageIds[p.id] ? (
                             <img
                               src={p.imageUrl}
@@ -1514,6 +1606,12 @@ export default function PublicOfferConfirm() {
                               IN BAG · {qty}
                             </span>
                           )}
+                          {variantCount > 1 && (
+                            <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 bg-white/95 backdrop-blur border border-neutral-200 text-neutral-950 text-[9px] font-bold tracking-[0.16em] uppercase shadow-sm">
+                              <Layers className="w-3 h-3 text-[#0F4C3A]" />
+                              <span>{variantCount} Variants</span>
+                            </span>
+                          )}
                         </div>
 
                         {/* Clean Editorial Product Typography */}
@@ -1523,9 +1621,15 @@ export default function PublicOfferConfirm() {
                               <span className="truncate">{p.category || "Solutions"}</span>
                               <span className="font-mono shrink-0">{p.sku}</span>
                             </div>
-                            <h3 className="text-[15px] font-semibold text-neutral-950 mt-1.5 leading-snug">
-                              {p.name}
-                            </h3>
+                            <button
+                              type="button"
+                              onClick={() => openProductDetail(p)}
+                              className="text-left cursor-pointer group-hover:underline underline-offset-4"
+                            >
+                              <h3 className="text-[15px] font-semibold text-neutral-950 mt-1.5 leading-snug">
+                                {p.name}
+                              </h3>
+                            </button>
                             {p.description ? (
                               <p className="text-xs text-neutral-500 mt-1.5 line-clamp-2 leading-relaxed">
                                 {p.description}
@@ -1534,6 +1638,16 @@ export default function PublicOfferConfirm() {
                               <p className="text-xs text-neutral-400 mt-1.5">
                                 Tailored to commercial site requirements.
                               </p>
+                            )}
+                            {variantCount > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => openProductDetail(p)}
+                                className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-[#0F4C3A] hover:underline underline-offset-4 cursor-pointer"
+                              >
+                                <Layers className="w-3 h-3" />
+                                <span>View all {variantCount} variants →</span>
+                              </button>
                             )}
                           </div>
 
@@ -1596,6 +1710,8 @@ export default function PublicOfferConfirm() {
           );
         })()}
       </main>
+        </>
+      )}
 
       {/* 5. Four-Column Light Architectural Footer (Souled Store Echo) */}
       <footer className="bg-[#EDEDEA] border-t border-neutral-200 text-neutral-700 mt-auto">

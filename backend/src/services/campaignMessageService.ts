@@ -8,7 +8,10 @@ import { sendEmail, getBaseHtmlTemplate, EmailInlineAttachment } from "./emailSe
 import { getUploadRoot } from "./fileStorage";
 import { sendWhatsAppTemplateMessage } from "./whatsappService";
 import { createSignedOptOutToken } from "./workOrderNotificationService";
-import { extractPriceBookStorefrontMeta } from "../utils/priceBookMeta";
+import {
+  extractPriceBookStorefrontMeta,
+  parsePriceBookSegmentPricing
+} from "../utils/priceBookMeta";
 import { resolveCampaignAndAd, recordLeadTouch } from "./attributionService";
 
 export type AudienceScope =
@@ -1081,6 +1084,7 @@ const toPublicCatalogDto = (
     cfg.promoPrice !== undefined &&
     Number.isFinite(Number(cfg.promoPrice));
   const promoPrice = hasPromo ? Number(cfg!.promoPrice) : null;
+  const seg = parsePriceBookSegmentPricing(entry?.segmentPricing);
   const meta = extractPriceBookStorefrontMeta(entry);
   return {
     id: String(entry.id),
@@ -1088,6 +1092,9 @@ const toPublicCatalogDto = (
     name: String(entry.name || "Product"),
     description: sanitizePublicCatalogDescription(entry.description),
     category: String(entry.category || "General"),
+    uom: String(entry?.uom || seg?.uom || "").trim() || null,
+    variantGroup: meta.variantGroup,
+    variantLabel: meta.variantLabel,
     imageUrl: meta.imageUrl || resolveStorefrontFallbackImage(entry, categoryImages),
     unitPrice: basePrice,
     promoPrice,
