@@ -90,6 +90,7 @@ import {
 } from '../controllers/masterDataController';
 import { getQuoteTemplates, createQuoteTemplate, parseReferenceDocument } from '../controllers/quoteTemplateController';
 import { receiveInboundEmail } from "../controllers/emailController";
+import { receiveMailgunWebhook } from "../controllers/emailWebhookController";
 import { verifyInstagramWebhook, receiveInstagramMessage } from "../controllers/instagramController";
 import { getAccounts, getAccountById, createAccount, updateAccount, getAccountEnrichment, enrichAccount } from "../controllers/accountController";
 import { createSubscription, updateSubscription } from "../controllers/subscriptionController";
@@ -140,6 +141,7 @@ import {
   sendCampaignMessage,
   resumeCampaignMessage,
   getCampaignMessageRecipients,
+  pauseCampaignMessageHandler,
   cancelCampaignMessageHandler,
   unscheduleCampaignMessageHandler,
   trackPixel,
@@ -358,6 +360,7 @@ router.use("/whatsapp", whatsappRoutes);
 
 import { rateLimiter } from "../lead-security-layer/rateLimit";
 import { renderUnsubscribePage, handleUnsubscribe } from "../controllers/leadController";
+router.post("/webhooks/mailgun", rateLimiter, receiveMailgunWebhook);
 router.get("/leads/unsubscribe/:id", rateLimiter, renderUnsubscribePage);
 router.post("/leads/unsubscribe/:id", rateLimiter, handleUnsubscribe);
 
@@ -1048,7 +1051,7 @@ router.get("/campaigns/:id/performance", authMiddleware, getCampaignPerformanceR
 
 // Campaign Offers & Storefront Configuration
 router.get("/campaigns/:id/offers", authMiddleware, getCampaignOfferConfigHandler);
-router.put("/campaigns/:id/offers", authMiddleware, updateCampaignOfferConfigHandler);
+router.put("/campaigns/:id/offers", authMiddleware, requireAdminOrManager, updateCampaignOfferConfigHandler);
 
 // Campaign Messages & Email Execution
 router.get("/campaigns/:id/messages/config", authMiddleware, requireAdminOrManager, getCampaignMessageConfigHandler);
@@ -1096,6 +1099,7 @@ router.post("/campaigns/:id/messages/:messageId/preview-audience", authMiddlewar
 router.post("/campaigns/:id/messages/:messageId/send", authMiddleware, requireAdminOrManager, sendCampaignMessage);
 router.post("/campaigns/:id/messages/:messageId/resume", authMiddleware, requireAdminOrManager, resumeCampaignMessage);
 router.get("/campaigns/:id/messages/:messageId/recipients", authMiddleware, requireAdminOrManager, getCampaignMessageRecipients);
+router.post("/campaigns/:id/messages/:messageId/pause", authMiddleware, requireAdminOrManager, pauseCampaignMessageHandler);
 router.post("/campaigns/:id/messages/:messageId/cancel", authMiddleware, requireAdminOrManager, cancelCampaignMessageHandler);
 router.post("/campaigns/:id/messages/:messageId/unschedule", authMiddleware, requireAdminOrManager, unscheduleCampaignMessageHandler);
 

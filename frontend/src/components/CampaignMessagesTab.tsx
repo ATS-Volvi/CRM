@@ -21,6 +21,8 @@ import {
   ChevronRight,
   ShieldCheck,
   Ban,
+  Pause,
+  Play,
   Info,
   MessageSquare
 } from "lucide-react";
@@ -130,6 +132,7 @@ export function CampaignMessagesTab({
   const [formAudienceScope, setFormAudienceScope] = useState<CampaignAudienceScope>("ALL_LEADS");
   const [formSelectedLeadIds, setFormSelectedLeadIds] = useState<string[]>([]);
   const [leadPickerSearch, setLeadPickerSearch] = useState<string>("");
+  const [leadPickerLimit, setLeadPickerLimit] = useState<number>(50);
   const [formManualEmailsText, setFormManualEmailsText] = useState<string>("");
   const [formManualPhonesText, setFormManualPhonesText] = useState<string>("");
   const [formMinScore, setFormMinScore] = useState<string>("");
@@ -175,19 +178,20 @@ export function CampaignMessagesTab({
 
   // Query: Searchable CRM leads when "Pick Specific People" is active
   const { data: leadPickerData, isLoading: isLeadPickerLoading } = useQuery({
-    queryKey: ["campaign-lead-picker", formChannel, leadPickerSearch],
+    queryKey: ["campaign-lead-picker", formChannel, leadPickerSearch, leadPickerLimit],
     queryFn: async () => {
-      const qs = new URLSearchParams({ limit: "50" });
+      const qs = new URLSearchParams({ limit: String(leadPickerLimit) });
       if (leadPickerSearch.trim()) qs.set("search", leadPickerSearch.trim());
       const res = await fetch(`/api/v1/leads?${qs.toString()}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
-      if (!res.ok) return [];
+      if (!res.ok) return { rows: [], totalFetched: 0 };
       const json = await res.json();
-      const rows = Array.isArray(json) ? json : json?.data || json?.leads || [];
-      return formChannel === "WHATSAPP"
-        ? rows.filter((l: any) => l && l.phone)
-        : rows.filter((l: any) => l && l.email);
+      const allRows = Array.isArray(json) ? json : json?.data || json?.leads || [];
+      const rows = formChannel === "WHATSAPP"
+        ? allRows.filter((l: any) => l && l.phone)
+        : allRows.filter((l: any) => l && l.email);
+      return { rows, totalFetched: allRows.length };
     },
     enabled: isModalOpen && formAudienceScope === "SPECIFIC_LEADS"
   });
@@ -499,6 +503,18 @@ export function CampaignMessagesTab({
     }
   });
 
+  // Pause Mutation
+  const pauseMutation = useMutation({
+    mutationFn: (msgId: string) => campaignsApi.pauseCampaignMessage(campaignId, msgId),
+    onSuccess: () => {
+      setBannerError(null);
+      queryClient.invalidateQueries({ queryKey: ["campaign-messages", campaignId] });
+    },
+    onError: (err: any) => {
+      setBannerError(err?.message || "Failed to pause message");
+    }
+  });
+
   // Cancel Mutation
   const cancelMutation = useMutation({
     mutationFn: (msgId: string) => campaignsApi.cancelCampaignMessage(campaignId, msgId),
@@ -570,6 +586,13 @@ export function CampaignMessagesTab({
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
             <CheckCircle2 className="w-3 h-3" />
             Sent
+          </span>
+        );
+      case "PAUSED":
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+            <Pause className="w-3 h-3" />
+            Paused
           </span>
         );
       case "PARTIAL":
@@ -889,7 +912,9 @@ export function CampaignMessagesTab({
                     </div>
                     <div>
                       <span className="text-[10px] uppercase font-bold text-slate-400 block">Delivered / Sent</span>
-                      <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">{stats.sent}</span>
+                      <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">
+                        {stats.delivered ? `${stats.delivered} / ${stats.sent}` : stats.sent}
+                      </span>
                     </div>
                     <div>
                       <span className="text-[10px] uppercase font-bold text-slate-400 block">Opened</span>
@@ -1020,15 +1045,19 @@ export function CampaignMessagesTab({
                         </button>
                       )}
 
-                      {(msg.status === "PARTIAL" || msg.status === "FAILED") && (
+                      {(msg.status === "PAUSED" || msg.status === "PARTIAL" || msg.status === "FAILED") && (
                         <>
-                          {(stats.queued > 0 || stats.failed === 0) && (
+                          {(stats.queued > 0 || msg.status === "PAUSED" || stats.failed === 0) && (
                             <button
                               onClick={() => resumeMutation.mutate({ msgId: msg.id, retryFailed: false })}
                               disabled={resumeMutation.isPending}
                               className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs cursor-pointer"
                             >
-                              <RefreshCw className={`w-3.5 h-3.5 ${resumeMutation.isPending ? "animate-spin" : ""}`} />
+                              {msg.status === "PAUSED" ? (
+                                <Play className="w-3.5 h-3.5" />
+                              ) : (
+                                <RefreshCw className={`w-3.5 h-3.5 ${resumeMutation.isPending ? "animate-spin" : ""}`} />
+                              )}
                               <span>{msg.status === "FAILED" ? "Retry Failed" : "Resume Send"}</span>
                             </button>
                           )}
@@ -1046,13 +1075,23 @@ export function CampaignMessagesTab({
                       )}
 
                       {msg.status === "SENDING" && (
-                        <button
-                          onClick={() => cancelMutation.mutate(msg.id)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 text-xs font-bold cursor-pointer"
-                        >
-                          <Ban className="w-3.5 h-3.5" />
-                          <span>Stop / Cancel</span>
-                        </button>
+                        <>
+                          <button
+                            onClick={() => pauseMutation.mutate(msg.id)}
+                            disabled={pauseMutation.isPending}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 text-xs font-bold cursor-pointer"
+                          >
+                            <Pause className="w-3.5 h-3.5" />
+                            <span>Pause</span>
+                          </button>
+                          <button
+                            onClick={() => cancelMutation.mutate(msg.id)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 text-xs font-bold cursor-pointer"
+                          >
+                            <Ban className="w-3.5 h-3.5" />
+                            <span>Stop / Cancel</span>
+                          </button>
+                        </>
                       )}
 
                       {(msg.status === "DRAFT" || msg.status === "CANCELLED") && (
@@ -1331,7 +1370,10 @@ export function CampaignMessagesTab({
                         <input
                           type="text"
                           value={leadPickerSearch}
-                          onChange={(e) => setLeadPickerSearch(e.target.value)}
+                          onChange={(e) => {
+                            setLeadPickerSearch(e.target.value);
+                            setLeadPickerLimit(50);
+                          }}
                           placeholder="Search CRM leads by name, company, or email..."
                           className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
                         />
@@ -1341,48 +1383,84 @@ export function CampaignMessagesTab({
                       </span>
                     </div>
 
-                    <div className="max-h-44 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
+                    <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
                       {isLeadPickerLoading ? (
                         <div className="p-4 text-center text-xs text-slate-400">Loading leads...</div>
-                      ) : !leadPickerData || leadPickerData.length === 0 ? (
-                        <div className="p-4 text-center text-xs text-slate-400">No leads with email found.</div>
+                      ) : !leadPickerData?.rows || leadPickerData.rows.length === 0 ? (
+                        <div className="p-4 text-center text-xs text-slate-400">
+                          {formChannel === "WHATSAPP" ? "No leads with phone found." : "No leads with email found."}
+                        </div>
                       ) : (
-                        leadPickerData.map((l: any) => {
-                          const checked = formSelectedLeadIds.includes(l.id);
-                          const displayName = [l.firstName, l.lastName].filter(Boolean).join(" ") || l.company || l.email;
-                          return (
-                            <label
-                              key={l.id}
-                              className={`flex items-center justify-between gap-2 px-3 py-2 cursor-pointer text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60 ${
-                                checked ? "bg-blue-50/50 dark:bg-blue-950/30" : ""
-                              }`}
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={() => {
-                                    setFormSelectedLeadIds((prev) =>
-                                      checked ? prev.filter((id) => id !== l.id) : [...prev, l.id]
-                                    );
-                                  }}
-                                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                                />
-                                <div className="min-w-0">
-                                  <div className="font-semibold text-slate-800 dark:text-slate-100 truncate">
-                                    {displayName} {l.company ? `· ${l.company}` : ""}
-                                  </div>
-                                  <div className="text-[10px] text-slate-500 font-mono truncate">
-                                    {formChannel === "WHATSAPP" ? l.phone : l.email}
+                        <>
+                          {leadPickerData.rows.map((l: any) => {
+                            const checked = formSelectedLeadIds.includes(l.id);
+                            const displayName = [l.firstName, l.lastName].filter(Boolean).join(" ") || l.company || l.email;
+                            const isEmailOptedOut = formChannel === "EMAIL" && l.optedOutEmail === true;
+                            const isWaOptedOut = formChannel === "WHATSAPP" && l.optedOutWhatsapp === true;
+                            const isWaNoConsent =
+                              formChannel === "WHATSAPP" && !isWaOptedOut && l.whatsappConsentStatus !== "OPTED_IN";
+                            return (
+                              <label
+                                key={l.id}
+                                className={`flex items-center justify-between gap-2 px-3 py-2 cursor-pointer text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60 ${
+                                  checked ? "bg-blue-50/50 dark:bg-blue-950/30" : ""
+                                }`}
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => {
+                                      setFormSelectedLeadIds((prev) =>
+                                        checked ? prev.filter((id) => id !== l.id) : [...prev, l.id]
+                                      );
+                                    }}
+                                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                                      {displayName} {l.company ? `· ${l.company}` : ""}
+                                    </div>
+                                    <div className="text-[10px] text-slate-500 font-mono truncate">
+                                      {formChannel === "WHATSAPP" ? l.phone : l.email}
+                                    </div>
                                   </div>
                                 </div>
-                              </div>
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
-                                {l.status}
-                              </span>
-                            </label>
-                          );
-                        })
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {isEmailOptedOut && (
+                                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">
+                                      Opted Out
+                                    </span>
+                                  )}
+                                  {isWaOptedOut && (
+                                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">
+                                      WA Opted Out
+                                    </span>
+                                  )}
+                                  {isWaNoConsent && (
+                                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                                      No WA Consent
+                                    </span>
+                                  )}
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                    {l.status}
+                                  </span>
+                                </div>
+                              </label>
+                            );
+                          })}
+                          {leadPickerData.totalFetched >= leadPickerLimit && (
+                            <div className="p-2 text-center bg-slate-50 dark:bg-slate-800/40">
+                              <button
+                                type="button"
+                                onClick={() => setLeadPickerLimit((lim) => lim + 50)}
+                                className="px-3 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-blue-600 hover:bg-blue-50 cursor-pointer"
+                              >
+                                Load More Leads...
+                              </button>
+                            </div>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>
@@ -2062,6 +2140,7 @@ export function CampaignMessagesTab({
                         </>
                       ) : (
                         <>
+                          <th className="p-2.5">Delivered</th>
                           <th className="p-2.5">Opened</th>
                           <th className="p-2.5">Clicked</th>
                           <th className="p-2.5">Unsubscribed</th>
@@ -2114,6 +2193,15 @@ export function CampaignMessagesTab({
                             </>
                           ) : (
                             <>
+                              <td className="p-2.5 text-[11px]">
+                                {r.deliveredAt ? (
+                                  <span className="text-emerald-600 font-bold">
+                                    Yes ({new Date(r.deliveredAt).toLocaleTimeString()})
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400">—</span>
+                                )}
+                              </td>
                               <td className="p-2.5 text-[11px]">
                                 {r.openedAt ? (
                                   <span className="text-emerald-600 font-bold">

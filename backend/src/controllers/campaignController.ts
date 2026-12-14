@@ -350,7 +350,8 @@ export const createCampaign = async (req: Request, res: Response) => {
       endDate,
       budget = 0,
       actualSpend,
-      currency = "INR",
+      currency = "SAR",
+      ownerId,
       targetAudience,
       objective
     } = req.body;
@@ -377,6 +378,14 @@ export const createCampaign = async (req: Request, res: Response) => {
       return res.status(409).json({ error: `Campaign with code '${code}' already exists.` });
     }
 
+    let resolvedOwnerId: string | null = (req as any).user?.id || null;
+    if (ownerId && typeof ownerId === "string" && ownerId.trim() && sequelize.models.User) {
+      const targetUser = await sequelize.models.User.findByPk(ownerId.trim()).catch(() => null);
+      if (targetUser) {
+        resolvedOwnerId = ownerId.trim();
+      }
+    }
+
     const campaign = await sequelize.models.Campaign.create({
       id: crypto.randomUUID(),
       name,
@@ -390,7 +399,7 @@ export const createCampaign = async (req: Request, res: Response) => {
       budget: Number(budget || 0),
       actualSpend: actualSpend !== undefined && actualSpend !== null ? Number(actualSpend) : null,
       currency,
-      ownerId: (req as any).user?.id || null,
+      ownerId: resolvedOwnerId,
       targetAudience,
       objective
     });

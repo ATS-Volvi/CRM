@@ -528,34 +528,101 @@ export function CampaignEmailBuilder({
   const [isSendingTest, setIsSendingTest] = useState(false);
   const [testResult, setTestResult] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  // Price Book Showcase state
+  // Price Book Showcase & Offers Tab Sync state
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [catalogSearch, setCatalogSearch] = useState("");
   const [catalogItems, setCatalogItems] = useState<
     Array<{ id: string; sku: string; name: string; category?: string; unitPrice: number; description?: string }>
   >([]);
   const [loadingCatalog, setLoadingCatalog] = useState(false);
+  const [offerTabConfig, setOfferTabConfig] = useState<Record<string, any> | null>(null);
+  const [offerTabFeatured, setOfferTabFeatured] = useState<FeaturedProductConfig[]>([]);
+  const [syncingOffers, setSyncingOffers] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   useEffect(() => {
     let active = true;
-    const loadCatalog = async () => {
+    const loadCatalogAndOffers = async () => {
       setLoadingCatalog(true);
       try {
-        const res = await apiClient("/api/v1/price-book");
-        if (res.ok && active) {
-          const data = await res.json();
+        const [pbRes, offerRes] = await Promise.all([
+          apiClient("/api/v1/price-book"),
+          campaignId ? apiClient(`/api/v1/campaigns/${campaignId}/offers`).catch(() => null) : Promise.resolve(null)
+        ]);
+        if (pbRes.ok && active) {
+          const data = await pbRes.json();
           if (Array.isArray(data)) {
             setCatalogItems(data.filter((item: any) => item?.isActive !== false));
           }
         }
+        if (offerRes && offerRes.ok && active) {
+          const offerData = await offerRes.json();
+          const cfg = offerData?.config || null;
+          setOfferTabConfig(cfg);
+          setOfferTabFeatured(Array.isArray(cfg?.featuredProducts) ? cfg.featuredProducts : []);
+        }
       } catch {}
       if (active) setLoadingCatalog(false);
     };
-    loadCatalog();
+    loadCatalogAndOffers();
     return () => {
       active = false;
     };
-  }, []);
+  }, [campaignId]);
+
+  const handleImportFromOffersTab = () => {
+    if (offerTabFeatured.length === 0) return;
+    setSyncNotice(null);
+    setBuilderState((prev) => ({
+      ...prev,
+      featuredProducts: offerTabFeatured.map((item) => ({
+        productId: item.productId,
+        promoPrice: item.promoPrice ?? null,
+        promoBadge: item.promoBadge ?? "Featured Offer"
+      }))
+    }));
+    setSyncNotice({
+      type: "ok",
+      text: `Imported ${offerTabFeatured.length} product(s) from Campaign Offers tab.`
+    });
+  };
+
+  const handleSyncToOffersTab = async () => {
+    if (!campaignId) return;
+    setSyncingOffers(true);
+    setSyncNotice(null);
+    try {
+      const baseCfg = offerTabConfig || {};
+      const res = await apiClient(`/api/v1/campaigns/${campaignId}/offers`, {
+        method: "PUT",
+        body: JSON.stringify({
+          enabled: baseCfg.enabled !== false,
+          overrideHeroBanner: Boolean(baseCfg.overrideHeroBanner),
+          heroBannerUrl: baseCfg.heroBannerUrl ?? null,
+          heroTitle: baseCfg.heroTitle ?? null,
+          heroSubtitle: baseCfg.heroSubtitle ?? null,
+          expiredBehavior: baseCfg.expiredBehavior || "catalog_fallback",
+          expiredRedirectUrl: baseCfg.expiredRedirectUrl ?? null,
+          featuredProducts: selectedFeatured
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "Failed to sync to Campaign Offers tab");
+      setOfferTabFeatured(selectedFeatured);
+      setOfferTabConfig(data?.config || { ...baseCfg, featuredProducts: selectedFeatured });
+      setSyncNotice({
+        type: "ok",
+        text: `Synced ${selectedFeatured.length} product(s) to Campaign Offers tab & /c/ Storefront.`
+      });
+    } catch (err: any) {
+      setSyncNotice({
+        type: "err",
+        text: err?.message || "Failed to sync products to Campaign Offers tab"
+      });
+    } finally {
+      setSyncingOffers(false);
+    }
+  };
 
   const selectedFeatured = builderState.featuredProducts || [];
   const toggleFeaturedProduct = (productId: string) => {
@@ -1564,6 +1631,45 @@ export function CampaignEmailBuilder({
 
                 {catalogOpen && (
                   <div className="p-3 border-t border-emerald-200/70 dark:border-emerald-800/60 bg-white dark:bg-slate-900 space-y-2.5">
+                    {(offerTabFeatured.length > 0 || selectedFeatured.length > 0) && (
+                      <div className="flex items-center justify-between flex-wrap gap-2 pb-1 border-b border-slate-100 dark:border-slate-800">
+                        <span className="text-[10px] font-semibold text-slate-500">
+                          Keep Email links &amp; `/c/` Storefront offers aligned:
+                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {offerTabFeatured.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={handleImportFromOffersTab}
+                              className="px-2.5 py-1 rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-[10px] font-bold hover:bg-blue-100 cursor-pointer"
+                            >
+                              Import Offers Tab ({offerTabFeatured.length})
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={syncingOffers}
+                            onClick={handleSyncToOffersTab}
+                            className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[10px] font-bold cursor-pointer"
+                          >
+                            {syncingOffers ? "Syncing..." : "Sync to /c/ Storefront"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {syncNotice && (
+                      <div
+                        className={`p-2 rounded-lg text-[11px] font-semibold ${
+                          syncNotice.type === "ok"
+                            ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                            : "bg-rose-50 text-rose-700 border border-rose-200"
+                        }`}
+                      >
+                        {syncNotice.text}
+                      </div>
+                    )}
+
                     {selectedFeatured.length > 0 && (
                       <div className="space-y-1.5">
                         <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">

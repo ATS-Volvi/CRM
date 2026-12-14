@@ -33,6 +33,7 @@ import {
   submitPublicCampaignStorefrontQuote,
   getMessageStats,
   executeMessageSend,
+  pauseMessage,
   cancelMessage
 } from "../services/campaignMessageService";
 import { sendEmail } from "../services/emailService";
@@ -608,9 +609,9 @@ export const resumeCampaignMessage = async (req: Request, res: Response) => {
       return res.status(404).json({ error: "Message not found in this campaign" });
     }
 
-    const allowedStatuses = ["PARTIAL", "FAILED"];
+    const allowedStatuses = ["PAUSED", "PARTIAL", "FAILED"];
     if (!allowedStatuses.includes(message.status)) {
-      return res.status(400).json({ error: `Only messages in PARTIAL or FAILED status can be resumed (current: ${message.status})` });
+      return res.status(400).json({ error: `Only messages in PAUSED, PARTIAL, or FAILED status can be resumed (current: ${message.status})` });
     }
 
     const { resumeMessageSend } = require("../services/campaignMessageService");
@@ -666,6 +667,20 @@ export const getCampaignMessageRecipients = async (req: Request, res: Response) 
     });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
+  }
+};
+
+export const pauseCampaignMessageHandler = async (req: Request, res: Response) => {
+  try {
+    const campaignId = String(req.params.id);
+    const messageId = String(req.params.messageId);
+    const message = await pauseMessage(campaignId, messageId);
+    res.json({
+      message: "Message paused",
+      campaignMessage: message
+    });
+  } catch (error: any) {
+    res.status(400).json({ error: error.message });
   }
 };
 

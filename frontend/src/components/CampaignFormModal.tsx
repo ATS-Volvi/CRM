@@ -129,7 +129,7 @@ export function CampaignFormModal({
   const [status, setStatus] = useState<CampaignStatus>("DRAFT");
   const [budget, setBudget] = useState<string>("");
   const [actualSpend, setActualSpend] = useState<string>("");
-  const [currency, setCurrency] = useState("INR");
+  const [currency, setCurrency] = useState("SAR");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [targetAudience, setTargetAudience] = useState("");
@@ -204,7 +204,7 @@ export function CampaignFormModal({
         setStatus("DRAFT");
         setBudget("");
         setActualSpend("");
-        setCurrency("INR");
+        setCurrency("SAR");
         setStartDate("");
         setEndDate("");
         setTargetAudience("");

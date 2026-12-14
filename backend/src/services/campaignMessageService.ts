@@ -4309,9 +4309,9 @@ export const resumeMessageSend = async (
     throw new Error("Message not found");
   }
 
-  // Strict check: only PARTIAL or FAILED
-  if (message.status !== "PARTIAL" && message.status !== "FAILED") {
-    throw new Error(`Only messages in PARTIAL or FAILED status can be resumed (current: ${message.status})`);
+  // Strict check: only PAUSED, PARTIAL, or FAILED
+  if (message.status !== "PAUSED" && message.status !== "PARTIAL" && message.status !== "FAILED") {
+    throw new Error(`Only messages in PAUSED, PARTIAL, or FAILED status can be resumed (current: ${message.status})`);
   }
 
   const campaign = (await sequelize.models.Campaign.findByPk(campaignId)) as any;
@@ -4427,8 +4427,8 @@ export const processAsyncDelivery = async (
   for (let i = 0; i < pendingRecipients.length; i += BATCH_SIZE) {
     // Check if message was cancelled or paused
     const currentMsg = (await sequelize.models.CampaignMessage.findByPk(messageId)) as any;
-    if (currentMsg && currentMsg.status === "CANCELLED") {
-      console.log(`[CampaignMessageService] Message ${messageId} was cancelled during delivery`);
+    if (currentMsg && (currentMsg.status === "CANCELLED" || currentMsg.status === "PAUSED")) {
+      console.log(`[CampaignMessageService] Message ${messageId} was ${currentMsg.status.toLowerCase()} during delivery`);
       break;
     }
 
@@ -4457,7 +4457,9 @@ export const processAsyncDelivery = async (
           const leadEmailLower = String(lead?.email || recipient.email || "").trim().toLowerCase();
           const suppressedRow =
             leadEmailLower && sequelize.models.EmailSuppression
-              ? await sequelize.models.EmailSuppression.findOne({ where: { email: leadEmailLower } }).catch(() => null)
+              ? await Promise.resolve(
+                  sequelize.models.EmailSuppression.findOne({ where: { email: leadEmailLower } })
+                ).catch(() => null)
               : null;
           if (!lead || lead.optedOutEmail || suppressedRow) {
             recipient.status = "SKIPPED";
@@ -4665,8 +4667,8 @@ export const processAsyncWhatsAppDelivery = async (
   for (let i = 0; i < pendingRecipients.length; i += batchSize) {
     // Check if message was cancelled or paused
     const currentMsg = (await sequelize.models.CampaignMessage.findByPk(messageId)) as any;
-    if (currentMsg && currentMsg.status === "CANCELLED") {
-      console.log(`[CampaignMessageService] WhatsApp message ${messageId} was cancelled during delivery`);
+    if (currentMsg && (currentMsg.status === "CANCELLED" || currentMsg.status === "PAUSED")) {
+      console.log(`[CampaignMessageService] WhatsApp message ${messageId} was ${currentMsg.status.toLowerCase()} during delivery`);
       break;
     }
 
@@ -4873,6 +4875,31 @@ export const recoverStuckCampaignSends = async () => {
   } catch (err) {
     console.error("[CampaignMessageService] Error recovering stuck campaign sends:", err);
   }
+};
+
+export const pauseMessage = async (campaignId: string, messageId: string) => {
+  const message = (await sequelize.models.CampaignMessage.findOne({
+    where: { id: messageId, campaignId }
+  })) as any;
+
+  if (!message) {
+    throw new Error("Message not found");
+  }
+
+  if (message.status !== "SENDING") {
+    throw new Error(`Only actively SENDING messages can be paused (current: ${message.status})`);
+  }
+
+  message.status = "PAUSED";
+  await message.save();
+
+  // Reset any in-flight SENDING rows not yet dispatched back to QUEUED so resume picks them up
+  await sequelize.models.CampaignRecipient.update(
+    { status: "QUEUED" },
+    { where: { campaignMessageId: messageId, status: "SENDING" } }
+  );
+
+  return message;
 };
 
 export const cancelMessage = async (campaignId: string, messageId: string) => {

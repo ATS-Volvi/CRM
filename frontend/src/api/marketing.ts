@@ -341,6 +341,16 @@ export const campaignsApi = {
     }
   },
 
+  pauseCampaignMessage: async (campaignId: string, messageId: string): Promise<void> => {
+    const res = await apiClient(`/api/v1/campaigns/${campaignId}/messages/${messageId}/pause`, {
+      method: "POST"
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || err.message || `Failed to pause message (${res.status})`);
+    }
+  },
+
   cancelCampaignMessage: async (campaignId: string, messageId: string): Promise<void> => {
     const res = await apiClient(`/api/v1/campaigns/${campaignId}/messages/${messageId}/cancel`, {
       method: "POST"

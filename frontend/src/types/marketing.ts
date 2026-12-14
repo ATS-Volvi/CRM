@@ -196,7 +196,7 @@ export interface AttributionTaxonomy {
   customLeadSources: LeadSource[];
 }
 
-export type CampaignMessageStatus = "DRAFT" | "SCHEDULED" | "SENDING" | "SENT" | "PARTIAL" | "FAILED" | "CANCELLED";
+export type CampaignMessageStatus = "DRAFT" | "SCHEDULED" | "SENDING" | "PAUSED" | "SENT" | "PARTIAL" | "FAILED" | "CANCELLED";
 export type CampaignRecipientStatus = "QUEUED" | "SENT" | "FAILED" | "SKIPPED";
 
 
