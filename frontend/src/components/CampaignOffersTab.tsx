@@ -19,9 +19,14 @@ import {
   Save,
   QrCode,
   Download,
+  AlertTriangle,
   X
 } from "lucide-react";
 import { buildQrSvg, encodeQrMatrix } from "../utils/qrCodeSvg";
+import {
+  buildCampaignOfferPayload,
+  serializeCampaignOfferSnapshot
+} from "../utils/campaignOfferSnapshot";
 
 const isVideoUrl = (url?: string | null) =>
   Boolean(url && /\.(mp4|webm|mov)(?:$|\?|#)/i.test(String(url).trim()));
@@ -47,6 +52,8 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
   const [saveNotice, setSaveNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
+  const [showUnsavedOpenModal, setShowUnsavedOpenModal] = useState(false);
+  const [savedSnapshot, setSavedSnapshot] = useState<string>("");
 
   const [campaignMeta, setCampaignMeta] = useState<{
     campaignName: string;
@@ -113,14 +120,36 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
             lanAppOrigin: data.lanAppOrigin || null
           });
           const cfg = data.config || {};
-          setEnabled(cfg.enabled !== false);
-          setOverrideHeroBanner(Boolean(cfg.overrideHeroBanner));
-          setHeroBannerUrl(cfg.heroBannerUrl || "");
-          setHeroTitle(cfg.heroTitle || "");
-          setHeroSubtitle(cfg.heroSubtitle || "");
-          setExpiredBehavior(cfg.expiredBehavior || "catalog_fallback");
-          if (cfg.expiredRedirectUrl) setExpiredRedirectUrl(cfg.expiredRedirectUrl);
-          setFeaturedProducts(Array.isArray(cfg.featuredProducts) ? cfg.featuredProducts : []);
+          const nextEnabled = cfg.enabled !== false;
+          const nextOverride = Boolean(cfg.overrideHeroBanner);
+          const nextHeroBanner = cfg.heroBannerUrl || "";
+          const nextHeroTitle = cfg.heroTitle || "";
+          const nextHeroSubtitle = cfg.heroSubtitle || "";
+          const nextExpiredBehavior = cfg.expiredBehavior || "catalog_fallback";
+          const nextExpiredRedirectUrl =
+            cfg.expiredRedirectUrl || "https://face-website-fawn.vercel.app/quote.html";
+          const nextFeatured = Array.isArray(cfg.featuredProducts) ? cfg.featuredProducts : [];
+
+          setEnabled(nextEnabled);
+          setOverrideHeroBanner(nextOverride);
+          setHeroBannerUrl(nextHeroBanner);
+          setHeroTitle(nextHeroTitle);
+          setHeroSubtitle(nextHeroSubtitle);
+          setExpiredBehavior(nextExpiredBehavior);
+          setExpiredRedirectUrl(nextExpiredRedirectUrl);
+          setFeaturedProducts(nextFeatured);
+          setSavedSnapshot(
+            serializeCampaignOfferSnapshot({
+              enabled: nextEnabled,
+              overrideHeroBanner: nextOverride,
+              heroBannerUrl: nextHeroBanner,
+              heroTitle: nextHeroTitle,
+              heroSubtitle: nextHeroSubtitle,
+              expiredBehavior: nextExpiredBehavior,
+              expiredRedirectUrl: nextExpiredRedirectUrl,
+              featuredProducts: nextFeatured
+            })
+          );
         }
         if (pbRes.ok && active) {
           const pb = await pbRes.json();
@@ -244,33 +273,99 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
     setUploadingDefaultHero(false);
   };
 
-  const handleSave = async () => {
+  const currentSnapshot = useMemo(
+    () =>
+      serializeCampaignOfferSnapshot({
+        enabled,
+        overrideHeroBanner,
+        heroBannerUrl,
+        heroTitle,
+        heroSubtitle,
+        expiredBehavior,
+        expiredRedirectUrl,
+        featuredProducts
+      }),
+    [
+      enabled,
+      overrideHeroBanner,
+      heroBannerUrl,
+      heroTitle,
+      heroSubtitle,
+      expiredBehavior,
+      expiredRedirectUrl,
+      featuredProducts
+    ]
+  );
+
+  const hasUnsavedChanges = Boolean(savedSnapshot && currentSnapshot !== savedSnapshot);
+
+  const handleSave = async (): Promise<boolean> => {
     setSaving(true);
     setSaveNotice(null);
     try {
+      const payload = buildCampaignOfferPayload({
+        enabled,
+        overrideHeroBanner,
+        heroBannerUrl,
+        heroTitle,
+        heroSubtitle,
+        expiredBehavior,
+        expiredRedirectUrl,
+        featuredProducts
+      });
       const res = await apiClient(`/api/v1/campaigns/${campaignId}/offers`, {
         method: "PUT",
-        body: JSON.stringify({
-          enabled,
-          overrideHeroBanner,
-          heroBannerUrl: heroBannerUrl.trim() || null,
-          heroTitle: heroTitle.trim() || null,
-          heroSubtitle: heroSubtitle.trim() || null,
-          expiredBehavior,
-          expiredRedirectUrl: expiredRedirectUrl.trim() || null,
-          featuredProducts
-        })
+        body: JSON.stringify(payload)
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Failed to save campaign offer");
+      setSavedSnapshot(currentSnapshot);
       setSaveNotice({
         type: "ok",
         text: "Saved! Email links, WhatsApp broadcasts, and your /c/ storefront now use these offer settings."
       });
+      return true;
     } catch (err: any) {
       setSaveNotice({ type: "err", text: err?.message || "Failed to save changes" });
+      return false;
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
+  };
+
+  const storefrontNavUrl = campaignMeta?.storefrontPath || `/c/${campaignId}`;
+
+  const openStorefrontTab = (url: string) => {
+    if (typeof window !== "undefined") {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  };
+
+  const handleOpenStorefrontClick = () => {
+    if (canManage && hasUnsavedChanges) {
+      setShowUnsavedOpenModal(true);
+      return;
+    }
+    openStorefrontTab(storefrontNavUrl);
+  };
+
+  const handleSaveAndOpenStorefront = async () => {
+    // Open tab synchronously inside click gesture so Safari/Chrome don't block the popup after await
+    const preOpenedTab = typeof window !== "undefined" ? window.open("", "_blank") : null;
+    if (preOpenedTab) {
+      preOpenedTab.opener = null;
+    }
+    const ok = await handleSave();
+    setShowUnsavedOpenModal(false);
+    if (!ok) {
+      if (preOpenedTab && !preOpenedTab.closed) preOpenedTab.close();
+      return;
+    }
+    if (preOpenedTab && !preOpenedTab.closed) {
+      preOpenedTab.location.replace(storefrontNavUrl);
+    } else {
+      openStorefrontTab(storefrontNavUrl);
+    }
   };
 
   if (loading) {
@@ -309,7 +404,13 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
           </div>
 
           {canManage ? (
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-3 flex-wrap shrink-0">
+              {hasUnsavedChanges && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-300 text-[11px] font-bold">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                  <span>Unsaved changes</span>
+                </span>
+              )}
               <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
                 <input
                   type="checkbox"
@@ -323,7 +424,9 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
                 type="button"
                 onClick={handleSave}
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer shadow-xs"
+                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer shadow-xs transition-all ${
+                  hasUnsavedChanges ? "ring-2 ring-amber-400 ring-offset-1" : ""
+                }`}
               >
                 {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                 <span>{saving ? "Saving..." : "Save Campaign Offer"}</span>
@@ -367,15 +470,14 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
               <QrCode className="w-3.5 h-3.5" />
               <span>QR Code</span>
             </button>
-            <a
-              href={campaignMeta?.storefrontPath || `/c/${campaignId}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+            <button
+              type="button"
+              onClick={handleOpenStorefrontClick}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>Open Storefront</span>
-            </a>
+            </button>
           </div>
         </div>
 
@@ -862,6 +964,60 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Download PNG</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showUnsavedOpenModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-full bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 flex items-center justify-center text-amber-600 shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    Save Changes Before Opening Storefront?
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    You have unsaved changes ({featuredProducts.length} featured product
+                    {featuredProducts.length === 1 ? "" : "s"} selected). Save now so your live storefront reflects these updates.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowUnsavedOpenModal(false)}
+                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                aria-label="Close unsaved warning"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  setShowUnsavedOpenModal(false);
+                  openStorefrontTab(storefrontNavUrl);
+                }}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 cursor-pointer"
+              >
+                Open Without Saving
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleSaveAndOpenStorefront}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer shadow-xs"
+              >
+                {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                <span>{saving ? "Saving & Opening..." : "Save & Open Storefront"}</span>
               </button>
             </div>
           </div>
