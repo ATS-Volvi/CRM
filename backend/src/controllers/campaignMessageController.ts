@@ -256,6 +256,25 @@ export const getCampaignMessageStatsHandler = async (req: Request, res: Response
   }
 };
 
+const attachRuntimeUrlsToAudienceFilter = (
+  rawFilter: unknown,
+  req: Request
+): string | null => {
+  const { backendBaseUrl, frontendBaseUrl } = resolveEffectivePublicUrls(req);
+  let parsed: Record<string, any> = {};
+  if (rawFilter) {
+    try {
+      parsed = typeof rawFilter === "string" ? JSON.parse(rawFilter) : (rawFilter as Record<string, any>);
+    } catch {}
+  }
+  if (!parsed || typeof parsed !== "object") parsed = {};
+  parsed._runtimeUrls = {
+    baseUrl: backendBaseUrl,
+    frontendUrl: frontendBaseUrl
+  };
+  return JSON.stringify(parsed);
+};
+
 export const createCampaignMessage = async (req: Request, res: Response) => {
   try {
     const campaignId = String(req.params.id);
@@ -300,8 +319,11 @@ export const createCampaignMessage = async (req: Request, res: Response) => {
       return res.status(400).json({ error: validation.error });
     }
 
-    const filterString =
+    const baseFilterString =
       typeof audienceFilter === "object" ? JSON.stringify(audienceFilter) : audienceFilter || null;
+    const filterString = scheduledAt
+      ? attachRuntimeUrlsToAudienceFilter(baseFilterString, req)
+      : baseFilterString;
 
     const templateVarsString =
       typeof templateVariables === "object"
@@ -371,6 +393,9 @@ export const updateCampaignMessage = async (req: Request, res: Response) => {
     if (scheduledAt !== undefined) {
       message.scheduledAt = scheduledAt ? new Date(scheduledAt) : null;
       message.status = scheduledAt ? "SCHEDULED" : "DRAFT";
+    }
+    if (message.status === "SCHEDULED") {
+      message.audienceFilter = attachRuntimeUrlsToAudienceFilter(message.audienceFilter, req);
     }
 
     await message.save();
@@ -547,6 +572,8 @@ export const sendCampaignMessage = async (req: Request, res: Response) => {
         return res.status(400).json({ error: "Scheduled time cannot be more than 90 days in the future" });
       }
 
+      message.audienceFilter = attachRuntimeUrlsToAudienceFilter(message.audienceFilter, req);
+
       message.scheduledAt = scheduledDate;
       message.status = "SCHEDULED";
       await message.save();
@@ -610,7 +637,8 @@ export const resumeCampaignMessage = async (req: Request, res: Response) => {
     }
 
     const allowedStatuses = ["PAUSED", "PARTIAL", "FAILED"];
-    if (!allowedStatuses.includes(message.status)) {
+    const canRetrySent = message.status === "SENT" && Boolean(req.body?.retryFailed);
+    if (!allowedStatuses.includes(message.status) && !canRetrySent) {
       return res.status(400).json({ error: `Only messages in PAUSED, PARTIAL, or FAILED status can be resumed (current: ${message.status})` });
     }
 
@@ -632,11 +660,20 @@ export const resumeCampaignMessage = async (req: Request, res: Response) => {
 };
 
 
+const escapeCsvCell = (raw: unknown): string => {
+  const str = raw === null || raw === undefined ? "" : String(raw);
+  const safe = /^[=+\-@]/.test(str) ? `'${str}` : str;
+  if (/[",\r\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+};
+
 export const getCampaignMessageRecipients = async (req: Request, res: Response) => {
   try {
     const campaignId = String(req.params.id);
     const messageId = String(req.params.messageId);
-    const { page = 1, limit = 50, status } = req.query;
+    const { page = 1, limit = 50, status, search, format } = req.query;
     const offset = (Number(page) - 1) * Number(limit);
 
     // Validate message belongs to campaign
@@ -648,8 +685,63 @@ export const getCampaignMessageRecipients = async (req: Request, res: Response) 
     }
 
     const where: any = { campaignMessageId: messageId };
-    if (status && status !== "ALL") {
-      where.status = status;
+    const normalizedStatus = status ? String(status).trim().toUpperCase() : "ALL";
+    if (normalizedStatus && normalizedStatus !== "ALL") {
+      where.status = normalizedStatus;
+    }
+    const cleanSearch = search ? String(search).trim() : "";
+    if (cleanSearch) {
+      where[Op.or] = [
+        { email: { [Op.like]: `%${cleanSearch}%` } },
+        { phone: { [Op.like]: `%${cleanSearch}%` } },
+        { error: { [Op.like]: `%${cleanSearch}%` } }
+      ];
+    }
+
+    if (String(format || "").trim().toLowerCase() === "csv") {
+      const allRows = (await sequelize.models.CampaignRecipient.findAll({
+        where,
+        order: [["createdAt", "ASC"]]
+      })) as any[];
+      const headers = [
+        "Email",
+        "Phone",
+        "Status",
+        "Sent At",
+        "Delivered At",
+        "Read At",
+        "Opened At",
+        "Clicked At",
+        "Unsubscribed At",
+        "Skip Reason",
+        "Error"
+      ];
+      const csvLines = [headers.join(",")];
+      for (const r of allRows) {
+        csvLines.push(
+          [
+            r.email || "",
+            r.phone || "",
+            r.status || "",
+            r.sentAt ? new Date(r.sentAt).toISOString() : "",
+            r.deliveredAt ? new Date(r.deliveredAt).toISOString() : "",
+            r.readAt ? new Date(r.readAt).toISOString() : "",
+            r.openedAt ? new Date(r.openedAt).toISOString() : "",
+            r.clickedAt ? new Date(r.clickedAt).toISOString() : "",
+            r.unsubscribedAt ? new Date(r.unsubscribedAt).toISOString() : "",
+            r.skipReason || "",
+            r.error || ""
+          ]
+            .map(escapeCsvCell)
+            .join(",")
+        );
+      }
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="campaign-recipients-${messageId.slice(0, 8)}.csv"`
+      );
+      return res.status(200).send(csvLines.join("\r\n"));
     }
 
     const { count, rows } = await sequelize.models.CampaignRecipient.findAndCountAll({

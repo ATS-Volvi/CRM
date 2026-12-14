@@ -386,16 +386,37 @@ export const campaignsApi = {
   getCampaignMessageRecipients: async (
     campaignId: string,
     messageId: string,
-    params?: { page?: number; limit?: number; status?: string }
+    params?: { page?: number; limit?: number; status?: string; search?: string }
   ): Promise<{ total: number; page: number; limit: number; recipients: CampaignRecipient[] }> => {
     const query = new URLSearchParams();
     if (params?.page) query.set("page", String(params.page));
     if (params?.limit) query.set("limit", String(params.limit));
     if (params?.status && params.status !== "ALL") query.set("status", params.status);
+    if (params?.search && params.search.trim()) query.set("search", params.search.trim());
     const queryString = query.toString() ? `?${query.toString()}` : "";
 
     const raw = await apiClient.get(`/api/v1/campaigns/${campaignId}/messages/${messageId}/recipients${queryString}`);
     return raw;
+  },
+
+  exportCampaignMessageRecipientsCsv: async (
+    campaignId: string,
+    messageId: string,
+    params?: { status?: string; search?: string }
+  ): Promise<string> => {
+    const query = new URLSearchParams({ format: "csv" });
+    if (params?.status && params.status !== "ALL") query.set("status", params.status);
+    if (params?.search && params.search.trim()) query.set("search", params.search.trim());
+
+    const res = await apiClient(
+      `/api/v1/campaigns/${campaignId}/messages/${messageId}/recipients?${query.toString()}`,
+      { method: "GET" }
+    );
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || err.message || `Failed to export CSV (${res.status})`);
+    }
+    return res.text();
   },
 
   getWhatsAppTemplates: async (

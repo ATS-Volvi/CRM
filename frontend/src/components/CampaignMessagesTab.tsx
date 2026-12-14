@@ -24,8 +24,11 @@ import {
   Pause,
   Play,
   Info,
-  MessageSquare
+  MessageSquare,
+  Copy,
+  Download
 } from "lucide-react";
+import { parseManualEmailInput, parseManualPhoneInput } from "../utils/manualAudienceParser";
 import { campaignsApi } from "../api/marketing";
 import {
   Campaign,
@@ -107,6 +110,8 @@ export function CampaignMessagesTab({
   const [selectedMessageForRecipients, setSelectedMessageForRecipients] = useState<CampaignMessage | null>(null);
   const [recipientsPage, setRecipientsPage] = useState(1);
   const [recipientStatusFilter, setRecipientStatusFilter] = useState<string>("ALL");
+  const [recipientSearch, setRecipientSearch] = useState<string>("");
+  const [exportingRecipientsCsv, setExportingRecipientsCsv] = useState(false);
 
   const [isSendConfirmOpen, setIsSendConfirmOpen] = useState(false);
   const [messageToSend, setMessageToSend] = useState<CampaignMessage | null>(null);
@@ -143,38 +148,19 @@ export function CampaignMessagesTab({
   const [formError, setFormError] = useState<string | null>(null);
   const [openSendAfterSave, setOpenSendAfterSave] = useState(false);
 
-  // Extract valid-looking emails from pasted text or CSV (case-insensitive deduplication)
-  const parsedManualEmails = useMemo(() => {
-    const matches = formManualEmailsText.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [];
-    const seen = new Set<string>();
-    const results: string[] = [];
-    for (const raw of matches) {
-      const trimmed = raw.trim();
-      const lower = trimmed.toLowerCase();
-      if (!seen.has(lower)) {
-        seen.add(lower);
-        results.push(trimmed);
-      }
-    }
-    return results;
-  }, [formManualEmailsText]);
+  // Parse pasted emails or CSV rows (supporting "Name, email" & deduplication)
+  const manualEmailParse = useMemo(
+    () => parseManualEmailInput(formManualEmailsText),
+    [formManualEmailsText]
+  );
+  const parsedManualEmails = manualEmailParse.emails;
 
-  // Extract valid-looking phone numbers (8-15 digits matching backend isValidPhone, ignoring ISO dates)
-  const parsedManualPhones = useMemo(() => {
-    const tokens = formManualPhonesText.split(/[\n,;]+/);
-    const seenDigits = new Set<string>();
-    const results: string[] = [];
-    for (const raw of tokens) {
-      const cleaned = raw.trim().replace(/^["']|["']$/g, "");
-      if (!cleaned || /^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(cleaned)) continue;
-      const digits = cleaned.replace(/\D/g, "");
-      if (digits.length >= 8 && digits.length <= 15 && !seenDigits.has(digits)) {
-        seenDigits.add(digits);
-        results.push(`+${digits}`);
-      }
-    }
-    return results;
-  }, [formManualPhonesText]);
+  // Parse pasted phones or CSV rows (supporting "Name, +9665..." & 8-15 digit validation)
+  const manualPhoneParse = useMemo(
+    () => parseManualPhoneInput(formManualPhonesText),
+    [formManualPhonesText]
+  );
+  const parsedManualPhones = manualPhoneParse.phones;
 
   // Query: Searchable CRM leads when "Pick Specific People" is active
   const { data: leadPickerData, isLoading: isLeadPickerLoading } = useQuery({
@@ -262,14 +248,16 @@ export function CampaignMessagesTab({
       campaignId,
       selectedMessageForRecipients?.id,
       recipientsPage,
-      recipientStatusFilter
+      recipientStatusFilter,
+      recipientSearch
     ],
     queryFn: () =>
       selectedMessageForRecipients
         ? campaignsApi.getCampaignMessageRecipients(campaignId, selectedMessageForRecipients.id, {
             page: recipientsPage,
             limit: 20,
-            status: recipientStatusFilter
+            status: recipientStatusFilter,
+            search: recipientSearch
           })
         : null,
     enabled: Boolean(selectedMessageForRecipients)
@@ -320,10 +308,13 @@ export function CampaignMessagesTab({
     setIsModalOpen(true);
   };
 
-  // Open Edit Modal
-  const handleOpenEdit = (msg: CampaignMessage) => {
-    setEditingMessage(msg);
-    setFormName(msg.name);
+  const openMessageModalFromRecord = (
+    msg: CampaignMessage,
+    options?: { duplicate?: boolean }
+  ) => {
+    const isDup = Boolean(options?.duplicate);
+    setEditingMessage(isDup ? null : msg);
+    setFormName(isDup ? `${msg.name} (Copy)` : msg.name);
     const ch = (msg.channel || "EMAIL").toUpperCase() as "EMAIL" | "WHATSAPP";
     setFormChannel(ch);
     setFormTemplateSid(msg.templateSid || "");
@@ -348,11 +339,22 @@ export function CampaignMessagesTab({
       } catch {}
     }
 
+    const savedNames = parsedFilter.manualNames || {};
+    const emailLines = (parsedFilter.manualEmails || []).map((em) => {
+      const n = savedNames[em.toLowerCase()] || savedNames[em];
+      return n ? `${n}, ${em}` : em;
+    });
+    const phoneLines = (parsedFilter.manualPhones || []).map((ph) => {
+      const d = ph.replace(/\D/g, "");
+      const n = savedNames[d] || savedNames[`+${d}`] || savedNames[ph];
+      return n ? `${n}, ${ph}` : ph;
+    });
+
     setFormAudienceScope(parsedFilter.audienceScope || "CAMPAIGN");
     setFormSelectedLeadIds(parsedFilter.leadIds || []);
     setLeadPickerSearch("");
-    setFormManualEmailsText((parsedFilter.manualEmails || []).join("\n"));
-    setFormManualPhonesText((parsedFilter.manualPhones || []).join("\n"));
+    setFormManualEmailsText(emailLines.join("\n"));
+    setFormManualPhonesText(phoneLines.join("\n"));
     setFormStatuses(parsedFilter.leadStatus || []);
     setFormMinScore(parsedFilter.minScore !== undefined ? String(parsedFilter.minScore) : "");
     setFormMaxScore(parsedFilter.maxScore !== undefined ? String(parsedFilter.maxScore) : "");
@@ -365,13 +367,25 @@ export function CampaignMessagesTab({
     setIsModalOpen(true);
   };
 
+  // Open Edit Modal
+  const handleOpenEdit = (msg: CampaignMessage) => openMessageModalFromRecord(msg, { duplicate: false });
+
+  // Open Duplicate Modal
+  const handleDuplicateMessage = (msg: CampaignMessage) => openMessageModalFromRecord(msg, { duplicate: true });
+
   const buildAudienceFilterObj = (): CampaignAudienceFilter => {
     if (formChannel === "WHATSAPP") {
       if (formAudienceScope === "SPECIFIC_LEADS") {
         return { audienceScope: "SPECIFIC_LEADS", leadIds: formSelectedLeadIds };
       }
       if (formAudienceScope === "MANUAL_PHONES") {
-        return { audienceScope: "MANUAL_PHONES", manualPhones: parsedManualPhones };
+        return {
+          audienceScope: "MANUAL_PHONES",
+          manualPhones: parsedManualPhones,
+          ...(Object.keys(manualPhoneParse.namesByKey).length > 0
+            ? { manualNames: manualPhoneParse.namesByKey }
+            : {})
+        };
       }
       const waScope: CampaignAudienceScope =
         formAudienceScope === "EXISTING_CUSTOMERS" ||
@@ -401,7 +415,10 @@ export function CampaignMessagesTab({
     if (formAudienceScope === "MANUAL_EMAILS") {
       return {
         audienceScope: "MANUAL_EMAILS",
-        manualEmails: parsedManualEmails
+        manualEmails: parsedManualEmails,
+        ...(Object.keys(manualEmailParse.namesByKey).length > 0
+          ? { manualNames: manualEmailParse.namesByKey }
+          : {})
       };
     }
 
@@ -960,12 +977,26 @@ export function CampaignMessagesTab({
                         onClick={() => {
                           setSelectedMessageForRecipients(msg);
                           setRecipientsPage(1);
+                          setRecipientSearch("");
+                          setRecipientStatusFilter("ALL");
                           setIsRecipientsDrawerOpen(true);
                         }}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5 text-emerald-500" />
                         <span>View Recipients ({stats.total})</span>
+                      </button>
+                    )}
+
+                    {canManage && (
+                      <button
+                        type="button"
+                        onClick={() => handleDuplicateMessage(msg)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 cursor-pointer"
+                        title="Clone this broadcast with a new target audience"
+                      >
+                        <Copy className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Duplicate</span>
                       </button>
                     )}
                   </div>
@@ -1061,17 +1092,18 @@ export function CampaignMessagesTab({
                               <span>{msg.status === "FAILED" ? "Retry Failed" : "Resume Send"}</span>
                             </button>
                           )}
-                          {stats.failed > 0 && (
-                            <button
-                              onClick={() => resumeMutation.mutate({ msgId: msg.id, retryFailed: true })}
-                              disabled={resumeMutation.isPending}
-                              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs cursor-pointer"
-                            >
-                              <RefreshCw className={`w-3.5 h-3.5 ${resumeMutation.isPending ? "animate-spin" : ""}`} />
-                              <span>Retry Failed ({stats.failed})</span>
-                            </button>
-                          )}
                         </>
+                      )}
+
+                      {stats.failed > 0 && msg.status !== "SENDING" && (
+                        <button
+                          onClick={() => resumeMutation.mutate({ msgId: msg.id, retryFailed: true })}
+                          disabled={resumeMutation.isPending}
+                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${resumeMutation.isPending ? "animate-spin" : ""}`} />
+                          <span>Retry Failed ({stats.failed})</span>
+                        </button>
                       )}
 
                       {msg.status === "SENDING" && (
@@ -1497,11 +1529,24 @@ export function CampaignMessagesTab({
                       rows={4}
                       value={formManualEmailsText}
                       onChange={(e) => setFormManualEmailsText(e.target.value)}
-                      placeholder={"lester@gmail.com\nclient@company.com"}
+                      placeholder={"Alex Morgan, alex@company.com\nclient@company.com"}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono"
                     />
-                    <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                      {parsedManualEmails.length} unique email{parsedManualEmails.length === 1 ? "" : "s"} detected (opted-out contacts are still automatically skipped).
+                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                        {parsedManualEmails.length} unique email{parsedManualEmails.length === 1 ? "" : "s"} detected
+                        {Object.keys(manualEmailParse.namesByKey).length > 0
+                          ? ` (${Object.keys(manualEmailParse.namesByKey).length} with name)`
+                          : ""}
+                      </span>
+                      {manualEmailParse.invalidLines.length > 0 && (
+                        <span
+                          className="font-semibold text-amber-700 dark:text-amber-400"
+                          title={manualEmailParse.invalidLines.slice(0, 5).join(" | ")}
+                        >
+                          · {manualEmailParse.invalidLines.length} invalid row{manualEmailParse.invalidLines.length === 1 ? "" : "s"} skipped ({manualEmailParse.invalidLines[0]})
+                        </span>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1537,11 +1582,24 @@ export function CampaignMessagesTab({
                       rows={4}
                       value={formManualPhonesText}
                       onChange={(e) => setFormManualPhonesText(e.target.value)}
-                      placeholder={"+966501112233\n+966554445566"}
+                      placeholder={"Sara Ahmed, +966501112233\n+966554445566"}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono"
                     />
-                    <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                      {parsedManualPhones.length} unique phone number{parsedManualPhones.length === 1 ? "" : "s"} detected (opted-out contacts are automatically skipped).
+                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                        {parsedManualPhones.length} valid phone number{parsedManualPhones.length === 1 ? "" : "s"} detected
+                        {Object.keys(manualPhoneParse.namesByKey).length > 0
+                          ? ` (${Object.keys(manualPhoneParse.namesByKey).length} with name)`
+                          : ""}
+                      </span>
+                      {manualPhoneParse.invalidLines.length > 0 && (
+                        <span
+                          className="font-semibold text-amber-700 dark:text-amber-400"
+                          title={manualPhoneParse.invalidLines.slice(0, 5).join(" | ")}
+                        >
+                          · {manualPhoneParse.invalidLines.length} invalid row{manualPhoneParse.invalidLines.length === 1 ? "" : "s"} skipped ({manualPhoneParse.invalidLines[0]})
+                        </span>
+                      )}
                     </div>
                   </div>
                 )}
@@ -2096,25 +2154,76 @@ export function CampaignMessagesTab({
               </button>
             </div>
 
-            {/* Filter bar */}
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-slate-600 dark:text-slate-400">Status:</span>
-              {["ALL", "SENT", "QUEUED", "FAILED", "SKIPPED"].map((st) => (
+            {/* Filter, Search & CSV Export Bar */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-xs font-bold text-slate-600 dark:text-slate-400">Status:</span>
+                  {["ALL", "SENT", "QUEUED", "FAILED", "SKIPPED"].map((st) => (
+                    <button
+                      key={st}
+                      onClick={() => {
+                        setRecipientStatusFilter(st);
+                        setRecipientsPage(1);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                        recipientStatusFilter === st
+                          ? "bg-blue-600 text-white"
+                          : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200"
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+
                 <button
-                  key={st}
-                  onClick={() => {
-                    setRecipientStatusFilter(st);
+                  type="button"
+                  disabled={exportingRecipientsCsv}
+                  onClick={async () => {
+                    if (!selectedMessageForRecipients) return;
+                    setExportingRecipientsCsv(true);
+                    try {
+                      const csvText = await campaignsApi.exportCampaignMessageRecipientsCsv(
+                        campaignId,
+                        selectedMessageForRecipients.id,
+                        { status: recipientStatusFilter, search: recipientSearch }
+                      );
+                      const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `recipients-${selectedMessageForRecipients.name.replace(/[^a-z0-9-_]+/gi, "-").toLowerCase()}.csv`;
+                      document.body.appendChild(a);
+                      a.click();
+                      document.body.removeChild(a);
+                      URL.revokeObjectURL(url);
+                    } catch (err: any) {
+                      setBannerError(err?.message || "Failed to export recipients CSV");
+                    } finally {
+                      setExportingRecipientsCsv(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>{exportingRecipientsCsv ? "Exporting..." : "Export CSV"}</span>
+                </button>
+              </div>
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={recipientSearch}
+                  onChange={(e) => {
+                    setRecipientSearch(e.target.value);
                     setRecipientsPage(1);
                   }}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                    recipientStatusFilter === st
-                      ? "bg-blue-600 text-white"
-                      : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200"
-                  }`}
-                >
-                  {st}
-                </button>
-              ))}
+                  placeholder="Search by email, phone, or failure error..."
+                  className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                />
+              </div>
             </div>
 
             {/* Table */}

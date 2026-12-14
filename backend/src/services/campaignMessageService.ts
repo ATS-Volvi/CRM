@@ -28,6 +28,7 @@ export interface AudienceFilter {
   leadIds?: string[];
   manualEmails?: string[];
   manualPhones?: string[];
+  manualNames?: Record<string, string>;
   leadStatus?: string[];
   minScore?: number;
   maxScore?: number;
@@ -35,7 +36,34 @@ export interface AudienceFilter {
   territory?: string[] | string;
   industry?: string[] | string;
   includeFromCampaignIds?: string[];
+  _runtimeUrls?: {
+    baseUrl?: string;
+    frontendUrl?: string;
+  };
 }
+
+const parseAudienceFilterObject = (raw: unknown): AudienceFilter => {
+  if (!raw) return {};
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return typeof raw === "object" ? (raw as AudienceFilter) : {};
+};
+
+const splitDisplayName = (raw?: string | null): { firstName: string; lastName: string } => {
+  const clean = String(raw || "").trim();
+  if (!clean) return { firstName: "", lastName: "" };
+  const parts = clean.split(/\s+/);
+  return {
+    firstName: parts[0] || "",
+    lastName: parts.slice(1).join(" ") || ""
+  };
+};
 
 export interface ExcludedBreakdown {
   optedOut: number;
@@ -1941,6 +1969,7 @@ export const computeAudience = async (
     }
 
     const eligibleLeads: any[] = [];
+    const manualNamesMap = parsedFilter.manualNames && typeof parsedFilter.manualNames === "object" ? parsedFilter.manualNames : {};
     for (const email of validNormalized) {
       const lower = email.toLowerCase();
       const matched = leadByEmail.get(lower);
@@ -1951,10 +1980,11 @@ export const computeAudience = async (
       if (matched) {
         eligibleLeads.push(matched);
       } else {
+        const parsedName = splitDisplayName(manualNamesMap[lower] || manualNamesMap[email]);
         eligibleLeads.push({
           id: null,
-          firstName: "",
-          lastName: "",
+          firstName: parsedName.firstName,
+          lastName: parsedName.lastName,
           company: "",
           email,
           status: "MANUAL",
@@ -2202,6 +2232,7 @@ export const computeWhatsAppAudience = async (
     }
 
     const eligibleLeads: any[] = [];
+    const manualNamesMap = parsedFilter.manualNames && typeof parsedFilter.manualNames === "object" ? parsedFilter.manualNames : {};
     for (const digits of normalizedPhones) {
       const matched = leadByDigits.get(digits);
       if (matched && (matched.optedOutWhatsapp === true || matched.whatsappConsentStatus === "OPTED_OUT")) {
@@ -2210,13 +2241,14 @@ export const computeWhatsAppAudience = async (
       }
       // Preserve leadId only if the Lead already opted in; otherwise enrich name/company without triggering lead consent skip during manual send.
       const useMatchedLeadId = Boolean(matched && matched.whatsappConsentStatus === "OPTED_IN");
+      const manualName = splitDisplayName(manualNamesMap[digits] || manualNamesMap[`+${digits}`]);
       eligibleLeads.push(
         matched && useMatchedLeadId
           ? matched
           : {
               id: null,
-              firstName: matched?.firstName || "",
-              lastName: matched?.lastName || "",
+              firstName: matched?.firstName || manualName.firstName,
+              lastName: matched?.lastName || manualName.lastName,
               company: matched?.company || "",
               phone: matched?.phone || `+${digits}`,
               status: "MANUAL",
@@ -4069,6 +4101,8 @@ export const executeMessageSend = async (
   }
 
   const channel = (message.channel || "EMAIL").toUpperCase();
+  const parsedFilter = parseAudienceFilterObject(message.audienceFilter);
+  const runtimeUrls = parsedFilter._runtimeUrls;
 
   if (channel === "WHATSAPP") {
     if (!message.templateSid) {
@@ -4203,6 +4237,8 @@ export const runClaimedMessage = async (
   }
 
   const channel = (message.channel || "EMAIL").toUpperCase();
+  const parsedFilter = parseAudienceFilterObject(message.audienceFilter);
+  const runtimeUrls = parsedFilter._runtimeUrls;
 
   if (channel === "WHATSAPP") {
     if (!message.templateSid) {
@@ -4241,7 +4277,9 @@ export const runClaimedMessage = async (
     message.status = "SENDING";
     await message.save();
 
-    await processAsyncWhatsAppDelivery(campaignId, messageId, campaign.name);
+    await processAsyncWhatsAppDelivery(campaignId, messageId, campaign.name, {
+      frontendUrlOverride: runtimeUrls?.frontendUrl
+    });
 
     return {
       recipientCount: audience.eligibleLeads.length,
@@ -4286,7 +4324,10 @@ export const runClaimedMessage = async (
   await message.save();
 
   // Process delivery
-  await processAsyncDelivery(campaignId, messageId, campaign.name);
+  await processAsyncDelivery(campaignId, messageId, campaign.name, {
+    baseUrlOverride: runtimeUrls?.baseUrl,
+    frontendUrlOverride: runtimeUrls?.frontendUrl
+  });
 
   return {
     recipientCount: audience.eligibleLeads.length,
@@ -4316,8 +4357,14 @@ export const resumeMessageSend = async (
     throw new Error("Message not found");
   }
 
-  // Strict check: only PAUSED, PARTIAL, or FAILED
-  if (message.status !== "PAUSED" && message.status !== "PARTIAL" && message.status !== "FAILED") {
+  // Strict check: only PAUSED, PARTIAL, FAILED — or SENT when explicitly retrying failed rows
+  const canRetryFailedOnSent = message.status === "SENT" && options?.retryFailed === true;
+  if (
+    message.status !== "PAUSED" &&
+    message.status !== "PARTIAL" &&
+    message.status !== "FAILED" &&
+    !canRetryFailedOnSent
+  ) {
     throw new Error(`Only messages in PAUSED, PARTIAL, or FAILED status can be resumed (current: ${message.status})`);
   }
 
@@ -4356,17 +4403,21 @@ export const resumeMessageSend = async (
   await message.save();
 
   const channel = (message.channel || "EMAIL").toUpperCase();
+  const parsedFilter = parseAudienceFilterObject(message.audienceFilter);
+  const runtimeUrls = parsedFilter._runtimeUrls;
+  const effectiveFrontendUrl = options?.frontendUrlOverride || runtimeUrls?.frontendUrl;
+  const effectiveBaseUrl = options?.baseUrlOverride || runtimeUrls?.baseUrl;
 
   setImmediate(async () => {
     try {
       if (channel === "WHATSAPP") {
         await processAsyncWhatsAppDelivery(campaignId, messageId, campaign.name, {
-          frontendUrlOverride: options?.frontendUrlOverride
+          frontendUrlOverride: effectiveFrontendUrl
         });
       } else {
         await processAsyncDelivery(campaignId, messageId, campaign.name, {
-          baseUrlOverride: options?.baseUrlOverride,
-          frontendUrlOverride: options?.frontendUrlOverride
+          baseUrlOverride: effectiveBaseUrl,
+          frontendUrlOverride: effectiveFrontendUrl
         });
       }
     } catch (err) {
@@ -4394,6 +4445,7 @@ export const processAsyncDelivery = async (
 
   const message = (await sequelize.models.CampaignMessage.findByPk(messageId)) as any;
   if (!message) return;
+  const manualNamesMap = parseAudienceFilterObject(message.audienceFilter).manualNames || {};
 
   let campaignRecord: any = null;
   try {
@@ -4531,6 +4583,12 @@ export const processAsyncDelivery = async (
             }
           }
 
+          if (!firstName && (manualNamesMap[manualEmailLower] || manualNamesMap[manualEmail])) {
+            const parsedName = splitDisplayName(manualNamesMap[manualEmailLower] || manualNamesMap[manualEmail]);
+            firstName = parsedName.firstName;
+            if (!lastName) lastName = parsedName.lastName;
+          }
+
           lead = { id: null, email: manualEmail, firstName, lastName, company, phone };
         }
 
@@ -4617,21 +4675,8 @@ export const processAsyncDelivery = async (
     }
   }
 
-  // Update final status if not cancelled
-  const finalMsg = (await sequelize.models.CampaignMessage.findByPk(messageId)) as any;
-  if (finalMsg && finalMsg.status === "SENDING") {
-    // Check if any recipients remain in QUEUED/SENDING
-    const remainingUnsent = await sequelize.models.CampaignRecipient.count({
-      where: {
-        campaignMessageId: messageId,
-        status: { [Op.in]: ["QUEUED", "SENDING"] }
-      }
-    });
-
-    finalMsg.status = remainingUnsent === 0 ? "SENT" : "PARTIAL";
-    finalMsg.sentAt = new Date();
-    await finalMsg.save();
-  }
+  // Update final status if not cancelled (preserving PARTIAL/FAILED when failures exist)
+  await finalizeBroadcastDeliveryStatus(messageId);
 };
 
 export const processAsyncWhatsAppDelivery = async (
@@ -4644,6 +4689,7 @@ export const processAsyncWhatsAppDelivery = async (
 
   const message = (await sequelize.models.CampaignMessage.findByPk(messageId)) as any;
   if (!message) return;
+  const manualNamesMap = parseAudienceFilterObject(message.audienceFilter).manualNames || {};
 
   const pendingRecipients = (await sequelize.models.CampaignRecipient.findAll({
     where: { campaignMessageId: messageId, status: "QUEUED" },
@@ -4754,6 +4800,11 @@ export const processAsyncWhatsAppDelivery = async (
               }
             }
           }
+          if (!firstName && (manualNamesMap[digits] || manualNamesMap[`+${digits}`])) {
+            const parsedName = splitDisplayName(manualNamesMap[digits] || manualNamesMap[`+${digits}`]);
+            firstName = parsedName.firstName;
+            if (!lastName) lastName = parsedName.lastName;
+          }
           lead = { id: null, phone: manualPhone, firstName, lastName, company };
         }
 
@@ -4820,21 +4871,54 @@ export const processAsyncWhatsAppDelivery = async (
     }
   }
 
-  // Update final status if not cancelled
+  // Update final status if not cancelled (preserving PARTIAL/FAILED when failures exist)
+  await finalizeBroadcastDeliveryStatus(messageId);
+};
+
+/**
+ * Computes final broadcast message status from its CampaignRecipient rows.
+ * Marks PARTIAL whenever SENT and FAILED (or remaining QUEUED/SENDING) rows exist,
+ * and FAILED when every attempted recipient failed (`sent === 0 && failed > 0`).
+ */
+export const finalizeBroadcastDeliveryStatus = async (messageId: string) => {
   const finalMsg = (await sequelize.models.CampaignMessage.findByPk(messageId)) as any;
-  if (finalMsg && finalMsg.status === "SENDING") {
-    // Check if any recipients remain in QUEUED/SENDING
-    const remainingUnsent = await sequelize.models.CampaignRecipient.count({
+  if (!finalMsg || finalMsg.status !== "SENDING") {
+    return finalMsg;
+  }
+
+  const [remainingUnsent, sentCount, failedCount] = await Promise.all([
+    sequelize.models.CampaignRecipient.count({
       where: {
         campaignMessageId: messageId,
         status: { [Op.in]: ["QUEUED", "SENDING"] }
       }
-    });
+    }),
+    sequelize.models.CampaignRecipient.count({
+      where: {
+        campaignMessageId: messageId,
+        status: "SENT"
+      }
+    }),
+    sequelize.models.CampaignRecipient.count({
+      where: {
+        campaignMessageId: messageId,
+        status: "FAILED"
+      }
+    })
+  ]);
 
-    finalMsg.status = remainingUnsent === 0 ? "SENT" : "PARTIAL";
-    finalMsg.sentAt = new Date();
-    await finalMsg.save();
+  if (remainingUnsent > 0) {
+    finalMsg.status = "PARTIAL";
+  } else if (failedCount > 0 && sentCount === 0) {
+    finalMsg.status = "FAILED";
+  } else if (failedCount > 0 && sentCount > 0) {
+    finalMsg.status = "PARTIAL";
+  } else {
+    finalMsg.status = "SENT";
   }
+  finalMsg.sentAt = new Date();
+  await finalMsg.save();
+  return finalMsg;
 };
 
 /**

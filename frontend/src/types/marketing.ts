@@ -214,6 +214,7 @@ export interface CampaignAudienceFilter {
   leadIds?: string[];
   manualEmails?: string[];
   manualPhones?: string[];
+  manualNames?: Record<string, string>;
   leadStatus?: string[];
   minScore?: number;
   maxScore?: number;

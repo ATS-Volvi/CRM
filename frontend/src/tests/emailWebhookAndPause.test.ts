@@ -38,6 +38,7 @@ jest.mock("@nexus-crm/database", () => ({
 
 import { sequelize } from "@nexus-crm/database";
 import {
+  finalizeBroadcastDeliveryStatus,
   pauseMessage,
   resumeMessageSend
 } from "../../../backend/src/services/campaignMessageService";
@@ -45,6 +46,7 @@ import {
   verifyMailgunWebhookSignature,
   receiveMailgunWebhook
 } from "../../../backend/src/controllers/emailWebhookController";
+import { getCampaignMessageRecipients } from "../../../backend/src/controllers/campaignMessageController";
 import { formatLocalDateTimeMin } from "../utils/campaignDateHelper";
 
 describe("Campaign Pause, Retry-Failed, Schedule Min & Mailgun Webhook", () => {
@@ -202,5 +204,104 @@ describe("Campaign Pause, Retry-Failed, Schedule Min & Mailgun Webhook", () => {
     expect(leadBounce.optedOutEmail).toBe(true);
     expect(leadBounce.save).toHaveBeenCalled();
     delete process.env.MAILGUN_WEBHOOK_SIGNING_KEY;
+  });
+
+  test("finalizeBroadcastDeliveryStatus marks PARTIAL when sent and failed exist, FAILED when all failed, SENT when zero failed", async () => {
+    const partialMsg: any = { id: "msg-partial", status: "SENDING", save: jest.fn().mockResolvedValue(true) };
+    mockModels.CampaignMessage.findByPk.mockResolvedValueOnce(partialMsg);
+    mockModels.CampaignRecipient.count
+      .mockResolvedValueOnce(0) // remainingUnsent
+      .mockResolvedValueOnce(8) // sentCount
+      .mockResolvedValueOnce(2); // failedCount
+
+    await finalizeBroadcastDeliveryStatus("msg-partial");
+    expect(partialMsg.status).toBe("PARTIAL");
+
+    const failedMsg: any = { id: "msg-failed", status: "SENDING", save: jest.fn().mockResolvedValue(true) };
+    mockModels.CampaignMessage.findByPk.mockResolvedValueOnce(failedMsg);
+    mockModels.CampaignRecipient.count
+      .mockResolvedValueOnce(0)
+      .mockResolvedValueOnce(0)
+      .mockResolvedValueOnce(3);
+
+    await finalizeBroadcastDeliveryStatus("msg-failed");
+    expect(failedMsg.status).toBe("FAILED");
+
+    const sentMsg: any = { id: "msg-sent", status: "SENDING", save: jest.fn().mockResolvedValue(true) };
+    mockModels.CampaignMessage.findByPk.mockResolvedValueOnce(sentMsg);
+    mockModels.CampaignRecipient.count
+      .mockResolvedValueOnce(0)
+      .mockResolvedValueOnce(5)
+      .mockResolvedValueOnce(0);
+
+    await finalizeBroadcastDeliveryStatus("msg-sent");
+    expect(sentMsg.status).toBe("SENT");
+  });
+
+  test("resumeMessageSend allows historical SENT messages only when retryFailed is true", async () => {
+    const sentMsg: any = { id: "msg-hist-sent", campaignId: "camp-1", status: "SENT", save: jest.fn().mockResolvedValue(true) };
+    mockModels.CampaignMessage.findOne.mockResolvedValueOnce(sentMsg);
+
+    await expect(
+      resumeMessageSend("camp-1", "msg-hist-sent", { confirm: true, retryFailed: false })
+    ).rejects.toThrow(/PAUSED, PARTIAL, or FAILED/);
+
+    mockModels.CampaignMessage.findOne.mockResolvedValueOnce(sentMsg);
+    mockModels.Campaign.findByPk.mockResolvedValueOnce({ id: "camp-1", name: "Re-test" });
+    mockModels.CampaignRecipient.update.mockResolvedValue([2]);
+    mockModels.CampaignRecipient.count.mockResolvedValueOnce(2);
+
+    const retried = await resumeMessageSend("camp-1", "msg-hist-sent", { confirm: true, retryFailed: true });
+    expect(retried.status).toBe("SENDING");
+    expect(retried.recipientCount).toBe(2);
+  });
+
+  test("getCampaignMessageRecipients filters by search and exports formula-safe CSV", async () => {
+    mockModels.CampaignMessage.findOne.mockResolvedValueOnce({ id: "msg-1", campaignId: "camp-1" });
+    mockModels.CampaignRecipient.findAll.mockResolvedValueOnce([
+      {
+        email: "bad@test.sa",
+        phone: null,
+        status: "FAILED",
+        sentAt: null,
+        deliveredAt: null,
+        readAt: null,
+        openedAt: null,
+        clickedAt: null,
+        unsubscribedAt: null,
+        skipReason: null,
+        error: "=CMD|calc"
+      }
+    ]);
+
+    const headers: Record<string, string> = {};
+    let sentCsv = "";
+    let sentCode = 0;
+    await getCampaignMessageRecipients(
+      {
+        params: { id: "camp-1", messageId: "msg-1" },
+        query: { status: "FAILED", search: "bad@test", format: "csv" }
+      } as any,
+      {
+        setHeader: (k: string, v: string) => {
+          headers[k] = v;
+        },
+        status: (code: number) => ({
+          send: (body: string) => {
+            sentCode = code;
+            sentCsv = body;
+          },
+          json: () => {}
+        })
+      } as any
+    );
+
+    expect(sentCode).toBe(200);
+    expect(headers["Content-Type"]).toContain("text/csv");
+    expect(sentCsv).toContain("Email,Phone,Status");
+    expect(sentCsv).toContain("bad@test.sa,,FAILED");
+    expect(sentCsv).toContain("'=CMD|calc");
+    const callArg = (mockModels.CampaignRecipient.findAll as jest.Mock).mock.calls[0][0];
+    expect(callArg.where.status).toBe("FAILED");
   });
 });
