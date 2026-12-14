@@ -9,7 +9,6 @@ import {
   ExternalLink,
   Upload,
   Search,
-  Trash2,
   Loader2,
   Clock,
   Sparkles,
@@ -27,6 +26,8 @@ import {
   buildCampaignOfferPayload,
   serializeCampaignOfferSnapshot
 } from "../utils/campaignOfferSnapshot";
+import { CatalogPriceEntry, evaluatePromoPriceGuardrail } from "../utils/promoPricing";
+import { FeaturedProductPriceRow } from "./FeaturedProductPriceRow";
 
 const isVideoUrl = (url?: string | null) =>
   Boolean(url && /\.(mp4|webm|mov)(?:$|\?|#)/i.test(String(url).trim()));
@@ -80,16 +81,7 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
   const [expiredRedirectUrl, setExpiredRedirectUrl] = useState("https://face-website-fawn.vercel.app/quote.html");
   const [featuredProducts, setFeaturedProducts] = useState<FeaturedItem[]>([]);
 
-  const [catalogItems, setCatalogItems] = useState<
-    Array<{
-      id: string;
-      sku: string;
-      name: string;
-      category?: string;
-      unitPrice: number;
-      imageUrl?: string | null;
-    }>
-  >([]);
+  const [catalogItems, setCatalogItems] = useState<CatalogPriceEntry[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
@@ -513,64 +505,39 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
 
           {featuredProducts.length > 0 && (
             <div className="space-y-2">
+              {(() => {
+                const currency = campaignMeta?.currency || "SAR";
+                const guardrailAlerts = featuredProducts.filter((sel) => {
+                  const entry = catalogItems.find((i) => i.id === sel.productId);
+                  const res = evaluatePromoPriceGuardrail(entry, sel.promoPrice, currency);
+                  return (
+                    res.level === "below_floor" ||
+                    res.level === "below_cost" ||
+                    res.level === "zero_price"
+                  );
+                }).length;
+                if (guardrailAlerts === 0) return null;
+                return (
+                  <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold flex items-center gap-2">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span>
+                      {guardrailAlerts} featured item{guardrailAlerts > 1 ? "s are" : " is"} priced below floor/cost rate — review or click &ldquo;Use Floor&rdquo; below.
+                    </span>
+                  </div>
+                );
+              })()}
               {featuredProducts.map((sel) => {
                 const entry = catalogItems.find((i) => i.id === sel.productId);
                 return (
-                  <div
+                  <FeaturedProductPriceRow
                     key={sel.productId}
-                    className="flex flex-wrap items-center gap-2.5 p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs"
-                  >
-                    {entry?.imageUrl ? (
-                      <img
-                        src={entry.imageUrl}
-                        alt={entry.name}
-                        className="w-9 h-9 rounded-lg object-cover border border-emerald-200 shrink-0"
-                      />
-                    ) : (
-                      <div className="w-9 h-9 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-[10px] shrink-0">
-                        {entry?.sku ? entry.sku.split("-")[0] : "SKU"}
-                      </div>
-                    )}
-                    <div className="flex-1 min-w-[140px]">
-                      <div className="font-bold text-slate-900 dark:text-white truncate">
-                        {entry?.name || sel.productId}
-                      </div>
-                      <div className="text-[10px] text-slate-500">
-                        {entry?.sku ? `${entry.sku} · ` : ""}
-                        Std: {campaignMeta?.currency || "SAR"} {Number(entry?.unitPrice || 0).toLocaleString()}
-                      </div>
-                    </div>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={sel.promoPrice ?? ""}
-                      onChange={(e) =>
-                        updateProductMeta(sel.productId, {
-                          promoPrice: e.target.value === "" ? null : Number(e.target.value)
-                        })
-                      }
-                      placeholder="Offer price"
-                      className="w-24 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
-                    />
-                    <input
-                      type="text"
-                      value={sel.promoBadge || ""}
-                      onChange={(e) =>
-                        updateProductMeta(sel.productId, { promoBadge: e.target.value })
-                      }
-                      placeholder="Badge (e.g. 15% OFF)"
-                      className="w-28 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => toggleProduct(sel.productId)}
-                      className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
-                      title="Remove"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                    item={sel}
+                    entry={entry}
+                    currency={campaignMeta?.currency || "SAR"}
+                    showThumbnail
+                    onChangeMeta={(patch) => updateProductMeta(sel.productId, patch)}
+                    onRemove={() => toggleProduct(sel.productId)}
+                  />
                 );
               })}
             </div>

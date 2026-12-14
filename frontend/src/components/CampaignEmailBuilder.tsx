@@ -30,6 +30,9 @@ import { campaignsApi } from "../api/marketing";
 import { apiClient } from "../lib/apiClient";
 import { buildTrackedCampaignUrl, DEFAULT_PUBLIC_QUOTE_URL } from "../utils/campaignTrackingUrl";
 
+import { CatalogPriceEntry } from "../utils/promoPricing";
+import { FeaturedProductPriceRow } from "./FeaturedProductPriceRow";
+
 export type BuilderThemeId = "dark_promo" | "clean_corporate" | "brand_emerald";
 
 export interface EmailPosterBlock {
@@ -531,9 +534,7 @@ export function CampaignEmailBuilder({
   // Price Book Showcase & Offers Tab Sync state
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [catalogSearch, setCatalogSearch] = useState("");
-  const [catalogItems, setCatalogItems] = useState<
-    Array<{ id: string; sku: string; name: string; category?: string; unitPrice: number; description?: string }>
-  >([]);
+  const [catalogItems, setCatalogItems] = useState<CatalogPriceEntry[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(false);
   const [offerTabConfig, setOfferTabConfig] = useState<Record<string, any> | null>(null);
   const [offerTabFeatured, setOfferTabFeatured] = useState<FeaturedProductConfig[]>([]);
@@ -1678,50 +1679,14 @@ export function CampaignEmailBuilder({
                         {selectedFeatured.map((sel) => {
                           const entry = catalogItems.find((i) => i.id === sel.productId);
                           return (
-                            <div
+                            <FeaturedProductPriceRow
                               key={sel.productId}
-                              className="flex flex-wrap items-center gap-2 p-2 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs"
-                            >
-                              <div className="flex-1 min-w-[140px]">
-                                <div className="font-bold text-slate-900 dark:text-white truncate">
-                                  {entry?.name || sel.productId}
-                                </div>
-                                <div className="text-[10px] text-slate-500">
-                                  {entry?.sku ? `SKU: ${entry.sku} · ` : ""}
-                                  Std: {currency} {Number(entry?.unitPrice || 0).toLocaleString()}
-                                </div>
-                              </div>
-                              <input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                value={sel.promoPrice ?? ""}
-                                onChange={(e) =>
-                                  updateFeaturedProductMeta(sel.productId, {
-                                    promoPrice: e.target.value === "" ? null : Number(e.target.value)
-                                  })
-                                }
-                                placeholder="Offer price"
-                                className="w-24 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
-                              />
-                              <input
-                                type="text"
-                                value={sel.promoBadge || ""}
-                                onChange={(e) =>
-                                  updateFeaturedProductMeta(sel.productId, { promoBadge: e.target.value })
-                                }
-                                placeholder="Badge (e.g. 20% Off)"
-                                className="w-28 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => toggleFeaturedProduct(sel.productId)}
-                                className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
-                                title="Remove product"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+                              item={sel}
+                              entry={entry}
+                              currency={currency}
+                              onChangeMeta={(patch) => updateFeaturedProductMeta(sel.productId, patch)}
+                              onRemove={() => toggleFeaturedProduct(sel.productId)}
+                            />
                           );
                         })}
                       </div>
