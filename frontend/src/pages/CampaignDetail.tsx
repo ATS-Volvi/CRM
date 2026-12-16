@@ -9,10 +9,8 @@ import {
   Users,
   Target,
   DollarSign,
-  Calendar,
   Sparkles,
   Layers,
-  Globe,
   Activity,
   CheckCircle2,
   AlertCircle,
@@ -22,16 +20,13 @@ import {
   ArrowUpDown,
   ExternalLink,
   ShieldCheck,
-  FileText,
   Briefcase,
   Percent,
   RefreshCw,
   Tag,
-  Share2,
   Filter,
   Eye,
   Building2,
-  Mail,
   Phone,
   UserCheck,
   Plus,
@@ -39,8 +34,7 @@ import {
   Trash2,
   Download,
   Link2,
-  X,
-  ShoppingBag
+  X
 } from "lucide-react";
 import { CampaignOffersTab } from "../components/CampaignOffersTab";
 import {
@@ -71,16 +65,16 @@ import { formatMoney } from "../lib/formatMoney";
 function getStatusBadgeClass(status: string): string {
   switch ((status || "").toUpperCase()) {
     case "ACTIVE":
-      return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800";
+      return "bg-emerald-50 text-emerald-800 border-emerald-200/80";
     case "PAUSED":
-      return "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800";
+      return "bg-amber-50 text-amber-800 border-amber-200/80";
     case "COMPLETED":
-      return "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800";
+      return "bg-blue-50 text-blue-800 border-blue-200/80";
     case "CANCELLED":
-      return "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800";
+      return "bg-rose-50 text-rose-800 border-rose-200/80";
     case "DRAFT":
     default:
-      return "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700";
+      return "bg-white text-[#1E266D] border-white/80";
   }
 }
 
@@ -308,20 +302,34 @@ export default function CampaignDetail() {
   const actualSpend = campaign.actualSpend !== null && campaign.actualSpend !== undefined ? Number(campaign.actualSpend) : null;
   const budgetUtilizedPct = budget > 0 && actualSpend !== null && !isNaN(actualSpend) ? Math.min(100, Math.round((actualSpend / budget) * 100)) : null;
 
+  const detailTabs: {
+    id: "overview" | "performance" | "leads" | "opportunities" | "ads" | "messages" | "offers";
+    label: string;
+  }[] = [
+    { id: "overview", label: "Overview" },
+    { id: "performance", label: "Performance & Funnel" },
+    { id: "leads", label: `Attributed Leads · ${metrics.totalLeads || leads.length}` },
+    { id: "opportunities", label: `Opportunities · ${metrics.totalOpportunities || opportunities.length}` },
+    { id: "ads", label: `Ads & Creatives · ${ads.length}` },
+    { id: "messages", label: "Messages & Broadcasts" },
+    { id: "offers", label: "Campaign Offers" }
+  ];
+
   return (
-    <div className="p-6 space-y-6 max-w-7xl mx-auto">
-      {/* ── 1. TOP BREADCRUMB & HEADER ── */}
+    <div className="min-h-full bg-[#F4F6FA] dark:bg-slate-950">
+      <div className="p-6 md:p-8 space-y-5 max-w-7xl mx-auto">
+      {/* ── 1. TOP BREADCRUMB & HERO BANNER ── */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
             <button
               onClick={() => navigate("/campaigns")}
-              className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 font-bold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-[#2B37A4] dark:text-blue-400 hover:underline font-semibold transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Campaigns
             </button>
-            <span>/</span>
-            <span className="font-campaign-code text-slate-800 dark:text-slate-200">{campaign.code}</span>
+            <span className="text-slate-400">/</span>
+            <span className="font-campaign-code text-slate-700 dark:text-slate-200 font-medium">{campaign.code}</span>
           </div>
 
           <div className="flex items-center gap-2">
@@ -337,7 +345,7 @@ export default function CampaignDetail() {
                 refetchLeads();
                 refetchOpps();
               }}
-              className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-blue-600 hover:bg-slate-50 transition-colors shadow-2xs"
+              className="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-[#2B37A4] hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
               title="Refresh Campaign Data"
             >
               <RefreshCw className="w-3.5 h-3.5" />
@@ -345,362 +353,359 @@ export default function CampaignDetail() {
           </div>
         </div>
 
-        {/* Hero Card */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-6 shadow-xs">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center font-bold shadow-md shadow-blue-500/20 shrink-0">
-                <Megaphone className="w-6 h-6" />
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                    {campaign.name}
-                  </h1>
-                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black tracking-wider uppercase border ${getStatusBadgeClass(campaign.status)}`}>
-                    {campaign.status}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400 font-medium">
-                  <span className="font-campaign-code bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
-                    code: {campaign.code}
-                  </span>
-                  <span className="flex items-center gap-1 text-slate-700 dark:text-slate-300 font-semibold">
-                    <Share2 className="w-3.5 h-3.5 text-blue-500" /> {campaign.channel}
-                  </span>
-                  {campaign.platform && (
-                    <span className="flex items-center gap-1 text-slate-600 dark:text-slate-400">
-                      <Globe className="w-3.5 h-3.5 text-slate-400" /> {campaign.platform}
-                    </span>
-                  )}
-                  {campaign.startDate && (
-                    <span className="flex items-center gap-1 text-slate-500">
-                      <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                      {new Date(campaign.startDate).toLocaleDateString()}
-                      {campaign.endDate ? ` – ${new Date(campaign.endDate).toLocaleDateString()}` : " (Ongoing)"}
-                    </span>
-                  )}
-                </div>
-              </div>
+        {/* Purple / Indigo Gradient Hero Card */}
+        <div className="rounded-2xl bg-gradient-to-r from-[#1E266D] via-[#2B2F8F] to-[#4A3BC7] text-white p-6 shadow-sm space-y-5">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Megaphone className="w-5 h-5 text-white/90 shrink-0" />
+              <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+                {campaign.name}
+              </h1>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase border ${getStatusBadgeClass(
+                  campaign.status
+                )}`}
+              >
+                {campaign.status}
+              </span>
             </div>
 
-            {/* Quick Hero Financial Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 border-t lg:border-t-0 lg:border-l border-slate-100 dark:border-slate-800 pt-4 lg:pt-0 lg:pl-6">
-              <div className="space-y-0.5">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Allocated Budget</span>
-                <span className="text-sm font-extrabold text-slate-900 dark:text-slate-100 block">
-                  {formatMoney(budget, currency)}
-                </span>
-              </div>
-              <div className="space-y-0.5">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Actual Spend</span>
-                <span className="text-sm font-extrabold text-slate-900 dark:text-slate-100 block">
-                  {formatMoney(actualSpend, currency)}
-                </span>
-              </div>
-              <div className="space-y-0.5">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Won Revenue</span>
-                <span className="text-sm font-extrabold text-emerald-600 dark:text-emerald-400 block">
-                  {formatMoney(metrics.totalRevenue, currency)}
-                </span>
-              </div>
-              <div className="space-y-0.5">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Return (ROAS)</span>
-                <span className="text-sm font-extrabold text-blue-600 dark:text-blue-400 block">
-                  {metrics.roas !== null && metrics.roas !== undefined ? `${metrics.roas}x` : "—"}
-                </span>
-              </div>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-indigo-100/85">
+              <span>
+                code: <span className="font-campaign-code">{campaign.code}</span>
+              </span>
+              <span>·</span>
+              <span>{campaign.channel}</span>
+              <span>·</span>
+              <span>{campaign.platform || "Direct"}</span>
+              {campaign.startDate && (
+                <>
+                  <span>·</span>
+                  <span>
+                    {new Date(campaign.startDate).toLocaleDateString()}
+                    {campaign.endDate ? ` – ${new Date(campaign.endDate).toLocaleDateString()}` : " (Ongoing)"}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Quick Hero Financial Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-white/15">
+            <div>
+              <span className="text-[11px] font-medium text-indigo-100/80 block">
+                Allocated budget
+              </span>
+              <span className="text-lg sm:text-xl font-bold text-white mt-0.5 block tabular-nums">
+                {formatMoney(budget, currency)}
+              </span>
+            </div>
+            <div>
+              <span className="text-[11px] font-medium text-indigo-100/80 block">
+                Actual spend
+              </span>
+              <span className="text-lg sm:text-xl font-bold text-white mt-0.5 block tabular-nums">
+                {formatMoney(actualSpend, currency)}
+              </span>
+            </div>
+            <div>
+              <span className="text-[11px] font-medium text-indigo-100/80 block">
+                Won revenue
+              </span>
+              <span className="text-lg sm:text-xl font-bold text-white mt-0.5 block tabular-nums">
+                {formatMoney(metrics.totalRevenue, currency)}
+              </span>
+            </div>
+            <div>
+              <span className="text-[11px] font-medium text-indigo-100/80 block">
+                Return (ROAS)
+              </span>
+              <span className="text-lg sm:text-xl font-bold text-white mt-0.5 block tabular-nums">
+                {metrics.roas !== null && metrics.roas !== undefined ? `${metrics.roas}x` : "—"}
+              </span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* ── 2. TAB NAVIGATION BAR ── */}
-      <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 overflow-x-auto pb-px">
-        <button
-          onClick={() => setActiveTab("overview")}
-          className={`px-4 py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === "overview"
-              ? "border-blue-600 text-blue-600 dark:text-blue-400"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300"
-          }`}
-        >
-          <FileText className="w-4 h-4" />
-          <span>Overview</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("performance")}
-          className={`px-4 py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === "performance"
-              ? "border-blue-600 text-blue-600 dark:text-blue-400"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300"
-          }`}
-        >
-          <TrendingUp className="w-4 h-4" />
-          <span>Performance & Funnel</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("leads")}
-          className={`px-4 py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === "leads"
-              ? "border-blue-600 text-blue-600 dark:text-blue-400"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300"
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          <span>Attributed Leads</span>
-          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-            {metrics.totalLeads || leads.length}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("opportunities")}
-          className={`px-4 py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === "opportunities"
-              ? "border-blue-600 text-blue-600 dark:text-blue-400"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300"
-          }`}
-        >
-          <Briefcase className="w-4 h-4" />
-          <span>Opportunities</span>
-          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-            {metrics.totalOpportunities || opportunities.length}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("ads")}
-          className={`px-4 py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === "ads"
-              ? "border-blue-600 text-blue-600 dark:text-blue-400"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300"
-          }`}
-        >
-          <Layers className="w-4 h-4" />
-          <span>Ads & Creatives</span>
-          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-            {ads.length}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("messages")}
-          className={`px-4 py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === "messages"
-              ? "border-blue-600 text-blue-600 dark:text-blue-400"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300"
-          }`}
-        >
-          <Mail className="w-4 h-4" />
-          <span>Messages & Broadcasts</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("offers")}
-          className={`px-4 py-2.5 font-bold text-xs flex items-center gap-2 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === "offers"
-              ? "border-emerald-600 text-emerald-600 dark:text-emerald-400"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300"
-          }`}
-        >
-          <ShoppingBag className="w-4 h-4" />
-          <span>Campaign Offers</span>
-        </button>
+      {/* ── 2. PILL TAB NAVIGATION BAR ── */}
+      <div className="flex flex-wrap items-center gap-2">
+        {detailTabs.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap shadow-2xs ${
+                isActive
+                  ? "bg-[#2B37A4] dark:bg-[#2F65F6] text-white border-[#2B37A4] dark:border-[#2F65F6]"
+                  : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* ── 3. TAB 1: OVERVIEW ── */}
       {activeTab === "overview" && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* Top KPI Banner */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Leads Inbound</span>
-              <div className="text-2xl font-black text-slate-900 dark:text-white">{metrics.totalLeads}</div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-4 shadow-2xs space-y-1">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Total leads inbound
+              </span>
+              <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+                {metrics.totalLeads}
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
                 {metrics.qualifiedLeads} qualified ({metrics.conversionRateLeadToQual}%)
               </div>
             </div>
 
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Opportunities Created</span>
-              <div className="text-2xl font-black text-slate-900 dark:text-white">{metrics.totalOpportunities}</div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-4 shadow-2xs space-y-1">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Opportunities created
+              </span>
+              <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+                {metrics.totalOpportunities}
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
                 {metrics.wonDealsCount} won deals ({metrics.conversionRateOppToWon}%)
               </div>
             </div>
 
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Closed Won Revenue</span>
-              <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-4 shadow-2xs space-y-1">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Closed won revenue
+              </span>
+              <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
                 {formatMoney(metrics.totalRevenue, currency)}
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+              <div className="text-xs text-slate-500 dark:text-slate-400">
                 {metrics.wonOrdersCount} confirmed purchase orders
               </div>
             </div>
 
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Marketing Return (ROAS)</span>
-              <div className="text-2xl font-black text-blue-600 dark:text-blue-400">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-4 shadow-2xs space-y-1">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Marketing return (ROAS)
+              </span>
+              <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
                 {metrics.roas !== null && metrics.roas !== undefined ? `${metrics.roas}x` : "—"}
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                {metrics.roiPct !== null && metrics.roiPct !== undefined ? `${metrics.roiPct > 0 ? "+" : ""}${metrics.roiPct}% ROI` : "Spend basis required"}
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                {metrics.roiPct !== null && metrics.roiPct !== undefined
+                  ? `${metrics.roiPct > 0 ? "+" : ""}${metrics.roiPct}% ROI`
+                  : "Spend basis required"}
               </div>
             </div>
           </div>
 
           {/* 2-Column Detail Bento */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* Left 7 Columns: Core Specifications & Details */}
-            <div className="lg:col-span-7 space-y-6">
+            <div className="lg:col-span-7 space-y-5">
               {/* Campaign Profile Card */}
-              <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                    <Megaphone className="w-4 h-4 text-blue-600 dark:text-blue-400" /> Campaign Specification
+              <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-5 shadow-2xs space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Campaign specification
                   </h3>
-                  <span className="text-xs font-bold text-slate-400">ID: {campaign.id ? `${campaign.id.slice(0, 8)}...` : "—"}</span>
+                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    ID: {campaign.id ? `${campaign.id.slice(0, 8)}...` : "—"}
+                  </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                   <div>
-                    <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Campaign Name</span>
-                    <span className="font-bold text-slate-900 dark:text-white text-sm">{campaign.name}</span>
+                    <span className="block text-[11px] font-medium text-slate-400 dark:text-slate-500 mb-0.5">
+                      Campaign name
+                    </span>
+                    <span className="font-bold text-slate-900 dark:text-white text-sm">
+                      {campaign.name}
+                    </span>
                   </div>
 
                   <div>
-                    <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Unique Code</span>
-                    <span className="font-mono font-bold text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
+                    <span className="block text-[11px] font-medium text-slate-400 dark:text-slate-500 mb-0.5">
+                      Unique code
+                    </span>
+                    <span className="font-campaign-code font-bold text-slate-900 dark:text-slate-100">
                       {campaign.code}
                     </span>
                   </div>
 
                   <div>
-                    <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Acquisition Channel</span>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">{campaign.channel}</span>
+                    <span className="block text-[11px] font-medium text-slate-400 dark:text-slate-500 mb-0.5">
+                      Acquisition channel
+                    </span>
+                    <span className="font-bold text-slate-900 dark:text-slate-100">
+                      {campaign.channel}
+                    </span>
                   </div>
 
                   <div>
-                    <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Platform / Media</span>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">{campaign.platform || "Direct"}</span>
+                    <span className="block text-[11px] font-medium text-slate-400 dark:text-slate-500 mb-0.5">
+                      Platform / media
+                    </span>
+                    <span className="font-bold text-slate-900 dark:text-slate-100">
+                      {campaign.platform || "Direct"}
+                    </span>
                   </div>
 
                   <div>
-                    <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Target Audience</span>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    <span className="block text-[11px] font-medium text-slate-400 dark:text-slate-500 mb-0.5">
+                      Target audience
+                    </span>
+                    <span className="font-bold text-slate-900 dark:text-slate-100">
                       {campaign.targetAudience || "General Commercial Audience"}
                     </span>
                   </div>
 
                   <div>
-                    <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Primary Objective</span>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    <span className="block text-[11px] font-medium text-slate-400 dark:text-slate-500 mb-0.5">
+                      Primary objective
+                    </span>
+                    <span className="font-bold text-slate-900 dark:text-slate-100">
                       {campaign.objective || "Lead Generation & Direct Acquisition"}
                     </span>
                   </div>
 
                   <div>
-                    <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Campaign Owner</span>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    <span className="block text-[11px] font-medium text-slate-400 dark:text-slate-500 mb-0.5">
+                      Campaign owner
+                    </span>
+                    <span className="font-bold text-slate-900 dark:text-slate-100">
                       {(campaign as any).owner?.name || "Unassigned"}
                     </span>
                     {(campaign as any).owner?.email && (
-                      <span className="block text-[11px] text-slate-400">{(campaign as any).owner?.email}</span>
+                      <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                        {(campaign as any).owner?.email}
+                      </span>
                     )}
                   </div>
 
                   <div>
-                    <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Created Date</span>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">
-                      {campaign.createdAt ? new Date(campaign.createdAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "—"}
+                    <span className="block text-[11px] font-medium text-slate-400 dark:text-slate-500 mb-0.5">
+                      Created date
+                    </span>
+                    <span className="font-bold text-slate-900 dark:text-slate-100">
+                      {campaign.createdAt
+                        ? new Date(campaign.createdAt).toLocaleDateString(undefined, {
+                            year: "numeric",
+                            month: "short",
+                            day: "numeric"
+                          })
+                        : "—"}
                     </span>
                   </div>
                 </div>
               </div>
 
               {/* Description & Scope Card */}
-              <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-3">
-                <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" /> Strategic Scope & Description
+              <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-5 shadow-2xs space-y-2.5">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Strategic scope & description
                 </h3>
-                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed font-medium bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   {campaign.description || "No strategic scope notes provided for this marketing campaign."}
                 </p>
               </div>
             </div>
 
             {/* Right 5 Columns: Budget & Schedule Bento */}
-            <div className="lg:col-span-5 space-y-6">
+            <div className="lg:col-span-5 space-y-5">
               {/* Financial & Budget Card */}
-              <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-4">
-                <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5 border-b border-slate-100 dark:border-slate-800 pb-3">
-                  <DollarSign className="w-4 h-4 text-emerald-600" /> Commercial Budget & Spend
+              <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-5 shadow-2xs space-y-4">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Commercial budget & spend
                 </h3>
 
-                <div className="space-y-3">
-                  <div className="flex justify-between items-center bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Allocated Budget:</span>
-                    <span className="font-extrabold text-sm text-slate-900 dark:text-white">
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                  <div className="flex justify-between items-center py-2.5 first:pt-0">
+                    <span className="font-medium text-slate-500 dark:text-slate-400">
+                      Allocated Budget:
+                    </span>
+                    <span className="font-bold text-slate-900 dark:text-white tabular-nums">
                       {formatMoney(budget, currency)}
                     </span>
                   </div>
 
-                  <div className="flex justify-between items-center bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Actual Spend:</span>
-                    <span className="font-extrabold text-sm text-slate-900 dark:text-white">
+                  <div className="flex justify-between items-center py-2.5 last:pb-0">
+                    <span className="font-medium text-slate-500 dark:text-slate-400">
+                      Actual Spend:
+                    </span>
+                    <span className="font-bold text-slate-900 dark:text-white tabular-nums">
                       {formatMoney(actualSpend, currency)}
                     </span>
                   </div>
-
-                  {budgetUtilizedPct !== null && (
-                    <div className="space-y-1.5 pt-1">
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="font-bold text-slate-500">Budget Utilized:</span>
-                        <span className="font-extrabold text-blue-600">{budgetUtilizedPct}%</span>
-                      </div>
-                      <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${
-                            budgetUtilizedPct > 90 ? "bg-rose-500" : budgetUtilizedPct > 75 ? "bg-amber-500" : "bg-blue-600"
-                          }`}
-                          style={{ width: `${Math.min(100, budgetUtilizedPct)}%` }}
-                        />
-                      </div>
-                    </div>
-                  )}
                 </div>
+
+                {budgetUtilizedPct !== null && (
+                  <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="font-medium text-slate-500 dark:text-slate-400">
+                        Budget Utilized:
+                      </span>
+                      <span className="font-bold text-[#2B37A4] dark:text-blue-400 tabular-nums">
+                        {budgetUtilizedPct}%
+                      </span>
+                    </div>
+                    <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${
+                          budgetUtilizedPct > 90
+                            ? "bg-rose-500"
+                            : budgetUtilizedPct > 75
+                            ? "bg-amber-500"
+                            : "bg-[#2B37A4]"
+                        }`}
+                        style={{ width: `${Math.min(100, budgetUtilizedPct)}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Schedule & Duration Card */}
-              <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-4">
-                <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5 border-b border-slate-100 dark:border-slate-800 pb-3">
-                  <Calendar className="w-4 h-4 text-blue-600" /> Campaign Schedule
+              <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-5 shadow-2xs space-y-4">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Campaign schedule
                 </h3>
 
-                <div className="space-y-2.5 text-xs">
-                  <div className="flex justify-between items-center">
-                    <span className="font-semibold text-slate-500">Start Date:</span>
-                    <span className="font-bold text-slate-800 dark:text-slate-200">
-                      {campaign.startDate ? new Date(campaign.startDate).toLocaleDateString() : "Not specified"}
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                  <div className="flex justify-between items-center py-2.5 first:pt-0">
+                    <span className="font-medium text-slate-500 dark:text-slate-400">
+                      Start Date:
+                    </span>
+                    <span className="font-bold text-slate-900 dark:text-slate-100">
+                      {campaign.startDate
+                        ? new Date(campaign.startDate).toLocaleDateString()
+                        : "Not specified"}
                     </span>
                   </div>
 
-                  <div className="flex justify-between items-center">
-                    <span className="font-semibold text-slate-500">End Date:</span>
-                    <span className="font-bold text-slate-800 dark:text-slate-200">
-                      {campaign.endDate ? new Date(campaign.endDate).toLocaleDateString() : "Ongoing / Open"}
+                  <div className="flex justify-between items-center py-2.5">
+                    <span className="font-medium text-slate-500 dark:text-slate-400">
+                      End Date:
+                    </span>
+                    <span className="font-bold text-slate-900 dark:text-slate-100">
+                      {campaign.endDate
+                        ? new Date(campaign.endDate).toLocaleDateString()
+                        : "Ongoing / Open"}
                     </span>
                   </div>
 
-                  <div className="flex justify-between items-center">
-                    <span className="font-semibold text-slate-500">Operating Currency:</span>
-                    <span className="font-bold text-slate-800 dark:text-slate-200 font-mono">{currency}</span>
+                  <div className="flex justify-between items-center py-2.5 last:pb-0">
+                    <span className="font-medium text-slate-500 dark:text-slate-400">
+                      Operating Currency:
+                    </span>
+                    <span className="font-bold text-slate-900 dark:text-slate-100 font-mono">
+                      {currency}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -1673,6 +1678,7 @@ export default function CampaignDetail() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }
