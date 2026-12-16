@@ -62,7 +62,7 @@ describe("Field Inspector Mobile Workflow & Logic Unit Tests", () => {
   test("2. Mobile Status and SLA Badge Resolver", () => {
     const statusInfo = getStatusStyle(mockInspection.status || "REQUESTED");
     expect(statusInfo.label).toBe("Requested");
-    expect(statusInfo.dotColor).toBe("bg-amber-500");
+    expect(statusInfo.dotColor).toBe("bg-amber-600");
 
     const rag = getInspectionRag(mockInspection as SiteInspectionRecord);
     expect(rag).toHaveProperty("badgeBg");
