@@ -888,7 +888,7 @@ export const DEFAULT_STOREFRONT_CATEGORY_IMAGES: Record<string, string> = {
   "Equipment & Vehicle Rental": "/catalog-categories/wheel-loader.jpg",
   "Portable Toilets - Sale": "/catalog-categories/portable-toilet.jpg",
   "Portable Toilets - Rental & Service": "/catalog-categories/portable-toilet.jpg",
-  "Transportation & Mobilization": "/catalog-categories/heavy-haulage.jpg",
+  "Transportation & Mobilization": "/catalog-categories/boom-truck.jpg",
   "Waste Management - General (Non-Hazardous)": "/catalog-categories/waste-rolloff.jpg",
   "Waste Management - Hazardous": "/catalog-categories/hazmat-drums.jpg",
   "Warehouse Racking Systems": "/catalog-categories/civil-logistics.jpg",
@@ -964,7 +964,7 @@ export const DEFAULT_STOREFRONT_SKU_IMAGES: Record<string, string> = {
   "LI-046": "/catalog-categories/water-tanker.jpg",
   "LI-047": "/catalog-categories/water-tanker.jpg",
   // Transportation & Mobilization
-  "LI-048": "/catalog-categories/heavy-haulage.jpg",
+  "LI-048": "/catalog-categories/boom-truck.jpg",
   "LI-049": "/catalog-categories/boom-truck.jpg",
   "LI-050": "/catalog-categories/boom-truck.jpg",
   "LI-051": "/catalog-categories/heavy-haulage.jpg"

@@ -195,11 +195,13 @@ test("FACE Master Catalog Sync & Safe Master Data Purge", async () => {
       "LI-015": "/catalog-categories/fabrication.jpg",
       "LI-016": "/catalog-categories/camp-compound.jpg",
       "LI-025": "/catalog-categories/waste-rolloff.jpg",
+      "LI-027": "/catalog-categories/waste-compactor.jpg",
       "LI-034": "/catalog-categories/hazmat-drums.jpg",
       "LI-040": "/catalog-categories/ewaste-recycling.jpg",
       "LI-041": "/catalog-categories/vacuum-tanker.jpg",
       "LI-044": "/catalog-categories/water-tanker.jpg",
-      "LI-048": "/catalog-categories/heavy-haulage.jpg"
+      "LI-048": "/catalog-categories/boom-truck.jpg",
+      "LI-051": "/catalog-categories/heavy-haulage.jpg"
     };
     for (const [sku, expectedImg] of Object.entries(expectedImgs)) {
       const item = pubCatalog.products.find((p: any) => p.sku === sku);
