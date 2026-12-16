@@ -116,7 +116,7 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
           const cfg = data.config || {};
           const nextEnabled = cfg.enabled !== false;
           const nextOverride = Boolean(cfg.overrideHeroBanner);
-          const nextHeroBanner = cfg.heroBannerUrl || "";
+          const nextHeroBanner = nextOverride ? (cfg.heroBannerUrl || "") : "";
           const nextHeroTitle = cfg.heroTitle || "";
           const nextHeroSubtitle = cfg.heroSubtitle || "";
           const nextExpiredBehavior = cfg.expiredBehavior || "catalog_fallback";
@@ -717,7 +717,14 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
               <input
                 type="checkbox"
                 checked={overrideHeroBanner}
-                onChange={(e) => setOverrideHeroBanner(e.target.checked)}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setOverrideHeroBanner(checked);
+                  setHeroPreviewError(false);
+                  if (!checked) {
+                    setHeroBannerUrl("");
+                  }
+                }}
                 className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
               />
               <div className="text-xs">
@@ -732,16 +739,32 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
 
             {overrideHeroBanner && (
               <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={heroBannerUrl}
-                  onChange={(e) => {
-                    setHeroBannerUrl(e.target.value);
-                    setHeroPreviewError(false);
-                  }}
-                  placeholder="Paste campaign video/poster URL or upload..."
-                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-                />
+                <div className="relative flex-1">
+                  <input
+                    type="text"
+                    value={heroBannerUrl}
+                    onChange={(e) => {
+                      setHeroBannerUrl(e.target.value);
+                      setHeroPreviewError(false);
+                    }}
+                    placeholder="Paste campaign video/poster URL or upload..."
+                    className="w-full px-3 py-2 pr-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                  />
+                  {heroBannerUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHeroBannerUrl("");
+                        setHeroPreviewError(false);
+                      }}
+                      title="Clear custom video/poster URL"
+                      aria-label="Clear custom hero URL"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
                 <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer shrink-0">
                   {uploadingBanner ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                   <span>{uploadingBanner ? "Uploading..." : "Upload Video / Poster"}</span>
