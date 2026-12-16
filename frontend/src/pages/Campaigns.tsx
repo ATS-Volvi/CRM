@@ -230,7 +230,7 @@ export default function Campaigns() {
   const filterChannelOptions = Array.from(
     new Set([
       ...availableChannels,
-      ...campaignsList.map((c: any) => c?.channel).filter(Boolean)
+      ...campaignsList.map((row: any) => (row?.campaign || row)?.channel).filter(Boolean)
     ])
   );
 
@@ -481,13 +481,15 @@ export default function Campaigns() {
               </div>
             ) : campaigns.length === 0 ? (
               <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 py-12 px-6 text-center text-slate-400 shadow-2xs">
-                {debouncedSearch.trim() ? (
+                {hasActiveFilters ? (
                   <div className="space-y-1">
                     <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                      No campaigns matching &ldquo;{debouncedSearch}&rdquo;
+                      {debouncedSearch.trim()
+                        ? `No campaigns matching "${debouncedSearch}"`
+                        : "No campaigns match your current filters"}
                     </p>
                     <p className="text-xs text-slate-400">
-                      Try adjusting your search terms or clearing the filter.
+                      Try adjusting your filters or clearing them to see all campaigns.
                     </p>
                   </div>
                 ) : (
@@ -522,7 +524,7 @@ export default function Campaigns() {
                           <Link
                             to={`/campaigns/${c.id}`}
                             onClick={(e) => e.stopPropagation()}
-                            className="text-sm font-bold text-slate-900 dark:text-white hover:text-[#2F65F6] dark:hover:text-blue-400 hover:underline truncate"
+                            className="text-sm font-bold text-slate-900 dark:text-white hover:text-[#2F65F6] dark:hover:text-blue-400 hover:underline truncate max-w-full"
                           >
                             {c.name}
                           </Link>
@@ -696,7 +698,7 @@ export default function Campaigns() {
                 <Users className="w-3.5 h-3.5 text-blue-600" /> Performance by Acquisition Channel
               </h3>
 
-              <table className="enterprise-table">
+              <table className="enterprise-table [&_th]:dark:bg-slate-800/80 [&_th]:dark:text-slate-400 [&_th]:dark:border-slate-800 [&_td]:dark:text-slate-300 [&_td]:dark:border-slate-800 [&_tr:hover_td]:dark:bg-slate-800/50">
                 <thead>
                   <tr>
                     <th>Channel</th>
@@ -744,7 +746,7 @@ export default function Campaigns() {
                 <Target className="w-3.5 h-3.5 text-indigo-600" /> Performance by Source Type
               </h3>
 
-              <table className="enterprise-table">
+              <table className="enterprise-table [&_th]:dark:bg-slate-800/80 [&_th]:dark:text-slate-400 [&_th]:dark:border-slate-800 [&_td]:dark:text-slate-300 [&_td]:dark:border-slate-800 [&_tr:hover_td]:dark:bg-slate-800/50">
                 <thead>
                   <tr>
                     <th>Source Type</th>
