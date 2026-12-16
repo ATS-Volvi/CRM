@@ -251,9 +251,9 @@ export default function Campaigns() {
 
   return (
     <div className="min-h-full bg-[#F4F6FA] dark:bg-slate-950">
-      {/* ── DARK INDIGO HERO HEADER & INTEGRATED KPI STRIP ── */}
-      <div className="bg-[#1E266D] dark:bg-[#141A4B] text-white border-b border-indigo-950/40">
-        <div className="max-w-7xl mx-auto px-6 md:px-8 pt-6 pb-6 space-y-5">
+      <div className="max-w-7xl mx-auto px-6 md:px-8 py-6 space-y-5">
+        {/* ── DARK INDIGO HERO CONTAINER & INTEGRATED KPI STRIP ── */}
+        <div className="rounded-2xl bg-[#1E266D] dark:bg-[#141A4B] text-white p-6 shadow-sm space-y-5">
           <div>
             <h1 className="text-xl md:text-2xl font-bold text-white tracking-tight">
               Campaigns & Marketing ROAS
@@ -374,10 +374,9 @@ export default function Campaigns() {
             </div>
           </div>
         </div>
-      </div>
 
-      {/* ── MAIN WORKSPACE CONTENT ── */}
-      <div className="max-w-7xl mx-auto px-6 md:px-8 py-5 space-y-4">
+        {/* ── MAIN WORKSPACE CONTENT ── */}
+        <div className="space-y-4">
         {/* Export Error Banner */}
         {exportError && (
           <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs flex items-center justify-between gap-2 animate-in fade-in">
@@ -789,6 +788,7 @@ export default function Campaigns() {
             </div>
           </div>
         )}
+        </div>
       </div>
 
       {/* ── CREATE / EDIT CAMPAIGN MODAL ── */}
