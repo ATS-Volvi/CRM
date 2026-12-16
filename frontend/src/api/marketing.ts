@@ -24,6 +24,14 @@ export interface CampaignFilterParams {
   search?: string;
 }
 
+async function parseJsonOrThrow(res: Response, fallbackMessage: string) {
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || err.message || `${fallbackMessage} (${res.status})`);
+  }
+  return res.json();
+}
+
 export const campaignsApi = {
   getCampaigns: async (params?: CampaignFilterParams): Promise<PaginatedResponse<Campaign>> => {
     const query = new URLSearchParams();
@@ -40,6 +48,12 @@ export const campaignsApi = {
 
   getCampaignById: async (id: string): Promise<{ campaign: Campaign; performance: CampaignPerformance }> => {
     const raw = await apiClient.get(`/api/v1/campaigns/${id}`);
+    if (raw && !raw.campaign && raw.id) {
+      return {
+        campaign: raw as Campaign,
+        performance: (raw as any).performance || null
+      };
+    }
     return raw;
   },
 
@@ -48,7 +62,7 @@ export const campaignsApi = {
       method: "POST",
       body: JSON.stringify(data)
     });
-    return res.json();
+    return parseJsonOrThrow(res, "Failed to create campaign");
   },
 
   updateCampaign: async (id: string, data: Partial<Campaign>): Promise<Campaign> => {
@@ -56,14 +70,14 @@ export const campaignsApi = {
       method: "PATCH",
       body: JSON.stringify(data)
     });
-    return res.json();
+    return parseJsonOrThrow(res, "Failed to update campaign");
   },
 
   deleteCampaign: async (id: string): Promise<{ message: string }> => {
     const res = await apiClient(`/api/v1/campaigns/${id}`, {
       method: "DELETE"
     });
-    return res.json();
+    return parseJsonOrThrow(res, "Failed to delete campaign");
   },
 
   createCampaignAd: async (campaignId: string, data: Partial<CampaignAd>): Promise<CampaignAd> => {
@@ -71,7 +85,7 @@ export const campaignsApi = {
       method: "POST",
       body: JSON.stringify(data)
     });
-    return res.json();
+    return parseJsonOrThrow(res, "Failed to create campaign ad");
   },
 
   getCampaignLeads: async (campaignId: string, params?: { page?: number; limit?: number }): Promise<PaginatedResponse<any>> => {
