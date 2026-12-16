@@ -1060,7 +1060,7 @@ router.post("/campaigns/:id/messages", authMiddleware, requireAdminOrManager, cr
 router.post("/campaigns/:id/messages/preview-audience", authMiddleware, requireAdminOrManager, previewAudience);
 const campaignAssetUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024 }
+  limits: { fileSize: 100 * 1024 * 1024 }
 });
 router.get("/storefront/default-hero", authMiddleware, getStorefrontDefaultHeroHandler);
 router.put("/storefront/default-hero", authMiddleware, requireAdminOrManager, updateStorefrontDefaultHeroHandler);

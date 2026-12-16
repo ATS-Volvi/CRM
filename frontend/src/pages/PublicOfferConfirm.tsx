@@ -74,7 +74,7 @@ interface PublicOfferData {
 }
 
 const isVideoMediaUrl = (url?: string | null) =>
-  Boolean(url && /\.(mp4|webm|mov)(?:$|\?|#)/i.test(String(url).trim()));
+  Boolean(url && /\.(mp4|m4v|webm|mov)(?:$|\?|#)/i.test(String(url).trim()));
 
 const isRateSheetCategory = (category: string) =>
   /camp|water supply|sewage|vacuum|waste/i.test(String(category || ""));
@@ -1095,17 +1095,17 @@ export default function PublicOfferConfirm() {
                 typeof window !== "undefined" &&
                 typeof window.matchMedia === "function" &&
                 window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-              if (isVideoMediaUrl(mediaUrl) && !heroVideoFailed && !prefersReducedMotion) {
+              if (isVideoMediaUrl(mediaUrl) && !heroVideoFailed) {
                 return (
                   <video
                     key={mediaUrl}
                     src={mediaUrl}
                     poster={posterUrl}
-                    autoPlay
+                    autoPlay={!prefersReducedMotion}
                     muted
                     loop
                     playsInline
-                    preload="auto"
+                    preload="metadata"
                     aria-hidden="true"
                     onError={() => setHeroVideoFailed(true)}
                     className="absolute inset-0 w-full h-full object-cover object-center scale-[1.03]"

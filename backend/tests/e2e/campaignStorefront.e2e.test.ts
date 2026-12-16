@@ -468,4 +468,43 @@ describe("E2E: Campaign Storefront, Hero Video Range Streaming, Overrides & Quot
     expect(inheritedItem?.imageUrl).toBe("https://cdn.example.com/cabins-default.jpg");
     expect(overriddenItem?.imageUrl).toBe("/api/v1/campaign-assets/sample.png");
   });
+
+  it("8. Campaign hero video override supports generic MIME extensions, Content-Length on full GET, and media-src CSP", async () => {
+    const mockMovBytes = Buffer.from("ftypqt  00001111222233334444", "utf8");
+    const uploadRes = await request(app)
+      .post(`/api/v1/campaigns/${campaignId}/messages/upload-asset`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .attach("file", mockMovBytes, {
+        filename: "site-showcase.m4v",
+        contentType: "application/octet-stream"
+      });
+
+    expect(uploadRes.status).toBe(201);
+    expect(uploadRes.body.relativeUrl).toMatch(/^\/api\/v1\/campaign-assets\/[a-f0-9-]+\.mp4$/i);
+    expect(uploadRes.body.contentType).toBe("video/mp4");
+    uploadedFiles.push(uploadRes.body.filename);
+
+    // Non-range GET must include Content-Length + Accept-Ranges for Safari playback & allow media-src CSP
+    const fullGet = await request(app).get(uploadRes.body.relativeUrl);
+    expect(fullGet.status).toBe(200);
+    expect(fullGet.headers["content-length"]).toBe(String(mockMovBytes.length));
+    expect(fullGet.headers["accept-ranges"]).toBe("bytes");
+    expect(fullGet.headers["content-security-policy"] || "").toContain("media-src");
+
+    // Override campaign hero with uploaded video and confirm /public/campaign/:code serves it
+    const saveOverride = await request(app)
+      .put(`/api/v1/campaigns/${campaignId}/offers`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        enabled: true,
+        overrideHeroBanner: true,
+        heroBannerUrl: uploadRes.body.relativeUrl,
+        featuredProducts: [{ productId: publicProductId, promoPrice: 14500, promoBadge: "VIDEO" }]
+      });
+    expect(saveOverride.status).toBe(200);
+
+    const storeRes = await request(app).get("/api/v1/public/campaign/WA-E2E-CABIN");
+    expect(storeRes.status).toBe(200);
+    expect(storeRes.body.heroBannerUrl).toBe(uploadRes.body.relativeUrl);
+  });
 });

@@ -842,6 +842,8 @@ const ALLOWED_IMAGE_MIMES: Record<string, string> = {
 
 const ALLOWED_VIDEO_MIMES: Record<string, string> = {
   "video/mp4": "mp4",
+  "video/x-m4v": "mp4",
+  "video/mp4v-es": "mp4",
   "video/webm": "webm",
   "video/quicktime": "mov"
 };
@@ -858,8 +860,27 @@ const EXT_TO_MIME: Record<string, string> = {
   webp: "image/webp",
   gif: "image/gif",
   mp4: "video/mp4",
+  m4v: "video/mp4",
   webm: "video/webm",
   mov: "video/quicktime"
+};
+
+const resolveAssetExtAndMime = (
+  rawMime?: string,
+  originalName?: string
+): { ext: string; mime: string; isVideo: boolean } | null => {
+  const cleanMime = String(rawMime || "").trim().toLowerCase();
+  let ext = ALLOWED_ASSET_MIMES[cleanMime];
+  if (!ext) {
+    const rawExt = String(originalName || "").split(".").pop()?.trim().toLowerCase() || "";
+    if (EXT_TO_MIME[rawExt]) {
+      ext = rawExt === "m4v" ? "mp4" : rawExt === "jpeg" ? "jpg" : rawExt;
+    }
+  }
+  if (!ext) return null;
+  const normalizedMime = EXT_TO_MIME[ext] || cleanMime || "application/octet-stream";
+  const isVideo = normalizedMime.startsWith("video/");
+  return { ext, mime: normalizedMime, isVideo };
 };
 
 export const uploadCampaignAsset = async (req: Request, res: Response) => {
@@ -868,18 +889,17 @@ export const uploadCampaignAsset = async (req: Request, res: Response) => {
     if (!file || !file.buffer) {
       return res.status(400).json({ error: "No media file provided" });
     }
-    const mime = String(file.mimetype || "").toLowerCase();
-    const ext = ALLOWED_ASSET_MIMES[mime];
-    if (!ext) {
+    const resolved = resolveAssetExtAndMime(file.mimetype, file.originalname);
+    if (!resolved) {
       return res.status(400).json({
-        error: "Only PNG, JPG, WEBP, GIF images and MP4, WEBM, MOV videos are supported"
+        error: "Only PNG, JPG, WEBP, GIF images and MP4, WEBM, MOV, M4V videos are supported"
       });
     }
-    const isVideo = Boolean(ALLOWED_VIDEO_MIMES[mime]);
-    const maxBytes = isVideo ? 25 * 1024 * 1024 : 5 * 1024 * 1024;
+    const { ext, mime, isVideo } = resolved;
+    const maxBytes = isVideo ? 100 * 1024 * 1024 : 10 * 1024 * 1024;
     if (file.size > maxBytes) {
       return res.status(400).json({
-        error: isVideo ? "Video must be 25 MB or smaller" : "Image must be 5 MB or smaller"
+        error: isVideo ? "Video must be 100 MB or smaller" : "Image must be 10 MB or smaller"
       });
     }
 
@@ -910,7 +930,7 @@ export const uploadCampaignAsset = async (req: Request, res: Response) => {
 export const serveCampaignAsset = async (req: Request, res: Response) => {
   try {
     const filename = String(req.params.filename || "").trim();
-    if (!/^[a-f0-9-]+\.(png|jpg|jpeg|webp|gif|mp4|webm|mov)$/i.test(filename)) {
+    if (!/^[a-f0-9-]+\.(png|jpg|jpeg|webp|gif|mp4|m4v|webm|mov)$/i.test(filename)) {
       return res.status(400).json({ error: "Invalid asset filename" });
     }
     const ext = filename.split(".").pop()?.toLowerCase() || "png";
@@ -921,9 +941,10 @@ export const serveCampaignAsset = async (req: Request, res: Response) => {
     if (typeof storage.createReadStream === "function") {
       try {
         const rangeHeader = typeof req.headers.range === "string" ? req.headers.range : "";
+        const head = await storage.getObjectHead(storageKey, 0);
+        const total = head.contentLength;
+
         if (rangeHeader) {
-          const head = await storage.getObjectHead(storageKey, 0);
-          const total = head.contentLength;
           const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
           if (match && total > 0) {
             if (!match[1] && !match[2]) {
@@ -966,6 +987,9 @@ export const serveCampaignAsset = async (req: Request, res: Response) => {
 
         const stream = storage.createReadStream(storageKey);
         res.setHeader("Content-Type", contentType);
+        if (total > 0) {
+          res.setHeader("Content-Length", String(total));
+        }
         res.setHeader("Accept-Ranges", "bytes");
         res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
         res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");

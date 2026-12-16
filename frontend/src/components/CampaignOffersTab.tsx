@@ -30,7 +30,7 @@ import { CatalogPriceEntry, evaluatePromoPriceGuardrail } from "../utils/promoPr
 import { FeaturedProductPriceRow } from "./FeaturedProductPriceRow";
 
 const isVideoUrl = (url?: string | null) =>
-  Boolean(url && /\.(mp4|webm|mov)(?:$|\?|#)/i.test(String(url).trim()));
+  Boolean(url && /\.(mp4|m4v|webm|mov)(?:$|\?|#)/i.test(String(url).trim()));
 
 interface CampaignOffersTabProps {
   campaignId: string;
@@ -77,6 +77,8 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
   const [defaultHeroDraft, setDefaultHeroDraft] = useState("");
   const [uploadingDefaultHero, setUploadingDefaultHero] = useState(false);
   const [savingDefaultHero, setSavingDefaultHero] = useState(false);
+  const [heroNotice, setHeroNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [heroPreviewError, setHeroPreviewError] = useState(false);
   const [expiredBehavior, setExpiredBehavior] = useState<"catalog_fallback" | "redirect_url" | "closed_message">("catalog_fallback");
   const [expiredRedirectUrl, setExpiredRedirectUrl] = useState("https://face-website-fawn.vercel.app/quote.html");
   const [featuredProducts, setFeaturedProducts] = useState<FeaturedItem[]>([]);
@@ -198,15 +200,47 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
   const handleBannerUpload = async (file: File | undefined) => {
     if (!file) return;
     setUploadingBanner(true);
+    setHeroNotice(null);
+    setSaveNotice(null);
     try {
       const res = await campaignsApi.uploadCampaignAsset(campaignId, file, token);
       const url = res?.relativeUrl || res?.url;
-      if (url) {
-        setHeroBannerUrl(url);
-        setOverrideHeroBanner(true);
+      if (!url) {
+        throw new Error("Upload succeeded but server did not return a media URL.");
       }
+      setHeroBannerUrl(url);
+      setOverrideHeroBanner(true);
+      setHeroPreviewError(false);
+
+      const nextInput = {
+        enabled,
+        overrideHeroBanner: true,
+        heroBannerUrl: url,
+        heroTitle,
+        heroSubtitle,
+        expiredBehavior,
+        expiredRedirectUrl,
+        featuredProducts
+      };
+      const payload = buildCampaignOfferPayload(nextInput);
+      const saveRes = await apiClient(`/api/v1/campaigns/${campaignId}/offers`, {
+        method: "PUT",
+        body: JSON.stringify(payload)
+      });
+      const saveData = await saveRes.json().catch(() => ({}));
+      if (!saveRes.ok) {
+        throw new Error(saveData?.error || "Uploaded file, but failed to save campaign override.");
+      }
+      setSavedSnapshot(serializeCampaignOfferSnapshot(nextInput));
+      const msgText = isVideoUrl(url)
+        ? "Custom campaign video uploaded & saved to your storefront!"
+        : "Custom campaign poster uploaded & saved to your storefront!";
+      setHeroNotice({ type: "ok", text: msgText });
+      setSaveNotice({ type: "ok", text: msgText });
     } catch (err: any) {
-      setSaveNotice({ type: "err", text: err?.message || "Banner upload failed" });
+      const errText = err?.message || "Media upload failed";
+      setHeroNotice({ type: "err", text: errText });
+      setSaveNotice({ type: "err", text: errText });
     }
     setUploadingBanner(false);
   };
@@ -214,6 +248,7 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
   const handleSaveDefaultHero = async (nextMediaUrl: string | null) => {
     setSavingDefaultHero(true);
     setSaveNotice(null);
+    setHeroNotice(null);
     try {
       const res = await apiClient("/api/v1/storefront/default-hero", {
         method: "PUT",
@@ -226,14 +261,16 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
       if (!res.ok) throw new Error(data?.error || "Failed to update default storefront hero");
       setDefaultHeroUrl(data?.mediaUrl || null);
       setDefaultHeroDraft(data?.mediaUrl || "");
-      setSaveNotice({
-        type: "ok",
-        text: data?.mediaUrl
-          ? "Default storefront hero updated! All pages without an override now use this media."
-          : "Reset to built-in FACE Services Hero Video across all default storefronts."
-      });
+      setHeroPreviewError(false);
+      const okMsg = data?.mediaUrl
+        ? "Default storefront hero updated! All pages without an override now use this media."
+        : "Reset to built-in FACE Services Hero Video across all default storefronts.";
+      setHeroNotice({ type: "ok", text: okMsg });
+      setSaveNotice({ type: "ok", text: okMsg });
     } catch (err: any) {
-      setSaveNotice({ type: "err", text: err?.message || "Failed to save default hero" });
+      const errMsg = err?.message || "Failed to save default hero";
+      setHeroNotice({ type: "err", text: errMsg });
+      setSaveNotice({ type: "err", text: errMsg });
     }
     setSavingDefaultHero(false);
   };
@@ -242,25 +279,31 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
     if (!file) return;
     setUploadingDefaultHero(true);
     setSaveNotice(null);
+    setHeroNotice(null);
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const headers: Record<string, string> = {};
-      const authToken = token || localStorage.getItem("token") || localStorage.getItem("nexus_token");
-      if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
-      const uploadRes = await fetch("/api/v1/storefront/upload-hero-media", {
+      const authToken =
+        token ||
+        sessionStorage.getItem("nexus_token") ||
+        localStorage.getItem("token") ||
+        localStorage.getItem("nexus_token");
+      const headers: Record<string, string> = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+      const uploadRes = await apiClient("/api/v1/storefront/upload-hero-media", {
         method: "POST",
         headers,
         body: formData
       });
-      const uploadData = await uploadRes.json();
+      const uploadData = await uploadRes.json().catch(() => ({}));
       if (!uploadRes.ok) throw new Error(uploadData?.error || "Default hero video upload failed");
       const uploadedUrl = uploadData?.relativeUrl || uploadData?.url;
       if (uploadedUrl) {
         await handleSaveDefaultHero(uploadedUrl);
       }
     } catch (err: any) {
-      setSaveNotice({ type: "err", text: err?.message || "Default hero video upload failed" });
+      const errMsg = err?.message || "Default hero video upload failed";
+      setHeroNotice({ type: "err", text: errMsg });
+      setSaveNotice({ type: "err", text: errMsg });
     }
     setUploadingDefaultHero(false);
   };
@@ -630,7 +673,7 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
               const isVideo = isVideoUrl(activePreviewUrl);
               return (
                 <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
-                  {isVideo ? (
+                  {isVideo && !heroPreviewError ? (
                     <video
                       key={activePreviewUrl}
                       src={activePreviewUrl}
@@ -638,22 +681,27 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
                       autoPlay
                       muted
                       loop
+                      controls
                       playsInline
-                      className="w-full h-36 object-cover"
+                      preload="metadata"
+                      onError={() => setHeroPreviewError(true)}
+                      className="w-full h-40 object-cover"
                     />
                   ) : (
                     <img
-                      src={activePreviewUrl}
+                      src={isVideo ? defaultHeroPoster || "/storefront-hero.jpg" : activePreviewUrl}
                       alt={
                         overrideHeroBanner && heroBannerUrl.trim()
                           ? "Custom Campaign Hero Poster"
                           : "Default Storefront Hero"
                       }
-                      className="w-full h-36 object-cover"
+                      className="w-full h-40 object-cover"
                     />
                   )}
-                  <div className="absolute bottom-2 left-2 bg-black/75 text-white text-[10px] font-semibold px-2.5 py-1 rounded-md">
-                    {overrideHeroBanner && heroBannerUrl.trim()
+                  <div className="absolute top-2 left-2 bg-black/75 text-white text-[10px] font-semibold px-2.5 py-1 rounded-md pointer-events-none">
+                    {heroPreviewError
+                      ? "Video preview could not load in this browser (try H.264 MP4)"
+                      : overrideHeroBanner && heroBannerUrl.trim()
                       ? isVideo
                         ? "Overriding with custom campaign video"
                         : "Overriding with custom campaign poster"
@@ -687,20 +735,44 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
                 <input
                   type="text"
                   value={heroBannerUrl}
-                  onChange={(e) => setHeroBannerUrl(e.target.value)}
-                  placeholder="Paste campaign poster/video URL or upload..."
+                  onChange={(e) => {
+                    setHeroBannerUrl(e.target.value);
+                    setHeroPreviewError(false);
+                  }}
+                  placeholder="Paste campaign video/poster URL or upload..."
                   className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
                 />
                 <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer shrink-0">
                   {uploadingBanner ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                  <span>Upload Poster</span>
+                  <span>{uploadingBanner ? "Uploading..." : "Upload Video / Poster"}</span>
                   <input
                     type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+                    accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime,video/x-m4v,.mp4,.mov,.webm,.m4v"
                     className="hidden"
-                    onChange={(e) => handleBannerUpload(e.target.files?.[0])}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      handleBannerUpload(f);
+                    }}
                   />
                 </label>
+              </div>
+            )}
+
+            {heroNotice && (
+              <div
+                className={`p-2.5 rounded-xl text-[11px] font-semibold flex items-center gap-2 ${
+                  heroNotice.type === "ok"
+                    ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                    : "bg-rose-50 text-rose-700 border border-rose-200"
+                }`}
+              >
+                {heroNotice.type === "ok" ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>{heroNotice.text}</span>
               </div>
             )}
 
@@ -725,12 +797,16 @@ export function CampaignOffersTab({ campaignId }: CampaignOffersTabProps) {
                     />
                     <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-bold text-slate-700 cursor-pointer shrink-0">
                       {uploadingDefaultHero ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
-                      <span>Upload MP4</span>
+                      <span>{uploadingDefaultHero ? "Uploading..." : "Upload Video"}</span>
                       <input
                         type="file"
-                        accept="video/mp4,video/webm,video/quicktime,image/png,image/jpeg,image/webp"
+                        accept="video/mp4,video/webm,video/quicktime,video/x-m4v,.mp4,.mov,.webm,.m4v,image/png,image/jpeg,image/webp"
                         className="hidden"
-                        onChange={(e) => handleDefaultHeroUpload(e.target.files?.[0])}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = "";
+                          handleDefaultHeroUpload(f);
+                        }}
                       />
                     </label>
                   </div>

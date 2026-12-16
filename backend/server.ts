@@ -43,6 +43,7 @@ export function createServer(): Express {
           ...defaultDirectives,
           "connect-src": ["'self'", ...(storageOrigin ? [storageOrigin] : [])],
           "img-src": ["'self'", "data:", "blob:", ...(storageOrigin ? [storageOrigin] : [])],
+          "media-src": ["'self'", "data:", "blob:", ...(storageOrigin ? [storageOrigin] : []), "https:"],
           ...(storageOrigin
             ? {
                 "frame-src": ["'self'", storageOrigin],
@@ -148,6 +149,9 @@ export function createServer(): Express {
   // Global error handler to ensure JSON response for API calls
   app.use((err: any, _req: any, res: any, _next: any) => {
     console.error("[EXPRESS ERROR]", err);
+    if (err?.code === "LIMIT_FILE_SIZE") {
+      return res.status(400).json({ error: "Uploaded file is too large (maximum 100 MB allowed)." });
+    }
     res.status(err.status || 500).json({
       error: err.message || "Internal Server Error"
     });
