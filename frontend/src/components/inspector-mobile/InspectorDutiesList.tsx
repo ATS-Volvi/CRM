@@ -275,16 +275,24 @@ export const InspectorDutiesList: React.FC<InspectorDutiesListProps> = ({
         {routeResult && (
           <div className="bg-white border-2 border-[#163832] rounded-2xl p-3.5 space-y-2.5 shadow-xs">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-[#163832]">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-[#163832] inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#F59E0B]" />
                 Optimal Route Sequence
               </span>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
+                  onClick={onBackToMap}
+                  className="min-h-[44px] px-3 py-1.5 rounded-lg bg-[#F59E0B] text-[#0B2B26] text-[11px] font-extrabold cursor-pointer"
+                >
+                  View Map
+                </button>
+                <button
+                  type="button"
                   onClick={() => setShowRouteMap((prev) => !prev)}
                   className="min-h-[44px] px-3 py-1.5 rounded-lg bg-[#DAF1DE] text-[#163832] text-[11px] font-bold cursor-pointer"
                 >
-                  {showRouteMap ? "Hide Sequence" : "Show Sequence"}
+                  {showRouteMap ? "Hide" : "Show"}
                 </button>
                 <button
                   type="button"

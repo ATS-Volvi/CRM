@@ -989,11 +989,15 @@ export default function FieldInspectorMobile() {
           <InspectorMapHome
             destination={featuredDestination}
             activeVisit={currentlyOnSiteInspection}
+            inspections={inspections}
+            routeResult={routeResult}
             driverCoords={driverCoords}
             bases={bases}
             isOnline={isOnline}
             todoCount={stats.activeCount}
             isLoading={isLoading}
+            isOptimizing={isOptimizing}
+            onOptimizeRoute={handleOptimizeRoute}
             onResumeVisit={openSurveyForm}
             onOpenAllDuties={() => setDutiesSubView("list")}
           />
