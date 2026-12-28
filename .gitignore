@@ -26,3 +26,7 @@ dry_run_query.sql
 uploads/
 backend/uploads/
 test-results/
+*.keystore
+*.jks
+keystore.properties
+local.properties

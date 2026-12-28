@@ -13,7 +13,7 @@ const config = {
   plugins: {
     SplashScreen: {
       launchAutoHide: true,
-      backgroundColor: '#1B4332',
+      backgroundColor: '#163832',
     },
   },
 };
