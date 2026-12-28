@@ -38,6 +38,7 @@ export function createServer(): Express {
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: "cross-origin" },
+      referrerPolicy: { policy: "strict-origin-when-cross-origin" },
       contentSecurityPolicy: {
         directives: {
           ...defaultDirectives,
@@ -50,6 +51,7 @@ export function createServer(): Express {
             "'self'",
             "data:",
             "blob:",
+            "https://*.basemaps.cartocdn.com",
             "https://*.tile.openstreetmap.org",
             ...(storageOrigin ? [storageOrigin] : []),
           ],
