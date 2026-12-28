@@ -1,5 +1,6 @@
 import React from "react";
-import { LogOut, Monitor } from "lucide-react";
+import { LogOut, Monitor, ShieldCheck } from "lucide-react";
+import { Link } from "react-router-dom";
 
 interface InspectorProfileViewProps {
   user?: { name?: string; email?: string; role?: string } | null;
@@ -74,6 +75,14 @@ export const InspectorProfileView: React.FC<InspectorProfileViewProps> = ({
           <span>Switch to Desktop CRM Workspace</span>
         </button>
       )}
+
+      <Link
+        to="/privacy"
+        className="w-full min-h-[44px] py-2.5 px-4 bg-white border border-[#235347]/20 hover:bg-[#DAF1DE]/40 text-[#235347] text-xs font-bold rounded-2xl flex items-center justify-center gap-2 transition-colors"
+      >
+        <ShieldCheck className="w-4 h-4 text-[#163832]" />
+        <span>Privacy Policy</span>
+      </Link>
 
       <button
         type="button"

@@ -72,6 +72,7 @@ const SiteInspections = lazy(() => import("./pages/SiteInspections"));
 const SiteInspectionForm = lazy(() => import("./pages/SiteInspectionForm"));
 const HeldEmails = lazy(() => import("./pages/HeldEmails"));
 const FieldInspectorMobile = lazy(() => import("./pages/mobile/FieldInspectorMobile"));
+const PublicPrivacyPolicy = lazy(() => import("./pages/PublicPrivacyPolicy"));
 
 const PageLoader = () => (
   <div className="min-h-[60vh] flex items-center justify-center">
@@ -131,6 +132,8 @@ function App() {
           {inspectorOnlyMode ? (
             <>
               <Route path="/login" element={<Login />} />
+              <Route path="/privacy" element={<PublicPrivacyPolicy />} />
+              <Route path="/privacy-policy" element={<PublicPrivacyPolicy />} />
               <Route element={<ProtectedRoute />}>
                 <Route path="/inspector/mobile" element={<FieldInspectorMobile />} />
                 <Route path="/field-inspector" element={<FieldInspectorMobile />} />
@@ -146,6 +149,8 @@ function App() {
           <Route path="/offer/:token" element={<PublicOfferConfirm />} />
           <Route path="/q/:token" element={<PublicQuoteReview />} />
           <Route path="/feedback/:token" element={<PublicFeedback />} />
+          <Route path="/privacy" element={<PublicPrivacyPolicy />} />
+          <Route path="/privacy-policy" element={<PublicPrivacyPolicy />} />
           <Route path="/login" element={<Login />} />
           
           <Route element={<ProtectedRoute />}>
