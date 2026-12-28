@@ -118,6 +118,8 @@ export const InspectorMapHome: React.FC<InspectorMapHomeProps> = ({
     }
 
     const dest = travel.coords;
+    const fallbackMappedStop = !dest ? todoStopsWithCoords[0] ?? null : null;
+    const routeTargetCoords = dest ?? fallbackMappedStop?.coords ?? null;
     const orig = travel.originCoords;
     const isLiveGps = Boolean(driverCoords);
 
@@ -185,7 +187,8 @@ export const InspectorMapHome: React.FC<InspectorMapHomeProps> = ({
     } else {
       // Unoptimized view: render all pending/todo stops so inspector sees the full workload
       todoStopsWithCoords.forEach(({ ins, coords }) => {
-        const isFeatured = destination?.id === ins.id;
+        const isFeatured =
+          destination?.id === ins.id || (!dest && fallbackMappedStop?.ins.id === ins.id);
         if (isFeatured) {
           const destIcon = L.divIcon({
             className: "",
@@ -284,11 +287,11 @@ export const InspectorMapHome: React.FC<InspectorMapHomeProps> = ({
             // Dashed amber fallback remains visible
           });
       }
-    } else if (orig && dest) {
+    } else if (orig && routeTargetCoords) {
       fallbackLine = L.polyline(
         [
           [orig.lat, orig.lng],
-          [dest.lat, dest.lng],
+          [routeTargetCoords.lat, routeTargetCoords.lng],
         ],
         {
           color: ROUTE_DEFAULT_COLOR,
@@ -298,7 +301,7 @@ export const InspectorMapHome: React.FC<InspectorMapHomeProps> = ({
         }
       ).addTo(map);
 
-      const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${orig.lng},${orig.lat};${dest.lng},${dest.lat}?overview=full&geometries=geojson`;
+      const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${orig.lng},${orig.lat};${routeTargetCoords.lng},${routeTargetCoords.lat}?overview=full&geometries=geojson`;
       fetch(osrmUrl, { signal: controller.signal })
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
@@ -314,7 +317,7 @@ export const InspectorMapHome: React.FC<InspectorMapHomeProps> = ({
             L.polyline(latLngs, { color: ROUTE_DEFAULT_COLOR, weight: 4.5, opacity: 0.96 }).addTo(
               mapInstanceRef.current
             );
-            if (typeof route.distance === "number" && typeof route.duration === "number") {
+            if (dest && typeof route.distance === "number" && typeof route.duration === "number") {
               setOsrmSummary({
                 distanceKm: Math.round((route.distance / 1000) * 10) / 10,
                 minutes: Math.max(1, Math.round(route.duration / 60)),
@@ -416,6 +419,11 @@ export const InspectorMapHome: React.FC<InspectorMapHomeProps> = ({
               <span className="w-2.5 h-2.5 rounded-full bg-[#DAF1DE] border border-[#163832]" />
               <span>Stops {todoStopsWithCoords.length}</span>
             </span>
+            {todoCount > todoStopsWithCoords.length && (
+              <span className="text-[#DAF1DE]/80">
+                {todoCount - todoStopsWithCoords.length} no GPS
+              </span>
+            )}
             {isOptimizedActive && (
               <span className="inline-flex items-center gap-1.5 text-[#FDE68A]">
                 <span className="w-3.5 h-1 rounded-full bg-[#F59E0B]" />
