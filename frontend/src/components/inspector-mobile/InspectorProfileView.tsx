@@ -1,0 +1,88 @@
+import React from "react";
+import { LogOut, Monitor } from "lucide-react";
+
+interface InspectorProfileViewProps {
+  user?: { name?: string; email?: string; role?: string } | null;
+  baseName: string;
+  inspectorOnlyMode: boolean;
+  onSwitchToDesktop: () => void;
+  onSignOut: () => void;
+}
+
+export const InspectorProfileView: React.FC<InspectorProfileViewProps> = ({
+  user,
+  baseName,
+  inspectorOnlyMode,
+  onSwitchToDesktop,
+  onSignOut,
+}) => {
+  return (
+    <main className="flex-1 overflow-y-auto px-4 py-5 space-y-4 bg-[#F6FAF7]">
+      <div className="bg-white border border-[#235347]/20 rounded-3xl p-5 shadow-xs space-y-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-12 h-12 rounded-2xl bg-[#163832] flex items-center justify-center text-white font-extrabold text-lg shrink-0">
+            {user?.name?.slice(0, 2).toUpperCase() || "FI"}
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-base font-extrabold text-[#0B2B26] truncate">
+              {user?.name || "Field Inspector"}
+            </h2>
+            <p className="text-xs font-medium text-[#235347] truncate">{user?.email}</p>
+            <span className="inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[#DAF1DE] text-[#163832]">
+              Field Site Inspector
+            </span>
+          </div>
+        </div>
+
+        <div className="pt-3 border-t border-[#235347]/15 grid grid-cols-2 gap-2.5 text-xs">
+          <div className="bg-[#F6FAF7] p-3 rounded-2xl border border-[#235347]/10">
+            <span className="text-[10px] uppercase font-bold text-[#235347] block">Status</span>
+            <span className="font-extrabold text-[#163832] block mt-0.5">Active On Duty</span>
+          </div>
+          <div className="bg-[#F6FAF7] p-3 rounded-2xl border border-[#235347]/10">
+            <span className="text-[10px] uppercase font-bold text-[#235347] block">Base Depot</span>
+            <span className="font-extrabold text-[#0B2B26] block mt-0.5 truncate">{baseName}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-white border border-[#235347]/20 rounded-3xl p-4 shadow-xs space-y-2 text-xs">
+        <h3 className="font-extrabold text-[#0B2B26] uppercase tracking-wider text-[11px] px-1">
+          Offline Field Capabilities
+        </h3>
+        <div className="flex items-center justify-between p-3 rounded-2xl bg-[#F6FAF7]">
+          <span className="font-bold text-[#235347]">Local Inspection Drafts</span>
+          <span className="font-mono font-extrabold text-[#163832]">Ready</span>
+        </div>
+        <div className="flex items-center justify-between p-3 rounded-2xl bg-[#F6FAF7]">
+          <span className="font-bold text-[#235347]">Camera Hardware Access</span>
+          <span className="font-mono font-extrabold text-[#163832]">Enabled</span>
+        </div>
+        <div className="flex items-center justify-between p-3 rounded-2xl bg-[#F6FAF7]">
+          <span className="font-bold text-[#235347]">GPS Stamping</span>
+          <span className="font-mono font-extrabold text-[#163832]">Active</span>
+        </div>
+      </div>
+
+      {!inspectorOnlyMode && (
+        <button
+          type="button"
+          onClick={onSwitchToDesktop}
+          className="w-full min-h-[48px] py-3 bg-[#DAF1DE] hover:bg-[#DAF1DE]/80 text-[#0B2B26] text-xs font-extrabold rounded-2xl flex items-center justify-center gap-2 cursor-pointer transition-colors"
+        >
+          <Monitor className="w-4 h-4 text-[#163832]" />
+          <span>Switch to Desktop CRM Workspace</span>
+        </button>
+      )}
+
+      <button
+        type="button"
+        onClick={onSignOut}
+        className="w-full min-h-[48px] py-3 bg-white hover:bg-[#F6FAF7] border-2 border-[#163832] text-[#0B2B26] text-xs font-extrabold rounded-2xl flex items-center justify-center gap-2 cursor-pointer transition-colors"
+      >
+        <LogOut className="w-4 h-4 text-[#163832]" />
+        <span>Sign Out</span>
+      </button>
+    </main>
+  );
+};

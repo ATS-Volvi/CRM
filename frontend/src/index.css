@@ -67,6 +67,27 @@
   }
 }
 
+/* Deep-forest green tint & clean controls for Field Inspector Leaflet map */
+.inspector-green-map {
+  background-color: #163832 !important;
+}
+.inspector-green-map .leaflet-bottom {
+  bottom: 24px !important;
+}
+.inspector-green-map .leaflet-tile-pane {
+  filter: sepia(0.38) hue-rotate(102deg) saturate(1.55) brightness(0.42) contrast(1.18);
+}
+.inspector-green-map .leaflet-control-attribution {
+  background: rgba(11, 43, 38, 0.72) !important;
+  color: #daf1de !important;
+  font-size: 9px !important;
+  padding: 1px 5px !important;
+  border-top-left-radius: 6px;
+}
+.inspector-green-map .leaflet-control-attribution a {
+  color: #daf1de !important;
+}
+
 @layer utilities {
   .enterprise-card {
     background-color: hsl(var(--card));

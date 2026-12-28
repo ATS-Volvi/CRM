@@ -45,21 +45,20 @@ describe("Quote Delivery System & Contact Communication E2E", () => {
   });
 
   describe("1. Pure resolveDeliveryChannel Function", () => {
-    it("should prioritize explicit requestedChannel if valid recipient exists", () => {
+    it("should enforce EMAIL quotation delivery when contact has a valid email even if WHATSAPP preferred", () => {
       const contact = {
         email: "client@acme.com",
         phone: "+966501112233",
         preferredCommunicationChannel: "WHATSAPP"
       };
 
-      // User explicitly requests EMAIL even though contact prefers WHATSAPP
       const res = resolveDeliveryChannel(contact, "EMAIL");
       expect(res.channel).toBe("EMAIL");
       expect(res.recipient).toBe("client@acme.com");
-      expect(res.reason).toContain("Explicitly requested");
+      expect(res.reason).toContain("standard quotation communication channel");
     });
 
-    it("should fall back to contact.preferredCommunicationChannel when no channel is explicitly requested", () => {
+    it("should still select EMAIL over contact.preferredCommunicationChannel WHATSAPP per email quotation policy", () => {
       const contact = {
         email: "client@acme.com",
         whatsappNumber: "+966501112233",
@@ -67,12 +66,12 @@ describe("Quote Delivery System & Contact Communication E2E", () => {
       };
 
       const res = resolveDeliveryChannel(contact);
-      expect(res.channel).toBe("WHATSAPP");
-      expect(res.recipient).toBe("+966501112233");
-      expect(res.reason).toContain("preferred communication channel");
+      expect(res.channel).toBe("EMAIL");
+      expect(res.recipient).toBe("client@acme.com");
+      expect(res.reason).toContain("standard quotation communication channel");
     });
 
-    it("should fall back to Email if preferred is UNSPECIFIED but email is available", () => {
+    it("should fall back to Email if preferred is UNSPECIFIED and email is available", () => {
       const contact = {
         email: "lead@nexus.com",
         phone: "+966555555555",
@@ -84,7 +83,7 @@ describe("Quote Delivery System & Contact Communication E2E", () => {
       expect(res.recipient).toBe("lead@nexus.com");
     });
 
-    it("should fall back to Phone/WhatsApp if email is absent", () => {
+    it("should return null with email-required reason if email is absent even when phone exists", () => {
       const contact = {
         email: null,
         phone: "+966555555555",
@@ -92,8 +91,9 @@ describe("Quote Delivery System & Contact Communication E2E", () => {
       };
 
       const res = resolveDeliveryChannel(contact);
-      expect(res.channel).toBe("WHATSAPP");
-      expect(res.recipient).toBe("+966555555555");
+      expect(res.channel).toBeNull();
+      expect(res.recipient).toBeNull();
+      expect(res.reason).toContain("must go through email");
     });
 
     it("should return null if neither email nor phone is present", () => {
@@ -106,7 +106,7 @@ describe("Quote Delivery System & Contact Communication E2E", () => {
       const res = resolveDeliveryChannel(contact);
       expect(res.channel).toBeNull();
       expect(res.recipient).toBeNull();
-      expect(res.reason).toContain("No valid");
+      expect(res.reason).toContain("No valid customer email");
     });
   });
 
@@ -224,21 +224,12 @@ describe("Quote Delivery System & Contact Communication E2E", () => {
         .set("Authorization", `Bearer ${authToken}`)
         .send({ channel: "WHATSAPP" });
 
-      expect(res.status).toBe(200);
-      expect(res.body.success).toBe(true);
-      expect(res.body.channel).toBe("WHATSAPP");
-      expect(res.body.recipient).toBe("+966598765432");
+      // Enforced policy: quotes with valid email cannot bypass via WHATSAPP
+      expect(res.status).toBe(400);
+      expect(sendWhatsAppSpy).not.toHaveBeenCalled();
 
-      // Verify Twilio WhatsApp sender was invoked
-      expect(sendWhatsAppSpy).toHaveBeenCalledTimes(1);
-      expect(sendWhatsAppSpy).toHaveBeenCalledWith(
-        "+966598765432",
-        expect.stringContaining("QT-2026-002")
-      );
-
-      const updatedQuote = await sequelize.models.Quote.findByPk((quote as any).id);
-      expect((updatedQuote as any).status).toBe("Sent");
-      expect((updatedQuote as any).sentVia).toBe("WHATSAPP");
+      const unflippedQuote = await sequelize.models.Quote.findByPk((quote as any).id);
+      expect((unflippedQuote as any).status).toBe("Approved");
     });
 
     it("should return a clear 400 error and NEVER flip status to 'Sent' if contact has no recipient details", async () => {
@@ -316,11 +307,11 @@ describe("Quote Delivery System & Contact Communication E2E", () => {
         .set("Authorization", `Bearer ${authToken}`);
 
       expect(res.status).toBe(200);
-      expect(res.body.recommendedChannel).toBe("WHATSAPP");
+      expect(res.body.recommendedChannel).toBe("EMAIL");
       expect(res.body.availableChannels.email).toBe(true);
       expect(res.body.availableChannels.whatsapp).toBe(true);
       expect(res.body.contact.name).toBe("Majed Saleh");
-      expect(res.body.resolutionReason).toContain("preferred communication channel");
+      expect(res.body.resolutionReason).toContain("standard quotation communication channel");
     });
 
     it("should allow downloading PDF via GET /api/v1/quotes/:id/pdf without modifying quote status", async () => {

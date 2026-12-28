@@ -1,7 +1,3 @@
-process.env.USE_SQLITE = "true";
-process.env.DB_DIALECT = "sqlite";
-process.env.DB_STORAGE = "./test.sqlite";
-
 import request from "supertest";
 import { createServer } from "../../server";
 import { sequelize } from "@nexus-crm/database";
@@ -27,15 +23,15 @@ describe("Phase 2: Quote Delivery System — Full Hierarchy & Delivery History",
   // ─────────────────────────────────────────────────────────────────────────────
   // 1. PURE RESOLUTION HIERARCHY TESTS
   // ─────────────────────────────────────────────────────────────────────────────
-  describe("1. Full 5-Tier Documented Hierarchy in resolveDeliveryChannel", () => {
-    it("Tier 1: Explicit requested channel (verified vs unverified)", () => {
+  describe("1. Full Documented Email-First Hierarchy in resolveDeliveryChannel", () => {
+    it("Tier 1: Email verified vs unverified standard channel resolution", () => {
       // Verified Email
       const r1 = resolveDeliveryChannel(
         { email: "user@client.com", phone: "+966501111111", emailVerified: true },
         "EMAIL"
       );
       expect(r1.channel).toBe("EMAIL");
-      expect(r1.reason).toBe("Explicitly requested (verified recipient)");
+      expect(r1.reason).toBe("Email: verified customer email (standard quotation communication channel)");
 
       // Unverified Email
       const r2 = resolveDeliveryChannel(
@@ -43,38 +39,28 @@ describe("Phase 2: Quote Delivery System — Full Hierarchy & Delivery History",
         "EMAIL"
       );
       expect(r2.channel).toBe("EMAIL");
-      expect(r2.reason).toBe("Explicitly requested (unverified recipient)");
+      expect(r2.reason).toBe("Email: extracted customer email (standard quotation communication channel)");
 
-      // Verified WhatsApp
+      // Even if WHATSAPP is requested, valid email enforces EMAIL per company quotation policy
       const r3 = resolveDeliveryChannel(
         { email: "user@client.com", phone: "+966501111111", whatsappVerified: true },
         "WHATSAPP"
       );
-      expect(r3.channel).toBe("WHATSAPP");
-      expect(r3.reason).toBe("Explicitly requested (verified recipient)");
-
-      // Unverified WhatsApp
-      const r4 = resolveDeliveryChannel(
-        { email: "user@client.com", phone: "+966501111111", whatsappVerified: false },
-        "WHATSAPP"
-      );
-      expect(r4.channel).toBe("WHATSAPP");
-      expect(r4.reason).toBe("Explicitly requested (unverified recipient)");
+      expect(r3.channel).toBe("EMAIL");
+      expect(r3.reason).toContain("standard quotation communication channel");
     });
 
-    it("Tier 2: Preferred communication channel (Verified)", () => {
-      // Verified WhatsApp Preferred
+    it("Tier 2: Preferred communication channel still routes quotes through EMAIL", () => {
       const rWa = resolveDeliveryChannel({
         email: "salman@client.com",
         whatsappNumber: "+966502222222",
         preferredCommunicationChannel: "WHATSAPP",
         whatsappVerified: true
       });
-      expect(rWa.channel).toBe("WHATSAPP");
-      expect(rWa.recipient).toBe("+966502222222");
-      expect(rWa.reason).toBe("Recommended: WhatsApp — verified preferred communication channel");
+      expect(rWa.channel).toBe("EMAIL");
+      expect(rWa.recipient).toBe("salman@client.com");
+      expect(rWa.reason).toBe("Email: extracted customer email (standard quotation communication channel)");
 
-      // Verified Email Preferred
       const rEm = resolveDeliveryChannel({
         email: "salman@client.com",
         phone: "+966502222222",
@@ -83,22 +69,20 @@ describe("Phase 2: Quote Delivery System — Full Hierarchy & Delivery History",
       });
       expect(rEm.channel).toBe("EMAIL");
       expect(rEm.recipient).toBe("salman@client.com");
-      expect(rEm.reason).toBe("Recommended: Email — verified preferred communication channel");
+      expect(rEm.reason).toBe("Email: verified customer email (standard quotation communication channel)");
     });
 
-    it("Tier 3: Preferred communication channel (Unverified, lower confidence flagged)", () => {
-      // Unverified WhatsApp Preferred
+    it("Tier 3: Unverified preference keeps email standard channel when email is valid", () => {
       const rWa = resolveDeliveryChannel({
         email: "salman@client.com",
         whatsappNumber: "+966502222222",
         preferredCommunicationChannel: "WHATSAPP",
         whatsappVerified: false
       });
-      expect(rWa.channel).toBe("WHATSAPP");
-      expect(rWa.recipient).toBe("+966502222222");
-      expect(rWa.reason).toBe("Recommended: WhatsApp — unverified preferred communication channel");
+      expect(rWa.channel).toBe("EMAIL");
+      expect(rWa.recipient).toBe("salman@client.com");
+      expect(rWa.reason).toBe("Email: extracted customer email (standard quotation communication channel)");
 
-      // Unverified Email Preferred
       const rEm = resolveDeliveryChannel({
         email: "salman@client.com",
         phone: "+966502222222",
@@ -107,11 +91,10 @@ describe("Phase 2: Quote Delivery System — Full Hierarchy & Delivery History",
       });
       expect(rEm.channel).toBe("EMAIL");
       expect(rEm.recipient).toBe("salman@client.com");
-      expect(rEm.reason).toBe("Recommended: Email — unverified preferred communication channel");
+      expect(rEm.reason).toBe("Email: extracted customer email (standard quotation communication channel)");
     });
 
-    it("Tier 4: Lead's Original Intake Channel Default (Website -> Email, WhatsApp -> WhatsApp)", () => {
-      // Website Intake Form with no contact preference
+    it("Tier 4: Lead's Original Intake Channel resolves to EMAIL when valid email exists", () => {
       const rWeb = resolveDeliveryChannel(
         {
           email: "webinquiry@client.com",
@@ -123,9 +106,8 @@ describe("Phase 2: Quote Delivery System — Full Hierarchy & Delivery History",
       );
       expect(rWeb.channel).toBe("EMAIL");
       expect(rWeb.recipient).toBe("webinquiry@client.com");
-      expect(rWeb.reason).toBe("Recommended: Email — defaulting from Website intake to Email");
+      expect(rWeb.reason).toBe("Email: extracted customer email (standard quotation communication channel)");
 
-      // WhatsApp Intake with no contact preference
       const rWaLead = resolveDeliveryChannel(
         {
           email: "inquiry@client.com",
@@ -135,13 +117,12 @@ describe("Phase 2: Quote Delivery System — Full Hierarchy & Delivery History",
         null,
         { source: "WhatsApp Inbound", sourceChannel: "WhatsApp" }
       );
-      expect(rWaLead.channel).toBe("WHATSAPP");
-      expect(rWaLead.recipient).toBe("+966503333333");
-      expect(rWaLead.reason).toBe("Recommended: WhatsApp — defaulting from WhatsApp intake to WhatsApp");
+      expect(rWaLead.channel).toBe("EMAIL");
+      expect(rWaLead.recipient).toBe("inquiry@client.com");
+      expect(rWaLead.reason).toBe("Email: extracted customer email (standard quotation communication channel)");
     });
 
-    it("Tier 5: Final Fallback to available email then phone", () => {
-      // Email available, no preference or lead context
+    it("Tier 5: Final Fallback returns EMAIL if email exists, or null requiring email if only phone exists", () => {
       const rEmail = resolveDeliveryChannel({
         email: "fallback@client.com",
         phone: "+966504444444",
@@ -149,17 +130,16 @@ describe("Phase 2: Quote Delivery System — Full Hierarchy & Delivery History",
       });
       expect(rEmail.channel).toBe("EMAIL");
       expect(rEmail.recipient).toBe("fallback@client.com");
-      expect(rEmail.reason).toBe("Default: Email — fallback to available email");
+      expect(rEmail.reason).toBe("Email: extracted customer email (standard quotation communication channel)");
 
-      // Only Phone available
       const rPhone = resolveDeliveryChannel({
         email: null,
         phone: "+966504444444",
         preferredCommunicationChannel: "UNSPECIFIED"
       });
-      expect(rPhone.channel).toBe("WHATSAPP");
-      expect(rPhone.recipient).toBe("+966504444444");
-      expect(rPhone.reason).toBe("Default: WhatsApp — fallback to available phone/WhatsApp");
+      expect(rPhone.channel).toBeNull();
+      expect(rPhone.recipient).toBeNull();
+      expect(rPhone.reason).toContain("must go through email");
     });
   });
 

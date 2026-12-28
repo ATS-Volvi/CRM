@@ -175,8 +175,22 @@ async function processInstagramMessage(msg: NormalizedIgMessage) {
   const lastName = nameParts.slice(1).join(" ") || "User";
   const attribution = extractInstagramAttribution(msg.raw);
 
+  const { routeChannelLead } = require("../services/channelRoutingEngine");
+  const routing = await routeChannelLead({
+    channel: "instagram",
+    text: msg.text,
+    leadData: {
+      firstName,
+      lastName,
+      email: null,
+      phone: null,
+      company: "Instagram User",
+      source: "instagram",
+    },
+  });
+
   const { ingestLead } = require("../services/leadIngestion");
-  
+
   // ingestLead creates a new Lead record and returns leadId (with campaign/ad attribution if present)
   const leadId = await ingestLead({
     firstName,
@@ -187,6 +201,8 @@ async function processInstagramMessage(msg: NormalizedIgMessage) {
     source: "instagram",
     sourceDetail: `@${msg.username}`,
     message: msg.text,
+    assignedToId: routing.assignedToId || undefined,
+    assignmentMethod: routing.assignmentMethod || "LeadIngestion",
     campaign: attribution.campaign,
     campaignCode: attribution.campaignCode,
     adId: attribution.adId,
@@ -220,7 +236,8 @@ async function processInstagramMessage(msg: NormalizedIgMessage) {
 
   return {
     leadId: leadId,
-    assignmentMethod: "LeadIngestion"
+    assignedToId: routing.assignedToId,
+    assignmentMethod: routing.assignmentMethod || "LeadIngestion"
   };
 }
 

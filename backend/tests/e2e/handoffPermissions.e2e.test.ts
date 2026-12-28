@@ -13,7 +13,14 @@ describe("Lead -> Deal Handoff Permissions & Data Visibility E2E Test", () => {
 
   beforeAll(async () => {
     // Create test users using sequelize.models
-    const { User, Lead, Deal, Activity } = sequelize.models;
+    const { User, Lead, Deal, Activity, PipelineStage } = sequelize.models;
+
+    if (PipelineStage) {
+      await PipelineStage.findOrCreate({
+        where: { id: "Discovery" },
+        defaults: { id: "Discovery", name: "Discovery", order: 1 }
+      });
+    }
 
     const uid1 = require("crypto").randomUUID();
     const uid2 = require("crypto").randomUUID();

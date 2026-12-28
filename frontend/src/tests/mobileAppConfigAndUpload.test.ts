@@ -6,6 +6,7 @@ import {
   isDemoToolsEnabled,
 } from "../lib/appConfig";
 import { resolveUploadMimeType, uploadInspectionPhoto } from "../lib/siteInspectionUpload";
+import { captureNativePhoto } from "../lib/nativeBridge";
 import { siteInspectionApi } from "../api/siteInspection";
 
 describe("Mobile App Store / Capacitor Config & S3 Photo Upload", () => {
@@ -116,5 +117,10 @@ describe("Mobile App Store / Capacitor Config & S3 Photo Upload", () => {
       tag: "Hazard / Road Obstacle",
       caption: "Road - Captured",
     });
+  });
+
+  test("6. captureNativePhoto cleanly returns null outside Capacitor native shells", async () => {
+    const file = await captureNativePhoto("Gate / Access Point");
+    expect(file).toBeNull();
   });
 });

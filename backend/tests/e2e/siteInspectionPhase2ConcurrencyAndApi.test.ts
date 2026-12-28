@@ -335,14 +335,14 @@ describe("Site Inspection Phase 2 — Stage A Concurrency & API Test Suite", () 
 
       const inspection = await requestSiteInspection(lead.id, salesRepUser.id, "Note");
 
-      // 1. Reassign without reason is rejected with 400
-      const failRes = await request(app)
+      // 1. Reassign without explicit reason defaults to "Manual assignment by representative" (f5101d2 UI card shortcut)
+      const defaultReasonRes = await request(app)
         .post(`/api/v1/site-inspections/${inspection.id}/reassign`)
         .set("Authorization", `Bearer ${opsManagerToken}`)
         .send({ assignedToId: inspectorBeta.id, reason: "" });
 
-      expect(failRes.status).toBe(400);
-      expect(failRes.body.error).toContain("reason is required");
+      expect(defaultReasonRes.status).toBe(200);
+      expect(defaultReasonRes.body.assignedToId).toBe(inspectorBeta.id);
 
       // 2. Reassign with reason succeeds
       const successRes = await request(app)

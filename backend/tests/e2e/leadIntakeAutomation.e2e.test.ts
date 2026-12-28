@@ -140,7 +140,7 @@ describe("Automated Lead Intake & Missing Information Collection Engine E2E Test
       // Commit e5f152f048: mandatory fields updated to email/phone/requirement, email required for quote delivery
       expect(whatsappService.sendWhatsAppMessage).toHaveBeenCalledWith(
         whatsappFrom,
-        expect.stringContaining("email address and phone number")
+        expect.stringContaining("email address")
       );
 
       // Verify Lead created with missing fields
