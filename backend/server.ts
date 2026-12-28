@@ -41,8 +41,18 @@ export function createServer(): Express {
       contentSecurityPolicy: {
         directives: {
           ...defaultDirectives,
-          "connect-src": ["'self'", ...(storageOrigin ? [storageOrigin] : [])],
-          "img-src": ["'self'", "data:", "blob:", ...(storageOrigin ? [storageOrigin] : [])],
+          "connect-src": [
+            "'self'",
+            "https://router.project-osrm.org",
+            ...(storageOrigin ? [storageOrigin] : []),
+          ],
+          "img-src": [
+            "'self'",
+            "data:",
+            "blob:",
+            "https://*.tile.openstreetmap.org",
+            ...(storageOrigin ? [storageOrigin] : []),
+          ],
           "media-src": ["'self'", "data:", "blob:", ...(storageOrigin ? [storageOrigin] : []), "https:"],
           ...(storageOrigin
             ? {
