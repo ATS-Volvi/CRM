@@ -14,7 +14,7 @@ interface GlobeIntroOverlayProps {
 const SAUDI_LON = 45.08;
 const SAUDI_LAT = 23.89;
 const DEG2RAD = Math.PI / 180;
-const INTRO_DURATION_MS = 8000;
+const INTRO_DURATION_MS = 12000;
 
 const VERT_SHADER = `
 attribute vec2 a_pos;
