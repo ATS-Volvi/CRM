@@ -119,6 +119,7 @@ describe("User Role Validation, Privilege Boundaries & Site/Ops Manager Workflow
         "admin",
         "site_manager",
         "ops_manager",
+        "technician",
       ];
       expect(ALLOWED_USER_ROLES).toEqual(expectedRoles);
     });
@@ -148,7 +149,7 @@ describe("User Role Validation, Privilege Boundaries & Site/Ops Manager Workflow
 
       expect(res.status).toBe(400);
       expect(res.body.error).toBe(
-        `role must be one of: sales_rep, senior_ae, manager, sales_manager, director, admin, site_manager, ops_manager`
+        `role must be one of: sales_rep, senior_ae, manager, sales_manager, director, admin, site_manager, ops_manager, technician`
       );
     });
   });

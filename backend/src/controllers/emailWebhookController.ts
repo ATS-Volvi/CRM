@@ -39,16 +39,18 @@ export const receiveMailgunWebhook = async (req: Request, res: Response) => {
     const token = sigBlock.token ?? req.body?.token;
     const signature = sigBlock.signature ?? req.body?.signature;
 
-    if (signingKey) {
-      const valid = verifyMailgunWebhookSignature(
-        timestamp !== undefined ? String(timestamp) : undefined,
-        token !== undefined ? String(token) : undefined,
-        typeof signature === "string" ? signature : undefined,
-        signingKey
-      );
-      if (!valid) {
-        return res.status(401).json({ error: "Invalid Mailgun webhook signature" });
-      }
+    if (!signingKey) {
+      return res.status(401).json({ error: "Unauthorized: MAILGUN_WEBHOOK_SIGNING_KEY is not configured" });
+    }
+
+    const valid = verifyMailgunWebhookSignature(
+      timestamp !== undefined ? String(timestamp) : undefined,
+      token !== undefined ? String(token) : undefined,
+      typeof signature === "string" ? signature : undefined,
+      signingKey
+    );
+    if (!valid) {
+      return res.status(401).json({ error: "Invalid Mailgun webhook signature" });
     }
 
     const eventData = req.body?.["event-data"] || req.body || {};

@@ -27,7 +27,7 @@ describe("E2E: WhatsApp Business Template & Opportunity Handoff", () => {
       process.env.JWT_SECRET || "change_me"
     );
 
-    // Create test lead
+    // Create test lead owned by testUser so record access checks allow writing
     testLead = await sequelize.models.Lead.create({
       id: require("crypto").randomUUID(),
       firstName: "Saudi",
@@ -35,7 +35,8 @@ describe("E2E: WhatsApp Business Template & Opportunity Handoff", () => {
       phone: "+966500000000",
       whatsappPhone: "+966500000000",
       preferredLanguage: "ar",
-      status: "New"
+      status: "New",
+      assignedToId: (testUser as any).id
     });
 
     // Create test deal
@@ -70,7 +71,11 @@ describe("E2E: WhatsApp Business Template & Opportunity Handoff", () => {
 
   afterAll(async () => {
     if (testDeal) await sequelize.models.Deal.destroy({ where: { id: (testDeal as any).id } });
-    if (testLead) await sequelize.models.Lead.destroy({ where: { id: (testLead as any).id } });
+    if (testLead) {
+      await sequelize.models.Activity.destroy({ where: { leadId: (testLead as any).id } });
+      await sequelize.models.LeadReassignmentHistory.destroy({ where: { leadId: (testLead as any).id } });
+      await sequelize.models.Lead.destroy({ where: { id: (testLead as any).id } });
+    }
     if (testUser) await sequelize.models.User.destroy({ where: { id: (testUser as any).id } });
   });
 
@@ -114,7 +119,7 @@ describe("E2E: WhatsApp Business Template & Opportunity Handoff", () => {
         notes: "Call summary WhatsApp message skipped by rep. Mandatory reason: Customer preferred email"
       });
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
     expect(res.body.notes).toContain("Customer preferred email");
   });
 });
@@ -154,12 +159,16 @@ describe("Regression: in-session WhatsApp free-text path (within 24h window)", (
       whatsappPhone: "+966599000001",
       preferredLanguage: "ar",
       status: "New",
+      assignedToId: (testUser as any).id,
       lastInboundAt: new Date() // <-- exactly now, well within 24h window
     });
   });
 
   afterAll(async () => {
-    if (inSessionLead) await sequelize.models.Lead.destroy({ where: { id: (inSessionLead as any).id } });
+    if (inSessionLead) {
+      await sequelize.models.Activity.destroy({ where: { leadId: (inSessionLead as any).id } });
+      await sequelize.models.Lead.destroy({ where: { id: (inSessionLead as any).id } });
+    }
     if (testUser) await sequelize.models.User.destroy({ where: { id: (testUser as any).id } });
   });
 

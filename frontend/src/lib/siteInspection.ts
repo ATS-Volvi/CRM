@@ -22,8 +22,14 @@ export interface SiteFacility {
   id: string;
   serviceType: "SEWAGE" | "GENERAL" | "HAZARDOUS";
   name: string;
+  area?: string | null;
+  region?: string | null;
+  nearestSiteLocationId?: string | null;
+  mapLinkOrCoordinates?: string | null;
+  notes?: string | null;
   lat: number;
   lng: number;
+  sortOrder?: number;
   isActive: boolean;
 }
 

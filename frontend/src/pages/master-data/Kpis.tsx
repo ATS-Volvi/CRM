@@ -246,18 +246,18 @@ export default function Kpis() {
           <p className="text-sm font-bold text-on-surface-variant">No KPI definitions found.</p>
         </div>
       ) : (
-        <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl overflow-hidden shadow-sm">
+        <div className="crm-table-card">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-outline-variant bg-surface-container-low text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">
-                <th className="px-6 py-3.5">Category</th>
-                <th className="px-6 py-3.5">KPI Name</th>
-                <th className="px-6 py-3.5">Default Target</th>
-                <th className="px-6 py-3.5">Frequency</th>
-                <th className="px-6 py-3.5">Weightage (%)</th>
-                <th className="px-6 py-3.5">Scope</th>
-                <th className="px-6 py-3.5">Status</th>
-                <th className="px-6 py-3.5 text-right">Actions</th>
+              <tr className="crm-table-head-row">
+                <th className="crm-th py-3.5 px-5">Category</th>
+                <th className="crm-th py-3.5 px-5">KPI Name</th>
+                <th className="crm-th py-3.5 px-5">Default Target</th>
+                <th className="crm-th py-3.5 px-5">Frequency</th>
+                <th className="crm-th py-3.5 px-5">Weightage (%)</th>
+                <th className="crm-th py-3.5 px-5">Scope</th>
+                <th className="crm-th py-3.5 px-5">Status</th>
+                <th className="crm-th py-3.5 px-5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant/40 text-sm">

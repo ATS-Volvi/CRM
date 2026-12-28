@@ -1271,10 +1271,10 @@ export default function OpportunityDetail() {
                   disabled={moveStageMutation.isPending}
                   className={`group flex items-center gap-2.5 p-2 sm:px-3 sm:py-2.5 rounded-xl border text-left transition-all duration-200 cursor-pointer active:scale-98 ${
                     isCurrent
-                      ? "bg-gradient-to-r from-[#1E4690] via-[#2B5BA8] to-[#3B82F6] text-white font-bold shadow-md shadow-blue-700/20 ring-1 ring-white/30 border-transparent z-10"
+                      ? "bg-[#DAF1DE] text-[#0D3B2E] font-bold shadow-sm shadow-[#0D3B2E]/10 ring-1 ring-[#0D3B2E]/20 border-[#8EB69B] z-10"
                       : isPast
-                      ? "bg-blue-50/85 hover:bg-blue-100/75 dark:bg-blue-950/30 dark:hover:bg-blue-950/50 text-slate-800 dark:text-slate-100 border-blue-200/75 dark:border-blue-800/60"
-                      : "bg-white dark:bg-slate-900/60 hover:bg-blue-50/70 hover:border-blue-300 hover:text-[#2B5BA8] dark:hover:bg-blue-950/40 dark:hover:text-blue-300 text-slate-500 dark:text-slate-400 border-slate-200/60 dark:border-slate-800/70"
+                      ? "bg-[#DAF1DE]/35 hover:bg-[#DAF1DE]/60 dark:bg-emerald-950/30 dark:hover:bg-emerald-950/50 text-slate-800 dark:text-slate-100 border-[#8EB69B]/55 dark:border-emerald-800/60"
+                      : "bg-white dark:bg-slate-900/60 hover:bg-[#DAF1DE]/25 hover:border-[#8EB69B] hover:text-[#0D3B2E] dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300 text-slate-500 dark:text-slate-400 border-slate-200/60 dark:border-slate-800/70"
                   }`}
                   title={`Click to set stage to ${stage.label}`}
                 >
@@ -1282,9 +1282,9 @@ export default function OpportunityDetail() {
                   <div
                     className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 transition-transform group-hover:scale-105 shadow-2xs ${
                       isCurrent
-                        ? "bg-white text-[#2B5BA8] ring-2 ring-white/40 shadow-xs"
+                        ? "bg-[#0D3B2E] text-[#DAF1DE] ring-2 ring-[#0D3B2E]/15 shadow-xs"
                         : isPast
-                        ? "bg-[#2B5BA8] text-white"
+                        ? "bg-[#235347] text-white"
                         : "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700"
                     }`}
                   >
@@ -1300,7 +1300,7 @@ export default function OpportunityDetail() {
                     <p
                       className={`text-xs font-black truncate leading-tight ${
                         isCurrent
-                          ? "text-white"
+                          ? "text-[#0D3B2E]"
                           : isPast
                           ? "text-slate-900 dark:text-white"
                           : "text-slate-600 dark:text-slate-300"
@@ -1311,15 +1311,15 @@ export default function OpportunityDetail() {
                     <span
                       className={`text-[10px] flex items-center gap-1 truncate mt-0.5 ${
                         isCurrent
-                          ? "text-blue-100 font-bold"
+                          ? "text-[#235347] font-bold"
                           : isPast
-                          ? "text-[#2B5BA8] dark:text-blue-400 font-semibold"
+                          ? "text-[#235347] dark:text-emerald-400 font-semibold"
                           : "text-slate-400 dark:text-slate-500 font-medium"
                       }`}
                     >
                       {isCurrent ? (
                         <>
-                          <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse shrink-0" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#0D3B2E] animate-pulse shrink-0" />
                           <span>Current Step</span>
                         </>
                       ) : isPast ? (
@@ -1420,43 +1420,57 @@ export default function OpportunityDetail() {
         <div className="lg:col-span-8 space-y-5">
           {/* Card 2: Workspace Tabbed Interaction Hub */}
           <div className="space-y-4">
-            <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold overflow-x-auto no-scrollbar bg-white dark:bg-slate-900 px-3 pt-1 rounded-t-2xl border-t border-x border-slate-200/90 dark:border-slate-800">
+            <div className="flex items-center gap-1.5 text-xs font-semibold overflow-x-auto no-scrollbar bg-white dark:bg-slate-900 p-1.5 rounded-full border border-slate-200/90 dark:border-slate-800 shadow-2xs">
               <button
                 onClick={() => setActiveTab("timeline")}
-                className={`px-3.5 py-3 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-3.5 py-1.5 rounded-full transition-all duration-150 cursor-pointer whitespace-nowrap flex items-center gap-2 border ${
                   activeTab === "timeline"
-                    ? "border-blue-600 text-blue-600 font-bold"
-                    : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                    ? "bg-[#E5E7EB] text-slate-900 border-[#D1D5DB] dark:bg-slate-700 dark:text-white dark:border-slate-600 shadow-2xs font-bold"
+                    : "border-transparent text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-slate-800 font-medium"
                 }`}
               >
-                Activity &amp; Notes ({humanActivities.length})
+                <span>Activity &amp; Notes</span>
+                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold tabular-nums ${
+                  activeTab === "timeline"
+                    ? "bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100"
+                    : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                }`}>
+                  {humanActivities.length}
+                </span>
               </button>
               <button
                 onClick={() => setActiveTab("quotes")}
-                className={`px-3.5 py-3 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-3.5 py-1.5 rounded-full transition-all duration-150 cursor-pointer whitespace-nowrap flex items-center gap-2 border ${
                   activeTab === "quotes"
-                    ? "border-blue-600 text-blue-600 font-bold"
-                    : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                    ? "bg-[#E5E7EB] text-slate-900 border-[#D1D5DB] dark:bg-slate-700 dark:text-white dark:border-slate-600 shadow-2xs font-bold"
+                    : "border-transparent text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-slate-800 font-medium"
                 }`}
               >
-                Quotes &amp; Approvals ({quotes.length})
+                <span>Quotes &amp; Approvals</span>
+                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold tabular-nums ${
+                  activeTab === "quotes"
+                    ? "bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100"
+                    : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                }`}>
+                  {quotes.length}
+                </span>
               </button>
               <button
                 onClick={() => setActiveTab("splits")}
-                className={`px-3.5 py-3 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-3.5 py-1.5 rounded-full transition-all duration-150 cursor-pointer whitespace-nowrap border ${
                   activeTab === "splits"
-                    ? "border-blue-600 text-blue-600 font-bold"
-                    : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                    ? "bg-[#E5E7EB] text-slate-900 border-[#D1D5DB] dark:bg-slate-700 dark:text-white dark:border-slate-600 shadow-2xs font-bold"
+                    : "border-transparent text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-slate-800 font-medium"
                 }`}
               >
                 Commission Splits
               </button>
               <button
                 onClick={() => setActiveTab("handoff_chat")}
-                className={`px-3.5 py-3 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-3.5 py-1.5 rounded-full transition-all duration-150 cursor-pointer whitespace-nowrap border ${
                   activeTab === "handoff_chat"
-                    ? "border-blue-600 text-blue-600 font-bold"
-                    : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                    ? "bg-[#E5E7EB] text-slate-900 border-[#D1D5DB] dark:bg-slate-700 dark:text-white dark:border-slate-600 shadow-2xs font-bold"
+                    : "border-transparent text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-slate-800 font-medium"
                 }`}
               >
                 Handoff Chat (Internal)

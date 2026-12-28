@@ -14,6 +14,19 @@ describe("E2E: Inbound Email Webhook Authentication Security", () => {
   beforeAll(async () => {
     process.env.INBOUND_EMAIL_SECRET = TEST_SHARED_SECRET;
     process.env.MAILGUN_WEBHOOK_SIGNING_KEY = TEST_MAILGUN_SIGNING_KEY;
+    process.env.INTENT_FILTER_MODE = "enforce";
+
+    const { _setIntentHandler } = require("../../src/lead-security-layer/intentFilter/intentClassifier");
+    _setIntentHandler(async () => ({
+      label: "new_enquiry",
+      leadScore: 85,
+      confidence: "high",
+      language: "en",
+      reason: "Valid commercial enquiry",
+    }));
+
+    const { _setModerationHandler } = require("../../src/lead-security-layer/aiModeration");
+    _setModerationHandler(async () => ({ flagged: false, category: "none" }));
 
     // Ensure default user exists for Activity / foreign key constraints
     try {

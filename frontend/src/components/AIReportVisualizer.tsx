@@ -586,16 +586,16 @@ export function AIReportVisualizer({
             </button>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 font-bold border-b border-slate-100 dark:border-slate-800">
-                <tr>
+          <div className="overflow-x-auto crm-table-card">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="crm-table-head-row">
                   {report.table.headers.map((h, i) => {
                     const isRight = i > 0 && (h.includes("%") || h.includes("₹") || h.includes("$") || h.includes("Value") || h.includes("Revenue") || h.includes("Count") || h.includes("Deals"));
                     return (
                       <th
                         key={i}
-                        className={`px-4 py-3 font-extrabold uppercase tracking-wider text-[10px] ${
+                        className={`crm-th py-3 px-4 ${
                           isRight ? "text-right" : "text-left"
                         }`}
                       >

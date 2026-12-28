@@ -3,7 +3,7 @@ import { Op } from 'sequelize';
 import { EmailMetadata } from './types';
 import { SenderContextResult } from './senderContext';
 import { checkHeaderRules } from './headerRules';
-import { sendEmail } from '../../services/emailService';
+import { sendEmail, isEmailSuppressed } from '../../services/emailService';
 
 // Global in-memory counter for hourly safety cap
 let hourlyCounter = { count: 0, hourStart: Date.now() };
@@ -39,8 +39,13 @@ export async function shouldSendClarificationAutoReply(
     return false;
   }
 
-  // Loop safety 2: Blocklisted sender
+  // Loop safety 2: Blocklisted or suppressed/opted-out sender
   if (senderContext.isBlocklisted) {
+    return false;
+  }
+
+  const sup = await isEmailSuppressed(emailMeta.senderEmail);
+  if (sup.suppressed) {
     return false;
   }
 

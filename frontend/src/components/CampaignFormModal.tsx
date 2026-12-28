@@ -2,22 +2,13 @@ import React, { useState, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   X,
-  Megaphone,
-  DollarSign,
-  Calendar,
-  Layers,
-  Users,
-  Target,
-  FileText,
   AlertCircle,
   AlertTriangle,
-  CheckCircle2,
-  Share2,
-  Globe,
-  Tag,
-  Sparkles
+  Sparkles,
+  ChevronRight,
+  ChevronDown
 } from "lucide-react";
-import { campaignsApi, attributionApi } from "../api/marketing";
+import { campaignsApi } from "../api/marketing";
 import { Campaign, CampaignStatus } from "../types/marketing";
 import { apiClient } from "../lib/apiClient";
 import {
@@ -32,22 +23,6 @@ interface CampaignFormModalProps {
   campaign?: Campaign | null;
   onSuccess?: (savedCampaign: Campaign) => void;
 }
-
-const DEFAULT_CHANNELS = [
-  "Website",
-  "Google",
-  "WhatsApp",
-  "Email",
-  "Instagram",
-  "Facebook",
-  "LinkedIn",
-  "Phone",
-  "Manual",
-  "Referral",
-  "Partner",
-  "API",
-  "Other"
-];
 
 export const NEW_CAMPAIGN_CHANNELS = ["WhatsApp", "Instagram", "Email"] as const;
 
@@ -136,9 +111,11 @@ export function CampaignFormModal({
   const [objective, setObjective] = useState("");
   const [ownerId, setOwnerId] = useState("");
 
-  // Validation & Error states
+  // Validation, Error & Progressive Disclosure states
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<string | null>(null);
+  const [isEditingCode, setIsEditingCode] = useState(false);
+  const [showMoreDetails, setShowMoreDetails] = useState(false);
 
   // Fetch campaigns for code uniqueness validation & suggestions
   const { data: allCampaignsData } = useQuery({
@@ -193,6 +170,16 @@ export function CampaignFormModal({
         setTargetAudience(campaign.targetAudience || "");
         setObjective(campaign.objective || "");
         setOwnerId(campaign.ownerId || (campaign as any).owner?.id || "");
+        setIsEditingCode(false);
+        setShowMoreDetails(
+          Boolean(
+            campaign.description ||
+            campaign.targetAudience ||
+            campaign.objective ||
+            campaign.ownerId ||
+            (campaign.platform && campaign.platform !== "Direct")
+          )
+        );
       } else {
         setName("");
         setIsCodeManuallyEdited(false);
@@ -210,6 +197,8 @@ export function CampaignFormModal({
         setTargetAudience("");
         setObjective("");
         setOwnerId("");
+        setIsEditingCode(false);
+        setShowMoreDetails(false);
       }
     }
   }, [isOpen, campaign]);
@@ -338,340 +327,389 @@ export function CampaignFormModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-      <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-8 animate-in fade-in zoom-in-95 duration-200">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-md shadow-blue-500/20">
-              <Megaphone className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                {isEdit ? "Edit Marketing Campaign" : "Create New Marketing Campaign"}
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {isEdit
-                  ? `Update campaign configuration and attribution parameters for ${campaign?.code}`
-                  : "Set up a new acquisition campaign, attribution code, and budget"}
-              </p>
-            </div>
+      <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-8 animate-in fade-in zoom-in-95 duration-200">
+        {/* Deep Forest Header */}
+        <div className="flex items-center justify-between px-6 py-5 bg-[#0D231C] text-white">
+          <div>
+            <h2 className="text-lg font-bold text-white leading-tight">
+              {isEdit ? "Edit campaign" : "New campaign"}
+            </h2>
+            <p className="text-xs text-white/75 mt-0.5">
+              {isEdit
+                ? `Update campaign configuration and attribution for ${campaign?.code}`
+                : "Only the name and channel are required."}
+            </p>
           </div>
 
           <button
+            type="button"
             onClick={onClose}
             disabled={saveMutation.isPending}
-            className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            aria-label="Close modal"
+            className="w-8 h-8 rounded-full border border-white/25 text-white hover:bg-white/10 flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Server Error Alert */}
         {serverError && (
-          <div className="mx-6 mt-4 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2.5">
+          <div className="mx-6 mt-4 p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2.5">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <div>
-              <span className="font-bold block">Submission Error</span>
+              <span className="font-semibold block">Submission error</span>
               <span>{serverError}</span>
             </div>
           </div>
         )}
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {/* Row 1: Name & Code */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Campaign Name <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => handleNameChange(e.target.value)}
-                placeholder="e.g. Q4 Google Search Industrial Surge"
-                className={`w-full px-3 py-2 text-xs rounded-xl border bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
-                  formErrors.name ? "border-rose-300 ring-1 ring-rose-300" : "border-slate-200 dark:border-slate-700"
-                }`}
-              />
-              {formErrors.name && (
-                <span className="text-[11px] text-rose-500 font-semibold mt-1 block">{formErrors.name}</span>
-              )}
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                  Campaign Code (Unique) <span className="text-rose-500">*</span>
+        <form onSubmit={handleSubmit}>
+          <div className="p-6 space-y-5 max-h-[72vh] overflow-y-auto">
+            {/* Row 1: Campaign Name & Channel */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+              <div className="sm:col-span-7">
+                <label className="block text-xs font-semibold text-slate-900 dark:text-slate-100 mb-1.5">
+                  Campaign name (required)
                 </label>
-                <button
-                  type="button"
-                  onClick={handleRegenerateCode}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:text-blue-700 hover:underline cursor-pointer"
-                  title="Auto-suggest code from name and channel avoiding ambiguous characters"
-                >
-                  <Sparkles className="w-3 h-3 text-blue-500" />
-                  <span>Auto-suggest</span>
-                </button>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => handleNameChange(e.target.value)}
+                  placeholder="e.g. Q4 Google Search Industrial Surge"
+                  className={`w-full px-4 py-2.5 text-xs rounded-2xl border bg-white dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1E5643]/20 focus:border-[#1E5643] transition-all ${
+                    formErrors.name ? "border-rose-300 ring-1 ring-rose-300" : "border-slate-200 dark:border-slate-700"
+                  }`}
+                />
+                {formErrors.name && (
+                  <span className="text-[11px] text-rose-500 font-medium mt-1 block">{formErrors.name}</span>
+                )}
               </div>
 
-              <input
-                type="text"
-                value={code}
-                onChange={(e) => {
-                  setCode(e.target.value.toUpperCase());
-                  setIsCodeManuallyEdited(true);
-                  if (formErrors.code) setFormErrors((prev) => ({ ...prev, code: "" }));
-                }}
-                placeholder="e.g. WA-OCT26"
-                className={`w-full px-3 py-2 text-xs font-campaign-code rounded-xl border bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
-                  formErrors.code ? "border-rose-300 ring-1 ring-rose-300" : "border-slate-200 dark:border-slate-700"
-                }`}
-              />
+              <div className="sm:col-span-5">
+                <label className="block text-xs font-semibold text-slate-900 dark:text-slate-100 mb-1.5">
+                  Channel (required)
+                </label>
+                <select
+                  value={channel}
+                  onChange={(e) => handleChannelChange(e.target.value)}
+                  className="w-full px-4 py-2.5 text-xs rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1E5643]/20 focus:border-[#1E5643] cursor-pointer"
+                >
+                  {channelOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
 
-              {formErrors.code ? (
-                <span className="text-[11px] text-rose-500 font-semibold mt-1 block">{formErrors.code}</span>
-              ) : ambiguousCodeWarning.hasWarning ? (
-                <div className="flex items-center gap-1.5 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60 px-2 py-1 rounded-lg text-[11px] font-medium mt-1">
+            {/* Inline Tracking Code Strip */}
+            <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 px-4 py-3 space-y-2">
+              {!isEditingCode && !formErrors.code ? (
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="text-xs text-slate-600 dark:text-slate-300">
+                    Tracking code{" "}
+                    <span className="font-bold text-slate-900 dark:text-white">{code || "—"}</span>,
+                    used to match leads
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingCode(true)}
+                    className="text-xs font-semibold text-[#1E5643] dark:text-emerald-400 hover:underline cursor-pointer shrink-0"
+                  >
+                    Edit code
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                      Tracking code (unique)
+                    </label>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={handleRegenerateCode}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1E5643] dark:text-emerald-400 hover:underline cursor-pointer"
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        <span>Auto-suggest</span>
+                      </button>
+                      {!formErrors.code && (
+                        <button
+                          type="button"
+                          onClick={() => setIsEditingCode(false)}
+                          className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                        >
+                          Done
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    value={code}
+                    onChange={(e) => {
+                      setCode(e.target.value.toUpperCase());
+                      setIsCodeManuallyEdited(true);
+                      if (formErrors.code) setFormErrors((prev) => ({ ...prev, code: "" }));
+                    }}
+                    placeholder="e.g. WA-DEC26"
+                    className={`w-full px-3.5 py-2 text-xs font-campaign-code rounded-xl border bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1E5643]/20 focus:border-[#1E5643] ${
+                      formErrors.code ? "border-rose-300 ring-1 ring-rose-300" : "border-slate-200 dark:border-slate-700"
+                    }`}
+                  />
+                  {formErrors.code && (
+                    <span className="text-[11px] text-rose-500 font-medium block">{formErrors.code}</span>
+                  )}
+                </div>
+              )}
+
+              {ambiguousCodeWarning.hasWarning && !formErrors.code && (
+                <div className="flex items-center gap-1.5 text-amber-700 dark:text-amber-300 text-[11px] font-medium">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-500" />
                   <span>{ambiguousCodeWarning.warning}</span>
                 </div>
-              ) : (
-                <span className="text-[10px] text-slate-400 mt-1 block">Used in UTM parameters and lead matching</span>
               )}
             </div>
-          </div>
 
-          {/* Row 2: Channel, Platform & Status */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Channel <span className="text-rose-500">*</span>
-              </label>
-              <select
-                value={channel}
-                onChange={(e) => handleChannelChange(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
-              >
-                {channelOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {/* Budget and dates Section */}
+            <div className="space-y-3.5">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Budget and dates
+              </h3>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Platform / Ad Network
-              </label>
-              <input
-                type="text"
-                value={platform}
-                onChange={(e) => setPlatform(e.target.value)}
-                placeholder="e.g. Google Ads, Meta Ads"
-                list="platform-suggestions"
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-              <datalist id="platform-suggestions">
-                {PLATFORMS.map((p) => (
-                  <option key={p} value={p} />
-                ))}
-              </datalist>
-            </div>
+              {/* Financials Row: Currency, Budget, Spent so far */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+                <div className="sm:col-span-3">
+                  <label className="block text-xs font-semibold text-slate-900 dark:text-slate-100 mb-1.5">
+                    Currency
+                  </label>
+                  <select
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-xs rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1E5643]/20 focus:border-[#1E5643] cursor-pointer"
+                  >
+                    {currencyOptions.map((curr) => (
+                      <option key={curr} value={curr}>
+                        {curr}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Lifecycle Status
-              </label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as CampaignStatus)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
-              >
-                {STATUSES.map((st) => (
-                  <option key={st.value} value={st.value}>
-                    {st.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+                <div className="sm:col-span-4">
+                  <label className="block text-xs font-semibold text-slate-900 dark:text-slate-100 mb-1.5">
+                    Budget
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={budget}
+                    onChange={(e) => {
+                      setBudget(e.target.value);
+                      if (formErrors.budget) setFormErrors((prev) => ({ ...prev, budget: "" }));
+                    }}
+                    placeholder="0.00"
+                    className={`w-full px-4 py-2.5 text-xs rounded-2xl border bg-white dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1E5643]/20 focus:border-[#1E5643] ${
+                      formErrors.budget ? "border-rose-300 ring-1 ring-rose-300" : "border-slate-200 dark:border-slate-700"
+                    }`}
+                  />
+                  {formErrors.budget && (
+                    <span className="text-[11px] text-rose-500 font-medium mt-1 block">{formErrors.budget}</span>
+                  )}
+                </div>
 
-          {/* Row 3: Financials (Budget, Actual Spend, Currency) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Allocated Budget
-              </label>
-              <div className="relative">
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={budget}
-                  onChange={(e) => {
-                    setBudget(e.target.value);
-                    if (formErrors.budget) setFormErrors((prev) => ({ ...prev, budget: "" }));
-                  }}
-                  placeholder="0.00"
-                  className={`w-full px-3 py-2 text-xs rounded-xl border bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                    formErrors.budget ? "border-rose-300 ring-1 ring-rose-300" : "border-slate-200 dark:border-slate-700"
-                  }`}
-                />
+                <div className="sm:col-span-5">
+                  <label className="block text-xs font-semibold text-slate-900 dark:text-slate-100 mb-1.5">
+                    Spent so far
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={actualSpend}
+                    onChange={(e) => {
+                      setActualSpend(e.target.value);
+                      if (formErrors.actualSpend) setFormErrors((prev) => ({ ...prev, actualSpend: "" }));
+                    }}
+                    placeholder="Leave blank if none"
+                    className={`w-full px-4 py-2.5 text-xs rounded-2xl border bg-white dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1E5643]/20 focus:border-[#1E5643] ${
+                      formErrors.actualSpend ? "border-rose-300 ring-1 ring-rose-300" : "border-slate-200 dark:border-slate-700"
+                    }`}
+                  />
+                  {formErrors.actualSpend && (
+                    <span className="text-[11px] text-rose-500 font-medium mt-1 block">{formErrors.actualSpend}</span>
+                  )}
+                </div>
               </div>
-              {formErrors.budget && (
-                <span className="text-[11px] text-rose-500 font-semibold mt-1 block">{formErrors.budget}</span>
-              )}
+
+              {/* Dates & Status Row: Start date, End date (optional), Status */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-900 dark:text-slate-100 mb-1.5">
+                    Start date
+                  </label>
+                  <input
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => {
+                      setStartDate(e.target.value);
+                      if (formErrors.endDate) setFormErrors((prev) => ({ ...prev, endDate: "" }));
+                    }}
+                    className="w-full px-3.5 py-2.5 text-xs rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1E5643]/20 focus:border-[#1E5643] cursor-pointer"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-900 dark:text-slate-100 mb-1.5">
+                    End date (optional)
+                  </label>
+                  <input
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => {
+                      setEndDate(e.target.value);
+                      if (formErrors.endDate) setFormErrors((prev) => ({ ...prev, endDate: "" }));
+                    }}
+                    className={`w-full px-3.5 py-2.5 text-xs rounded-2xl border bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1E5643]/20 focus:border-[#1E5643] cursor-pointer ${
+                      formErrors.endDate ? "border-rose-300 ring-1 ring-rose-300" : "border-slate-200 dark:border-slate-700"
+                    }`}
+                  />
+                  {formErrors.endDate && (
+                    <span className="text-[11px] text-rose-500 font-medium mt-1 block">{formErrors.endDate}</span>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-900 dark:text-slate-100 mb-1.5">
+                    Status
+                  </label>
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as CampaignStatus)}
+                    className="w-full px-3.5 py-2.5 text-xs rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1E5643]/20 focus:border-[#1E5643] cursor-pointer"
+                  >
+                    {STATUSES.map((st) => (
+                      <option key={st.value} value={st.value}>
+                        {st.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Actual Spend (Media Cost)
-              </label>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                value={actualSpend}
-                onChange={(e) => {
-                  setActualSpend(e.target.value);
-                  if (formErrors.actualSpend) setFormErrors((prev) => ({ ...prev, actualSpend: "" }));
-                }}
-                placeholder="Leave blank if unspent"
-                className={`w-full px-3 py-2 text-xs rounded-xl border bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                  formErrors.actualSpend ? "border-rose-300 ring-1 ring-rose-300" : "border-slate-200 dark:border-slate-700"
-                }`}
-              />
-              {formErrors.actualSpend && (
-                <span className="text-[11px] text-rose-500 font-semibold mt-1 block">{formErrors.actualSpend}</span>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Operating Currency
-              </label>
-              <select
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+            {/* Collapsible More details (optional) */}
+            <div className="border-t border-slate-100 dark:border-slate-800 pt-3.5 space-y-3.5">
+              <button
+                type="button"
+                onClick={() => setShowMoreDetails((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E5643] dark:text-emerald-400 hover:underline cursor-pointer"
               >
-                {currencyOptions.map((curr) => (
-                  <option key={curr} value={curr}>
-                    {curr}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+                {showMoreDetails ? (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5" />
+                )}
+                <span>More details (optional)</span>
+              </button>
 
-          {/* Row 4: Dates & Owner */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Start Date
-              </label>
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => {
-                  setStartDate(e.target.value);
-                  if (formErrors.endDate) setFormErrors((prev) => ({ ...prev, endDate: "" }));
-                }}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
-              />
-            </div>
+              {showMoreDetails && (
+                <div className="space-y-3.5 pt-1 animate-fade-in">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-900 dark:text-slate-100 mb-1.5">
+                        Platform / Ad network
+                      </label>
+                      <input
+                        type="text"
+                        value={platform}
+                        onChange={(e) => setPlatform(e.target.value)}
+                        placeholder="e.g. Google Ads, Meta Ads"
+                        list="platform-suggestions"
+                        className="w-full px-4 py-2.5 text-xs rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1E5643]/20 focus:border-[#1E5643]"
+                      />
+                      <datalist id="platform-suggestions">
+                        {PLATFORMS.map((p) => (
+                          <option key={p} value={p} />
+                        ))}
+                      </datalist>
+                    </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                End Date
-              </label>
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => {
-                  setEndDate(e.target.value);
-                  if (formErrors.endDate) setFormErrors((prev) => ({ ...prev, endDate: "" }));
-                }}
-                className={`w-full px-3 py-2 text-xs rounded-xl border bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer ${
-                  formErrors.endDate ? "border-rose-300 ring-1 ring-rose-300" : "border-slate-200 dark:border-slate-700"
-                }`}
-              />
-              {formErrors.endDate && (
-                <span className="text-[11px] text-rose-500 font-semibold mt-1 block">{formErrors.endDate}</span>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-900 dark:text-slate-100 mb-1.5">
+                        Campaign owner
+                      </label>
+                      <select
+                        value={ownerId}
+                        onChange={(e) => setOwnerId(e.target.value)}
+                        className="w-full px-3.5 py-2.5 text-xs rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1E5643]/20 focus:border-[#1E5643] cursor-pointer"
+                      >
+                        <option value="">Current user / Unassigned</option>
+                        {salespersons.map((sp: any) => (
+                          <option key={sp.id} value={sp.id}>
+                            {sp.name} {sp.role ? `(${sp.role})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-900 dark:text-slate-100 mb-1.5">
+                        Target audience / segment
+                      </label>
+                      <input
+                        type="text"
+                        value={targetAudience}
+                        onChange={(e) => setTargetAudience(e.target.value)}
+                        placeholder="e.g. GCC Tier-1 Contractors, Facility Managers"
+                        className="w-full px-4 py-2.5 text-xs rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1E5643]/20 focus:border-[#1E5643]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-900 dark:text-slate-100 mb-1.5">
+                        Strategic objective
+                      </label>
+                      <input
+                        type="text"
+                        value={objective}
+                        onChange={(e) => setObjective(e.target.value)}
+                        placeholder="e.g. Generate 50 Qualified Industrial Leads"
+                        className="w-full px-4 py-2.5 text-xs rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1E5643]/20 focus:border-[#1E5643]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-900 dark:text-slate-100 mb-1.5">
+                      Description & scope notes
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder="Provide strategic context, messaging notes, or creative guidelines for this campaign..."
+                      className="w-full px-4 py-2.5 text-xs rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#1E5643]/20 focus:border-[#1E5643] leading-relaxed"
+                    />
+                  </div>
+                </div>
               )}
             </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Campaign Owner
-              </label>
-              <select
-                value={ownerId}
-                onChange={(e) => setOwnerId(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
-              >
-                <option value="">Current User / Unassigned</option>
-                {salespersons.map((sp: any) => (
-                  <option key={sp.id} value={sp.id}>
-                    {sp.name} {sp.role ? `(${sp.role})` : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Row 5: Target Audience & Objective */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Target Audience / Segment
-              </label>
-              <input
-                type="text"
-                value={targetAudience}
-                onChange={(e) => setTargetAudience(e.target.value)}
-                placeholder="e.g. GCC Tier-1 Contractors, Facility Managers"
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Strategic Objective
-              </label>
-              <input
-                type="text"
-                value={objective}
-                onChange={(e) => setObjective(e.target.value)}
-                placeholder="e.g. Generate 50 Qualified Industrial Leads"
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-          </div>
-
-          {/* Row 6: Description */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Description & Scope Notes
-            </label>
-            <textarea
-              rows={3}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Provide strategic context, messaging notes, or creative guidelines for this campaign..."
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500 leading-relaxed"
-            />
           </div>
 
           {/* Modal Footer */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex items-center justify-end gap-2.5 px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
             <button
               type="button"
               onClick={onClose}
               disabled={saveMutation.isPending}
-              className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+              className="px-5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
             >
               Cancel
             </button>
@@ -679,18 +717,15 @@ export function CampaignFormModal({
             <button
               type="submit"
               disabled={saveMutation.isPending}
-              className="px-5 py-2 text-xs font-black text-white bg-blue-600 hover:bg-blue-700 active:scale-98 rounded-xl shadow-md shadow-blue-500/20 transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+              className="px-6 py-2 text-xs font-semibold text-[#0D231C] bg-[#C4F075] hover:bg-[#B4E460] active:scale-[0.98] rounded-full transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
             >
               {saveMutation.isPending ? (
                 <>
-                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                  <span className="w-3.5 h-3.5 border-2 border-[#0D231C]/30 border-t-[#0D231C] rounded-full animate-spin"></span>
                   <span>Saving...</span>
                 </>
               ) : (
-                <>
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>{isEdit ? "Save Changes" : "Create Campaign"}</span>
-                </>
+                <span>{isEdit ? "Save changes" : "Create campaign"}</span>
               )}
             </button>
           </div>

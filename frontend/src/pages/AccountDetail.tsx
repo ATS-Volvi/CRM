@@ -600,11 +600,11 @@ export default function AccountDetail() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                    <th className="pb-3 font-bold">Deal Name</th>
-                    <th className="pb-3 font-bold">Value</th>
-                    <th className="pb-3 font-bold">Stage</th>
-                    <th className="pb-3 font-bold">Close Date</th>
+                  <tr className="crm-table-head-row">
+                    <th className="crm-th py-3 px-4">Deal Name</th>
+                    <th className="crm-th py-3 px-4">Value</th>
+                    <th className="crm-th py-3 px-4">Stage</th>
+                    <th className="crm-th py-3 px-4">Close Date</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">

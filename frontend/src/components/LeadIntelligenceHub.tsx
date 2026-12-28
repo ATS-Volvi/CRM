@@ -294,61 +294,58 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
   const recommendedAction = data?.recommendedAction || (lead?.firstName ? `Schedule product demo & confirm quote parameters with ${lead.firstName}.` : "Prepare and review quotation package based on customer scope.");
 
   return (
-    <div className={`bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-2 border-blue-400/70 dark:border-blue-500/50 ring-4 ring-blue-500/10 rounded-[22px] p-5 sm:p-6 shadow-[0_8px_28px_-6px_rgba(43,91,168,0.15)] text-slate-900 dark:text-slate-100 relative transition-all duration-200 ${className}`}>
-      {/* ── Zenvest Soft Aurora Ambient Glows ── */}
-      <div className="absolute inset-0 rounded-[20px] overflow-hidden pointer-events-none">
-        <div className="absolute -top-32 -right-32 w-80 h-80 bg-gradient-to-br from-blue-400/15 via-sky-300/10 to-transparent rounded-full blur-3xl" />
-        <div className="absolute -bottom-32 -left-32 w-80 h-80 bg-gradient-to-tr from-cyan-400/15 via-blue-300/10 to-transparent rounded-full blur-3xl" />
+    <div className={`bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-[#8EB69B]/80 dark:border-emerald-700/60 ring-2 ring-[#DAF1DE]/65 dark:ring-emerald-900/30 rounded-2xl px-4 py-3 text-slate-900 dark:text-slate-100 relative transition-all duration-200 shadow-xs ${className}`}>
+      {/* ── Forest Soft Aurora Ambient Glows ── */}
+      <div className="absolute inset-0 rounded-2xl overflow-hidden pointer-events-none">
+        <div className="absolute -top-32 -right-32 w-80 h-80 bg-gradient-to-br from-[#DAF1DE]/55 via-[#8EB69B]/15 to-transparent rounded-full blur-3xl" />
+        <div className="absolute -bottom-32 -left-32 w-80 h-80 bg-gradient-to-tr from-[#8EB69B]/20 via-[#DAF1DE]/25 to-transparent rounded-full blur-3xl" />
       </div>
 
       {/* ── Top Header Bar: Title + Segmented Switcher + Intent & Win Prob Pills ── */}
-      <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 mb-4 border-b border-slate-100 dark:border-slate-800/80">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-2xl bg-gradient-to-br from-[#17614A] to-emerald-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-emerald-700/20">
-            <Sparkles className="w-4 h-4" />
+      <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-2 pb-2 mb-2.5 border-b border-slate-100 dark:border-slate-800/80">
+        <div className="flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-[#17614A] to-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs shadow-emerald-700/20">
+            <Sparkles className="w-3.5 h-3.5" />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
+              <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white leading-tight">
                 Lead Intelligence &amp; Playbook Hub
               </h3>
-              <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 font-mono">
+              <span className="text-[10px] font-bold px-2 py-0 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 font-mono">
                 AI Copilot
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block mt-0.5">
-              Synthesized commercial scope, 5-minute technical discovery &amp; copilot guidance.
-            </p>
           </div>
         </div>
 
         {/* ── Segmented Pill Switcher & Metrics (Zenvest Pill Floating Controls) ── */}
         <div className="flex items-center gap-2 flex-wrap">
           {/* Segmented Switcher */}
-          <div className="bg-slate-100/90 dark:bg-slate-800/90 backdrop-blur-md p-1 rounded-full flex items-center gap-1 border border-slate-200/60 dark:border-slate-700/60 shadow-2xs">
+          <div className="bg-slate-100/90 dark:bg-slate-800/90 backdrop-blur-md p-0.5 rounded-full flex items-center gap-1 border border-slate-200/60 dark:border-slate-700/60 shadow-2xs">
             <button
               type="button"
               onClick={() => handleTabSelect("scope")}
-              className={`flex items-center gap-1.5 py-1.5 px-3.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer ${
+              className={`flex items-center gap-1.5 py-1 px-3 rounded-full text-[11px] font-bold transition-all duration-200 cursor-pointer ${
                 currentTab === "scope"
                   ? "bg-gradient-to-r from-[#17614A] to-emerald-600 text-white shadow-sm shadow-emerald-700/20"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/80 dark:hover:bg-slate-700/60"
               }`}
             >
-              <Package className="w-3.5 h-3.5" />
+              <Package className="w-3 h-3" />
               <span>Scope &amp; Specs</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleTabSelect("discovery")}
-              className={`flex items-center gap-1.5 py-1.5 px-3.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer ${
+              className={`flex items-center gap-1.5 py-1 px-3 rounded-full text-[11px] font-bold transition-all duration-200 cursor-pointer ${
                 currentTab === "discovery"
                   ? "bg-gradient-to-r from-[#17614A] to-emerald-600 text-white shadow-sm shadow-emerald-700/20"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/80 dark:hover:bg-slate-700/60"
               }`}
             >
-              <Phone className="w-3.5 h-3.5" />
+              <Phone className="w-3 h-3" />
               <span>5-Min Discovery Call</span>
               <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse ml-0.5" />
             </button>
@@ -356,7 +353,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
 
           {/* Win Probability Pill */}
           {winProbability !== undefined && winProbability !== null && (
-            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-700/80 text-xs font-bold text-emerald-800 dark:text-emerald-200 shadow-2xs">
+            <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-700/80 text-[11px] font-bold text-emerald-800 dark:text-emerald-200 shadow-2xs">
               <span className="text-[10px] text-slate-400 font-semibold">Win Prob:</span>
               <strong className="font-extrabold text-[#059669]">
                 {typeof winProbability === "number" ? `${winProbability}%` : winProbability}
@@ -365,10 +362,10 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
           )}
 
           {/* Intent Pill */}
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-700/80 text-xs font-bold text-slate-800 dark:text-slate-200 shadow-2xs">
-            <TrendingUp className="w-3.5 h-3.5 text-[#1D4ED8]" />
+          <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#DAF1DE]/55 dark:bg-slate-800/90 backdrop-blur-sm border border-[#8EB69B]/60 dark:border-slate-700/80 text-[11px] font-bold text-[#0D3B2E] dark:text-emerald-200 shadow-2xs">
+            <TrendingUp className="w-3 h-3 text-[#235347] dark:text-emerald-400" />
             <span className="text-[11px]">
-              Intent: <strong className="font-extrabold text-[#1D4ED8]">{intentScore !== null ? `${intentScore}%` : "85%"}</strong>
+              Intent: <strong className="font-extrabold text-[#0D3B2E] dark:text-emerald-300">{intentScore !== null ? `${intentScore}%` : "85%"}</strong>
             </span>
           </div>
         </div>
@@ -376,63 +373,51 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
 
       {/* ── Active Tab View 1: Customer Scope & Requirements Insight ── */}
       {currentTab === "scope" && (
-        <div className="space-y-4 animate-fade-in relative z-10">
+        <div className="space-y-2 animate-fade-in relative z-10">
           {/* Main Inbound Quote Callout */}
-          <div className="bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/40 rounded-xl p-3 sm:p-3.5 flex items-start gap-2.5">
-            <span className="text-base leading-none text-emerald-600 dark:text-emerald-400 font-serif">&ldquo;</span>
-            <p className="text-xs text-slate-700 dark:text-slate-300 italic font-medium leading-relaxed">
+          <div className="bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/40 rounded-lg px-3 py-1.5 flex items-center gap-2">
+            <span className="text-sm leading-none text-emerald-600 dark:text-emerald-400 font-serif shrink-0">&ldquo;</span>
+            <p className="text-xs text-slate-700 dark:text-slate-300 italic font-medium leading-snug">
               {rawQuote}
             </p>
           </div>
 
           {/* 4-Column Metric Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <div className="p-2.5 bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 rounded-xl space-y-0.5">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <div className="px-2.5 py-2 bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 rounded-lg">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1 leading-tight">
                 <Package className="w-3 h-3 text-[#059669]" /> Estimated Scope &amp; Volume
               </span>
-              <div className="font-bold text-xs text-slate-900 dark:text-white line-clamp-1" title={scopeVolume}>
+              <div className="font-bold text-xs text-slate-900 dark:text-white line-clamp-1 leading-snug mt-0.5" title={scopeVolume}>
                 {scopeVolume}
               </div>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1">
-                {deliverables[1] || "Standard deliverables apply"}
-              </p>
             </div>
 
-            <div className="p-2.5 bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 rounded-xl space-y-0.5">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1">
+            <div className="px-2.5 py-2 bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 rounded-lg">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1 leading-tight">
                 <Layers className="w-3 h-3 text-[#059669]" /> Specification Tier
               </span>
-              <div className="font-bold text-xs text-slate-900 dark:text-white line-clamp-1" title={specTier}>
+              <div className="font-bold text-xs text-slate-900 dark:text-white line-clamp-1 leading-snug mt-0.5" title={specTier}>
                 {specTier}
               </div>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1">
-                {specs[1] || "Standard Industrial Warranty"}
-              </p>
             </div>
 
-            <div className="p-2.5 bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 rounded-xl space-y-0.5">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1">
+            <div className="px-2.5 py-2 bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 rounded-lg">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1 leading-tight">
                 <Clock className="w-3 h-3 text-[#059669]" /> Delivery Timeline
               </span>
-              <div className="font-bold text-xs text-slate-900 dark:text-white line-clamp-1">
+              <div className="font-bold text-xs text-slate-900 dark:text-white line-clamp-1 leading-snug mt-0.5">
                 {deliveryTimeline}
               </div>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1">
-                Commercial Procurement Scope
-              </p>
             </div>
 
-            <div className="p-2.5 bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 rounded-xl space-y-0.5">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1">
+            <div className="px-2.5 py-2 bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 rounded-lg">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1 leading-tight">
                 <DollarSign className="w-3 h-3 text-[#059669]" /> Budget Benchmark
               </span>
-              <div className="font-bold text-xs text-slate-900 dark:text-white line-clamp-1">
+              <div className="font-bold text-xs text-slate-900 dark:text-white line-clamp-1 leading-snug mt-0.5">
                 {budgetBenchmark}
               </div>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1">
-                Extracted from opportunity details
-              </p>
             </div>
           </div>
         </div>
@@ -567,7 +552,7 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
                   </span>
                 )}
                 {discoveryFacility === "sabic_rcjy" && (
-                  <span className="text-blue-700 dark:text-blue-400 font-medium">
+                  <span className="text-[#235347] dark:text-emerald-400 font-medium">
                     ⚠️ SABIC / RCJY Protocol: Requires contractor EHS badge &amp; environmental permit.
                   </span>
                 )}
@@ -809,11 +794,11 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
               </p>
             </div>
 
-            <div className="p-3.5 bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-2xl space-y-1 backdrop-blur-sm">
-              <span className="font-bold text-blue-800 dark:text-blue-300 flex items-center gap-1.5">
-                <FileText className="w-4 h-4 text-blue-600" /> Quote Readiness
+            <div className="p-3.5 bg-[#DAF1DE]/45 dark:bg-emerald-950/30 border border-[#8EB69B]/60 dark:border-emerald-800 rounded-2xl space-y-1 backdrop-blur-sm">
+              <span className="font-bold text-[#0D3B2E] dark:text-emerald-300 flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-[#235347]" /> Quote Readiness
               </span>
-              <p className="text-blue-950 dark:text-blue-200 font-medium leading-relaxed">
+              <p className="text-[#0D3B2E]/90 dark:text-emerald-200 font-medium leading-relaxed">
                 Inbound request captured via {lead?.source || "website form"}. Review specs and prepare itemized pricing.
               </p>
             </div>
@@ -822,9 +807,9 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
       )}
 
       {/* ── Persistent Bottom Action Bar ── */}
-      <div className="pt-3.5 mt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/60 dark:bg-slate-800/40 p-3 rounded-2xl backdrop-blur-sm relative z-10">
+      <div className="mt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50/60 dark:bg-slate-800/40 px-3 py-1.5 rounded-xl backdrop-blur-sm relative z-10">
         <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 min-w-0 font-medium">
-          <Sparkles className="w-4 h-4 text-[#059669] shrink-0" />
+          <Sparkles className="w-3.5 h-3.5 text-[#059669] shrink-0" />
           <span className="truncate">
             <strong className="text-slate-900 dark:text-white">Recommended:</strong>{" "}
             {recommendedAction}
@@ -836,10 +821,10 @@ export const LeadIntelligenceHub: React.FC<LeadIntelligenceHubProps> = ({
             type="button"
             onClick={() => refetch()}
             disabled={isFetching}
-            className="px-3.5 py-1.5 rounded-full border border-slate-200/80 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95"
+            className="px-3 py-1 rounded-full border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs active:scale-95"
             title="Re-run AI extraction query"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? "animate-spin text-[#059669]" : ""}`} />
+            <RefreshCw className={`w-3 h-3 ${isFetching ? "animate-spin text-[#059669]" : ""}`} />
             <span>Remix</span>
           </button>
         </div>

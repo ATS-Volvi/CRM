@@ -235,35 +235,37 @@ export default function FulfillmentDetail() {
       </div>
 
       {/* Fulfillment Items Grid */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
-        <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-          <Package className="w-5 h-5 text-indigo-400" />
-          Fulfillment Items & Quantities
-        </h3>
+      <div className="crm-table-card">
+        <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
+          <Package className="w-5 h-5 text-[#276A4B]" />
+          <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+            Fulfillment Items & Quantities
+          </h3>
+        </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-slate-300">
-            <thead className="bg-slate-800/60 text-slate-400 text-xs uppercase font-medium">
-              <tr>
-                <th className="py-3 px-4">Item Description</th>
-                <th className="py-3 px-4">Planned Qty</th>
-                <th className="py-3 px-4">Allocated</th>
-                <th className="py-3 px-4">In Production</th>
-                <th className="py-3 px-4">Delivered</th>
-                <th className="py-3 px-4">Status</th>
+          <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300 border-collapse">
+            <thead>
+              <tr className="crm-table-head-row">
+                <th className="crm-th py-3 px-4">Item Description</th>
+                <th className="crm-th py-3 px-4">Planned Qty</th>
+                <th className="crm-th py-3 px-4">Allocated</th>
+                <th className="crm-th py-3 px-4">In Production</th>
+                <th className="crm-th py-3 px-4">Delivered</th>
+                <th className="crm-th py-3 px-4">Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {items.map((item: any) => (
-                <tr key={item.id} className="hover:bg-slate-800/30 transition">
-                  <td className="py-3.5 px-4 font-medium text-white">
+                <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition">
+                  <td className="py-3.5 px-4 font-medium text-slate-900 dark:text-white">
                     {item.description || item.product?.name || "Equipment Deliverable"}
                   </td>
                   <td className="py-3.5 px-4">{item.quantityPlanned}</td>
                   <td className="py-3.5 px-4">{item.quantityAllocated}</td>
                   <td className="py-3.5 px-4">{item.quantityInProduction}</td>
-                  <td className="py-3.5 px-4 font-semibold text-emerald-400">{item.quantityDelivered}</td>
+                  <td className="py-3.5 px-4 font-semibold text-emerald-700 dark:text-emerald-400">{item.quantityDelivered}</td>
                   <td className="py-3.5 px-4">
-                    <span className="px-2 py-0.5 rounded text-xs font-semibold bg-slate-800 text-slate-300">
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                       {item.status || "PENDING"}
                     </span>
                   </td>

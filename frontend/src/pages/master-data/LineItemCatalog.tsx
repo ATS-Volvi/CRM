@@ -278,20 +278,20 @@ export default function LineItemCatalog() {
         </div>
 
         {/* Table */}
-        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-          <table className="w-full text-left text-xs">
+        <div className="crm-table-card">
+          <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                <th className="px-5 py-3.5">Category</th>
-                <th className="px-5 py-3.5">Line Item</th>
-                <th className="px-5 py-3.5">SKU</th>
-                <th className="px-5 py-3.5">UOM</th>
-                {canSeeCost && <th className="px-5 py-3.5 text-right">Internal Cost</th>}
-                <th className="px-5 py-3.5 text-right">Default Price</th>
-                {canSeeCost && <th className="px-5 py-3.5 text-right">Margin</th>}
-                <th className="px-5 py-3.5 text-right">Tax %</th>
-                <th className="px-5 py-3.5">Status</th>
-                <th className="px-5 py-3.5"></th>
+              <tr className="crm-table-head-row">
+                <th className="crm-th py-3.5 px-5">Category</th>
+                <th className="crm-th py-3.5 px-5">Line Item</th>
+                <th className="crm-th py-3.5 px-5">SKU</th>
+                <th className="crm-th py-3.5 px-5">UOM</th>
+                {canSeeCost && <th className="crm-th py-3.5 px-5 text-right">Internal Cost</th>}
+                <th className="crm-th py-3.5 px-5 text-right">Default Price</th>
+                {canSeeCost && <th className="crm-th py-3.5 px-5 text-right">Margin</th>}
+                <th className="crm-th py-3.5 px-5 text-right">Tax %</th>
+                <th className="crm-th py-3.5 px-5">Status</th>
+                <th className="crm-th py-3.5 px-5"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -509,16 +509,16 @@ export default function LineItemCatalog() {
                   </div>
 
                   {/* Preview table */}
-                  <div className="border border-slate-200 rounded-xl overflow-hidden">
-                    <table className="w-full text-xs">
-                      <thead className="bg-slate-50 text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                        <tr>
-                          <th className="px-4 py-2.5 text-left">Action</th>
-                          <th className="px-4 py-2.5 text-left">Category</th>
-                          <th className="px-4 py-2.5 text-left">Item</th>
-                          <th className="px-4 py-2.5">UOM</th>
-                          <th className="px-4 py-2.5 text-right">Price</th>
-                          <th className="px-4 py-2.5">Status</th>
+                  <div className="crm-table-card">
+                    <table className="w-full text-xs border-collapse">
+                      <thead>
+                        <tr className="crm-table-head-row">
+                          <th className="crm-th py-2.5 px-4 text-left">Action</th>
+                          <th className="crm-th py-2.5 px-4 text-left">Category</th>
+                          <th className="crm-th py-2.5 px-4 text-left">Item</th>
+                          <th className="crm-th py-2.5 px-4">UOM</th>
+                          <th className="crm-th py-2.5 px-4 text-right">Price</th>
+                          <th className="crm-th py-2.5 px-4">Status</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">

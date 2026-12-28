@@ -1,29 +1,46 @@
-import { useState, useEffect } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { 
-  ClipboardCheck, LayoutDashboard, Home, Inbox, Trello, FileText, Receipt,
-  Users, BarChart, Settings, Clock, ChevronLeft, Database,
-  ChevronRight, MessageSquare, CheckSquare, Search, Bell, Sparkles, LogOut, ChevronDown, Layers, Package, Building2, LifeBuoy, Target,
-  UserCheck, Shield, Briefcase, Megaphone, Wrench, ShieldAlert, Bot, Palette
+import { useState, useEffect, useRef } from "react";
+import { Link, useLocation } from "react-router-dom";
+import {
+  ClipboardCheck,
+  LayoutDashboard,
+  Trello,
+  FileText,
+  Users,
+  ChevronLeft,
+  Database,
+  ChevronRight,
+  Search,
+  Bell,
+  LogOut,
+  ChevronDown,
+  Layers,
+  Building2,
+  Target,
+  UserCheck,
+  Shield,
+  Briefcase,
+  Megaphone,
+  Wrench,
+  ShieldAlert,
+  Bot,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../context/AuthContext";
 import { useBrand } from "../context/BrandContext";
 import { useVolviAssist } from "../context/VolviAssistContext";
 import { leadFilterApi } from "../api";
-import { AttendanceClockWidget } from "./AttendanceClockWidget";
 
 interface NavSubItem {
   label: string;
   path: string;
-  icon: any;
+  icon: React.ElementType;
   badge?: string;
 }
 
 interface NavItem {
   label: string;
   path?: string;
-  icon: any;
+  icon: React.ElementType;
   badge?: string;
   subItems?: NavSubItem[];
 }
@@ -31,26 +48,28 @@ interface NavItem {
 export function Sidebar({
   onOpenSearch,
   onOpenAi,
-  onOpenNotifications
+  onOpenNotifications,
 }: {
   onOpenSearch?: () => void;
   onOpenAi?: () => void;
   onOpenNotifications?: () => void;
 }) {
   const location = useLocation();
-  const navigate = useNavigate();
   const { user, logout } = useAuth();
-  const { brand, themeColor, setThemeColor } = useBrand();
+  const { themeColor, setThemeColor } = useBrand();
   const { unreadCount } = useVolviAssist();
 
   const [isCollapsed, setIsCollapsed] = useState(() => {
     return localStorage.getItem("sidebar_collapsed") === "true";
   });
+  const [flyoutGroup, setFlyoutGroup] = useState<string | null>(null);
+  const asideRef = useRef<HTMLElement | null>(null);
 
   const toggleCollapse = () => {
-    setIsCollapsed(prev => {
+    setIsCollapsed((prev) => {
       const next = !prev;
       localStorage.setItem("sidebar_collapsed", String(next));
+      setFlyoutGroup(null);
       return next;
     });
   };
@@ -58,8 +77,7 @@ export function Sidebar({
   const userRole = (user?.role || "admin").toLowerCase();
 
   const ALLOWED_FILTER_ROLES = ["admin", "director", "manager", "sales_manager"];
-  const filterRole = (user?.role || "").toLowerCase();
-  const isFilterRoleAllowed = Boolean(user && ALLOWED_FILTER_ROLES.includes(filterRole));
+  const isFilterRoleAllowed = Boolean(user && ALLOWED_FILTER_ROLES.includes(userRole));
 
   const { data: filterStats } = useQuery({
     queryKey: ["sidebar-lead-filter-stats"],
@@ -83,8 +101,8 @@ export function Sidebar({
 
   const standardNavItems: NavItem[] = [
     { label: "Dashboard", path: "/", icon: LayoutDashboard },
-    { 
-      label: "Sales Division", 
+    {
+      label: "Sales Division",
       icon: Briefcase,
       subItems: [
         { label: "Leads", path: "/leads", icon: Users },
@@ -92,341 +110,338 @@ export function Sidebar({
         { label: "Site Inspections", path: "/site-inspections", icon: ClipboardCheck },
         { label: "Pipeline", path: "/pipeline", icon: Trello },
         { label: "Quotes", path: "/quotes", icon: FileText },
-        ...(isFilterRoleAllowed ? [{ 
-          label: "AI Intake Queue", 
-          path: "/held-emails", 
-          icon: ShieldAlert, 
-          badge: needsReviewCount > 0 ? String(needsReviewCount) : undefined 
-        }] : []),
+        ...(isFilterRoleAllowed
+          ? [
+              {
+                label: "AI Intake Queue",
+                path: "/held-emails",
+                icon: ShieldAlert,
+                badge: needsReviewCount > 0 ? String(needsReviewCount) : undefined,
+              },
+            ]
+          : []),
         { label: "Campaigns", path: "/campaigns", icon: Megaphone },
-      ]
+      ],
     },
     { label: "Approval Queue & Limits", path: "/approvals", icon: Shield },
-    { 
-      label: "CRM", 
+    {
+      label: "CRM",
       icon: Building2,
       subItems: [
         { label: "Accounts", path: "/accounts", icon: Building2 },
         { label: "Contacts", path: "/contacts", icon: Users },
         { label: "Business Users", path: "/salespersons", icon: UserCheck },
         { label: "Work Orders", path: "/work-orders", icon: Wrench },
-      ]
+      ],
     },
     { label: "Master Data", path: "/master-data/catalog", icon: Database },
   ];
 
-  const primaryNavItems = userRole === "site_manager"
-    ? siteManagerNavItems
-    : userRole === "ops_manager"
-    ? opsManagerNavItems
-    : standardNavItems;
+  const primaryNavItems =
+    userRole === "site_manager"
+      ? siteManagerNavItems
+      : userRole === "ops_manager"
+      ? opsManagerNavItems
+      : standardNavItems;
 
-  // Track open dropdowns (default open for active route)
   const [openDropdowns, setOpenDropdowns] = useState<Record<string, boolean>>({
     "Sales Division": true,
-    "Governance & Approvals": true,
-    "CRM": false,
+    CRM: false,
   });
 
+  const isRouteActive = (path?: string) => {
+    if (!path) return false;
+    if (path === "/") return location.pathname === "/";
+    if (path.startsWith("/master-data")) return location.pathname.startsWith("/master-data");
+    return location.pathname === path || location.pathname.startsWith(`${path}/`);
+  };
+
   useEffect(() => {
-    primaryNavItems.forEach(item => {
-      if (item.subItems?.some(sub => location.pathname === sub.path || (sub.path !== "/" && location.pathname.startsWith(sub.path)))) {
-        setOpenDropdowns(prev => ({ ...prev, [item.label]: true }));
+    primaryNavItems.forEach((item) => {
+      if (item.subItems?.some((sub) => isRouteActive(sub.path))) {
+        setOpenDropdowns((prev) => ({ ...prev, [item.label]: true }));
       }
     });
+    setFlyoutGroup(null);
   }, [location.pathname]);
 
+  // Close collapsed flyout popover on outside click
+  useEffect(() => {
+    if (!flyoutGroup) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (asideRef.current && !asideRef.current.contains(e.target as Node)) {
+        setFlyoutGroup(null);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [flyoutGroup]);
+
   const toggleDropdown = (label: string) => {
-    setOpenDropdowns(prev => ({ ...prev, [label]: !prev[label] }));
+    if (isCollapsed) {
+      setFlyoutGroup((prev) => (prev === label ? null : label));
+      return;
+    }
+    setOpenDropdowns((prev) => ({ ...prev, [label]: !prev[label] }));
   };
 
   const isForest = themeColor !== "emerald";
+  const shellBg = isForest ? "#0B2B26" : "#115342";
+  const accentText = isForest ? "#8EB69B" : "#FCD34D";
+  const pillFill = isForest ? "#DAF1DE" : "#FBD378";
+  const pillText = "#0D3B2E";
 
   return (
     <aside
-      className={`crm-sidebar-shell flex flex-col justify-between transition-all duration-300 z-20 shrink-0 select-none shadow-sm ${
-        isCollapsed ? "w-16" : "w-64"
-      }`}
+      ref={asideRef}
+      style={{ backgroundColor: shellBg }}
+      className={`${
+        isCollapsed ? "w-[74px]" : "w-[268px]"
+      } h-full flex flex-col justify-between text-white rounded-r-3xl transition-all duration-200 z-20 shrink-0 select-none shadow-lg relative`}
     >
-      {/* Sidebar Header */}
-      <div
-        style={{
-          backgroundColor: "var(--crm-sidebar-header-bg)",
-          borderColor: "var(--crm-sidebar-border)",
-        }}
-        className="p-4 border-b space-y-3"
-      >
-        <div className="flex items-center justify-between">
-          {!isCollapsed && (
-            <div className="flex items-center gap-2.5">
-              <div
-                style={{
-                  background: "var(--crm-sidebar-logo-bg)",
-                  borderColor: "var(--crm-sidebar-logo-border)",
-                  color: "var(--crm-sidebar-logo-text)",
-                }}
-                className="w-8 h-8 rounded-xl flex items-center justify-center font-black text-xs shadow-md border"
-              >
-                NX
-              </div>
-              <div>
-                <span
-                  style={{ color: "var(--crm-sidebar-heading)" }}
-                  className="font-extrabold text-sm tracking-tight block leading-none"
-                >
+      {/* Top Brand Header + Quick Controls */}
+      <div className="p-3.5 space-y-3">
+        <div className="flex items-center justify-between gap-2 px-1 pt-1">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div
+              style={{ color: shellBg }}
+              className="w-9 h-9 rounded-full bg-white flex items-center justify-center font-extrabold text-xs shrink-0 shadow-sm"
+            >
+              NX
+            </div>
+            {!isCollapsed && (
+              <div className="min-w-0">
+                <span className="font-extrabold text-sm tracking-tight block leading-none text-white">
                   NEXUS CRM
                 </span>
                 <span
-                  style={{ color: "var(--crm-sidebar-tagline)" }}
-                  className="text-[10px] font-bold block mt-0.5"
+                  style={{ color: accentText }}
+                  className="text-xs font-semibold block mt-0.5 leading-none"
                 >
                   {userRole === "sales_rep" ? "Sales OS Rep" : "Workspace OS"}
                 </span>
               </div>
-            </div>
-          )}
-          {isCollapsed && (
-            <div
-              style={{
-                background: "var(--crm-sidebar-logo-bg)",
-                borderColor: "var(--crm-sidebar-logo-border)",
-                color: "var(--crm-sidebar-logo-text)",
-              }}
-              className="w-8 h-8 rounded-xl flex items-center justify-center font-black text-xs mx-auto shadow-md border"
-            >
-              NX
-            </div>
-          )}
+            )}
+          </div>
           <button
+            type="button"
             onClick={toggleCollapse}
-            className="crm-sidebar-nav-btn p-1.5 rounded-lg transition-colors hidden sm:block cursor-pointer"
+            className="w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-white/85 hover:text-white transition-colors hidden sm:flex cursor-pointer shrink-0"
             title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
             {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
           </button>
         </div>
 
-        {/* Global Search & AI Quick Triggers in Sidebar */}
-        <div className="space-y-1.5 pt-1">
+        {/* Global Search, Copilot & Notifications */}
+        <div className="space-y-2 pt-1">
           {onOpenSearch && (
             <button
+              type="button"
               onClick={onOpenSearch}
-              className={`crm-sidebar-action-btn w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-bold transition-all cursor-pointer ${
-                isCollapsed ? "justify-center" : ""
-              }`}
+              className={`w-full h-9 rounded-full bg-white/10 hover:bg-white/15 px-3 flex items-center ${
+                isCollapsed ? "justify-center" : "justify-between"
+              } text-xs font-semibold text-white/95 transition cursor-pointer`}
               title="Search (Ctrl+K)"
             >
-              <Search
-                style={{ color: "var(--crm-sidebar-icon)" }}
-                className="w-4 h-4 shrink-0"
-              />
-              {!isCollapsed && (
-                <div className="flex-1 flex justify-between items-center">
-                  <span>Search...</span>
-                  <kbd
-                    style={{
-                      backgroundColor: "var(--crm-sidebar-kbd-bg)",
-                      borderColor: "var(--crm-sidebar-kbd-border)",
-                      color: "var(--crm-sidebar-kbd-text)",
-                    }}
-                    className="px-1.5 py-0.5 text-[9px] font-mono border rounded"
-                  >
-                    Ctrl+K
-                  </kbd>
-                </div>
-              )}
+              <span className="flex items-center gap-2">
+                <Search className="w-4 h-4 shrink-0" />
+                {!isCollapsed && <span>Search...</span>}
+              </span>
+              {!isCollapsed && <span className="text-xs text-white/75 font-mono">Ctrl+K</span>}
             </button>
           )}
 
-          <div className="flex gap-1.5">
-            {onOpenAi && (
-              <button
-                onClick={onOpenAi}
-                className={`crm-sidebar-action-btn flex-1 flex items-center justify-between shadow-2xs rounded-xl px-2.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
-                  isCollapsed ? "justify-center" : ""
-                }`}
-                title="Volvi Copilot (Industrial RAG & Alerts)"
-              >
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <Bot
-                    style={{ color: "var(--crm-sidebar-indicator)" }}
-                    className="w-3.5 h-3.5 shrink-0"
-                  />
-                  {!isCollapsed && (
-                    <span
-                      style={{ color: "var(--crm-sidebar-heading)" }}
-                      className="truncate font-extrabold"
-                    >
-                      Volvi Copilot
-                    </span>
-                  )}
-                </div>
-                {!isCollapsed && unreadCount > 0 && (
-                  <span
-                    style={{
-                      backgroundColor: "var(--crm-sidebar-pill-bg)",
-                      color: "var(--crm-sidebar-pill-text)",
-                    }}
-                    className="px-1.5 py-0.5 rounded-full text-[9px] font-black shadow-xs leading-none"
-                  >
-                    {unreadCount}
-                  </span>
-                )}
-              </button>
-            )}
-
-            {onOpenNotifications && (
-              <button
-                onClick={onOpenNotifications}
-                className="crm-sidebar-action-btn p-1.5 rounded-xl transition-colors shrink-0 cursor-pointer"
-                title="Notifications"
-              >
-                <Bell
-                  style={{ color: "var(--crm-sidebar-icon)" }}
-                  className="w-4 h-4"
-                />
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* 5 Core Pillars Navigation List */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-1.5 no-scrollbar">
-        {primaryNavItems.map((item) => {
-          const Icon = item.icon;
-          const hasSubItems = item.subItems && item.subItems.length > 0;
-          const isDropdownOpen = !!openDropdowns[item.label];
-          
-          const isItemActive = item.path 
-            ? (location.pathname === item.path || (item.path !== "/" && location.pathname.startsWith(item.path)))
-            : (item.subItems?.some(sub => location.pathname === sub.path || (sub.path !== "/" && location.pathname.startsWith(sub.path))) || false);
-
-          if (hasSubItems) {
-            return (
-              <div 
-                key={item.label} 
-                style={{
-                  backgroundColor: "var(--crm-sidebar-panel-bg)",
-                  borderColor: isItemActive
-                    ? "var(--crm-sidebar-panel-active-border)"
-                    : "var(--crm-sidebar-panel-border)",
-                }}
-                className="rounded-xl transition-all duration-200 border p-1 space-y-1 shadow-2xs"
-              >
+          {isCollapsed ? (
+            <div className="space-y-1.5">
+              {onOpenAi && (
                 <button
                   type="button"
-                  onClick={() => {
-                    if (isCollapsed) {
-                      toggleCollapse();
-                    }
-                    toggleDropdown(item.label);
-                  }}
-                  style={
-                    isItemActive
-                      ? {
-                          backgroundColor: "var(--crm-sidebar-parent-active-bg)",
-                          color: "var(--crm-sidebar-parent-active-text)",
-                        }
-                      : undefined
-                  }
-                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg font-bold text-xs transition-all group cursor-pointer relative overflow-hidden ${
-                    isItemActive ? "shadow-2xs font-extrabold" : "crm-sidebar-nav-btn"
-                  }`}
-                  title={isCollapsed ? item.label : undefined}
+                  onClick={onOpenAi}
+                  className="w-full h-9 rounded-full bg-white/10 hover:bg-white/15 flex items-center justify-center cursor-pointer transition relative"
+                  title="Volvi Copilot (Industrial RAG & Alerts)"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div
-                      style={
-                        isItemActive
-                          ? {
-                              backgroundColor: "var(--crm-sidebar-parent-active-icon-bg)",
-                              color: "var(--crm-sidebar-parent-active-icon)",
-                            }
-                          : {
-                              backgroundColor: "var(--crm-sidebar-icon-box)",
-                              color: "var(--crm-sidebar-icon)",
-                            }
-                      }
-                      className="crm-sidebar-icon-wrap p-1.5 rounded-md transition-colors"
-                    >
-                      <Icon className="w-3.5 h-3.5" />
-                    </div>
-                    {!isCollapsed && <span className="truncate">{item.label}</span>}
-                  </div>
-
-                  {!isCollapsed && (
-                    <ChevronDown
-                      style={{
-                        color: isItemActive
-                          ? "var(--crm-sidebar-parent-active-text)"
-                          : "var(--crm-sidebar-icon)",
-                      }}
-                      className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                        isDropdownOpen ? "rotate-0" : "-rotate-90"
-                      }`}
+                  <Bot className="w-4 h-4" />
+                  {unreadCount > 0 && (
+                    <span
+                      style={{ backgroundColor: pillFill }}
+                      className="w-2 h-2 rounded-full absolute top-1.5 right-2.5"
                     />
                   )}
                 </button>
-
-                {/* Sub-items list */}
-                {isDropdownOpen && !isCollapsed && (
-                  <div
-                    style={{
-                      backgroundColor: "var(--crm-sidebar-sub-bg)",
-                      borderColor: "var(--crm-sidebar-sub-border)",
-                    }}
-                    className="mt-1 space-y-0.5 p-1 rounded-lg border"
+              )}
+              {onOpenNotifications && (
+                <button
+                  type="button"
+                  onClick={onOpenNotifications}
+                  className="w-full h-9 rounded-full bg-white/10 hover:bg-white/15 flex items-center justify-center cursor-pointer transition"
+                  title="Notifications"
+                >
+                  <Bell className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          ) : (
+            (onOpenAi || onOpenNotifications) && (
+              <div className="flex items-center gap-2">
+                {onOpenAi && (
+                  <button
+                    type="button"
+                    onClick={onOpenAi}
+                    className="flex-1 h-9 rounded-full bg-white/10 hover:bg-white/15 px-3 flex items-center justify-between text-xs font-semibold text-white transition cursor-pointer"
+                    title="Volvi Copilot (Industrial RAG & Alerts)"
                   >
+                    <span className="flex items-center gap-2 truncate">
+                      <Bot className="w-4 h-4 shrink-0" />
+                      <span className="truncate">Volvi Copilot</span>
+                    </span>
+                    {unreadCount > 0 && (
+                      <span
+                        style={{ backgroundColor: pillFill, color: pillText }}
+                        className="px-2 py-0.5 rounded-full text-xs font-bold leading-none"
+                      >
+                        {unreadCount}
+                      </span>
+                    )}
+                  </button>
+                )}
+
+                {onOpenNotifications && (
+                  <button
+                    type="button"
+                    onClick={onOpenNotifications}
+                    className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/15 flex items-center justify-center shrink-0 text-white transition cursor-pointer"
+                    title="Notifications"
+                  >
+                    <Bell className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            )
+          )}
+        </div>
+      </div>
+
+      {/* Navigation List */}
+      <nav
+        className={`flex-1 py-2 space-y-2 ${
+          isCollapsed
+            ? "overflow-visible px-3"
+            : "overflow-y-auto overflow-x-hidden pl-3.5 pr-0 no-scrollbar"
+        }`}
+      >
+        {primaryNavItems.map((item) => {
+          const Icon = item.icon;
+          const hasSubItems = Boolean(item.subItems && item.subItems.length > 0);
+
+          if (!hasSubItems) {
+            const isItemActive = isRouteActive(item.path);
+
+            if (isItemActive) {
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path!}
+                  style={{ color: shellBg }}
+                  className={`${
+                    isCollapsed
+                      ? "w-full rounded-2xl px-0 justify-center bg-white"
+                      : "crm-nav-cutout pl-4"
+                  } h-11 flex items-center justify-between text-xs font-bold transition-all cursor-pointer`}
+                  title={isCollapsed ? item.label : undefined}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    {!isCollapsed && <span className="truncate">{item.label}</span>}
+                  </span>
+                  {!isCollapsed && item.badge && (
+                    <span
+                      style={{ backgroundColor: pillFill, color: pillText }}
+                      className="px-2 py-0.5 rounded-full text-xs font-bold leading-none"
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </Link>
+              );
+            }
+
+            return (
+              <div key={item.path} className={isCollapsed ? "" : "pr-3.5"}>
+                <Link
+                  to={item.path!}
+                  className={`w-full h-10 ${
+                    isCollapsed ? "justify-center px-0" : "justify-between px-4"
+                  } rounded-full flex items-center text-xs font-semibold text-white/90 hover:bg-white/10 hover:text-white transition cursor-pointer`}
+                  title={isCollapsed ? item.label : undefined}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    {!isCollapsed && <span className="truncate">{item.label}</span>}
+                  </span>
+                  {!isCollapsed && item.badge && (
+                    <span
+                      style={{ backgroundColor: pillFill, color: pillText }}
+                      className="px-2 py-0.5 rounded-full text-xs font-bold leading-none"
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </Link>
+              </div>
+            );
+          }
+
+          const isDropdownOpen = !!openDropdowns[item.label];
+          const hasActiveChild = item.subItems!.some((sub) => isRouteActive(sub.path));
+
+          if (isCollapsed) {
+            const flyoutOpen = flyoutGroup === item.label;
+            return (
+              <div key={item.label} className="relative">
+                <button
+                  type="button"
+                  onClick={() => toggleDropdown(item.label)}
+                  style={hasActiveChild ? { color: shellBg } : undefined}
+                  className={`w-full h-10 rounded-2xl flex items-center justify-center cursor-pointer transition ${
+                    hasActiveChild ? "bg-white font-bold shadow-xs" : "text-white/90 hover:bg-white/10"
+                  }`}
+                  title={item.label}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                </button>
+
+                {flyoutOpen && (
+                  <div
+                    style={{ backgroundColor: shellBg }}
+                    className="absolute left-[68px] top-0 w-56 rounded-2xl p-2 shadow-2xl border border-white/15 space-y-1 z-50"
+                  >
+                    <div className="px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white/60">
+                      {item.label}
+                    </div>
                     {item.subItems!.map((sub) => {
                       const SubIcon = sub.icon;
-                      const isSubActive = location.pathname === sub.path || (sub.path !== "/" && location.pathname.startsWith(sub.path));
-
+                      const isSubActive = isRouteActive(sub.path);
                       return (
                         <Link
                           key={sub.path}
                           to={sub.path}
-                          style={
+                          onClick={() => setFlyoutGroup(null)}
+                          style={isSubActive ? { color: shellBg } : undefined}
+                          className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-xs transition cursor-pointer ${
                             isSubActive
-                              ? {
-                                  backgroundColor: "var(--crm-sidebar-active-bg)",
-                                  color: "var(--crm-sidebar-active-text)",
-                                  borderColor: "var(--crm-sidebar-active-border)",
-                                  boxShadow: isForest ? "0 4px 10px -2px rgba(35, 83, 71, 0.28)" : undefined,
-                                }
-                              : undefined
-                          }
-                          className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all relative overflow-hidden ${
-                            isSubActive
-                              ? "font-extrabold border"
-                              : "crm-sidebar-nav-btn border border-transparent"
+                              ? "bg-white font-bold shadow-xs"
+                              : "font-semibold text-white/90 hover:bg-white/10 hover:text-white"
                           }`}
                         >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <SubIcon
-                              style={{
-                                color: isSubActive
-                                  ? "var(--crm-sidebar-active-icon)"
-                                  : "var(--crm-sidebar-icon)",
-                              }}
-                              className="w-3.5 h-3.5 shrink-0"
-                            />
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <SubIcon className="w-4 h-4 shrink-0" />
                             <span className="truncate">{sub.label}</span>
-                          </div>
+                          </span>
                           {sub.badge && (
                             <span
-                              style={
-                                isSubActive
-                                  ? {
-                                      backgroundColor: "var(--crm-sidebar-active-icon-bg)",
-                                      color: "var(--crm-sidebar-active-icon)",
-                                    }
-                                  : {
-                                      backgroundColor: "var(--crm-sidebar-pill-bg)",
-                                      color: "var(--crm-sidebar-pill-text)",
-                                    }
-                              }
-                              className="px-1.5 py-0.5 text-[10px] font-black rounded-full leading-none"
+                              style={{ backgroundColor: pillFill, color: pillText }}
+                              className="px-2 py-0.5 rounded-full text-xs font-bold leading-none"
                             >
                               {sub.badge}
                             </span>
@@ -441,167 +456,121 @@ export function Sidebar({
           }
 
           return (
-            <div
-              key={item.path}
-              style={{
-                backgroundColor: isItemActive
-                  ? "var(--crm-sidebar-active-bg)"
-                  : "var(--crm-sidebar-panel-bg)",
-                borderColor: isItemActive
-                  ? "var(--crm-sidebar-active-border)"
-                  : "var(--crm-sidebar-panel-border)",
-              }}
-              className="rounded-xl transition-all duration-200 overflow-hidden shadow-2xs border"
-            >
-              <Link
-                to={item.path!}
-                style={
-                  isItemActive
-                    ? { color: "var(--crm-sidebar-active-text)" }
-                    : undefined
-                }
-                className={`flex items-center gap-2.5 px-3 py-2 font-bold text-xs transition-all group relative cursor-pointer ${
-                  isItemActive ? "font-extrabold" : "crm-sidebar-nav-btn"
+            <div key={item.label} className="space-y-1.5 pr-3.5">
+              <button
+                type="button"
+                onClick={() => toggleDropdown(item.label)}
+                className={`w-full h-10 px-4 rounded-full flex items-center justify-between text-xs font-semibold transition cursor-pointer ${
+                  hasActiveChild
+                    ? "text-white bg-white/10"
+                    : "text-white/95 hover:bg-white/10"
                 }`}
-                title={isCollapsed ? item.label : undefined}
               >
-                <div
-                  style={
-                    isItemActive
-                      ? {
-                          backgroundColor: "var(--crm-sidebar-active-icon-bg)",
-                          color: "var(--crm-sidebar-active-icon)",
-                        }
-                      : {
-                          backgroundColor: "var(--crm-sidebar-icon-box)",
-                          color: "var(--crm-sidebar-icon)",
-                        }
-                  }
-                  className="crm-sidebar-icon-wrap p-1.5 rounded-md transition-colors"
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                </div>
+                <span className="flex items-center gap-3 min-w-0">
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                  {hasActiveChild && !isDropdownOpen && (
+                    <span
+                      style={{ backgroundColor: pillFill }}
+                      className="w-2 h-2 rounded-full shrink-0"
+                    />
+                  )}
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform duration-200 ${
+                    isDropdownOpen ? "rotate-0" : "-rotate-90"
+                  }`}
+                />
+              </button>
 
-                {!isCollapsed && (
-                  <div className="flex-1 flex items-center justify-between">
-                    <span className="truncate">{item.label}</span>
-                    {item.badge && (
-                      <span
-                        style={
-                          isItemActive
-                            ? {
-                                backgroundColor: "var(--crm-sidebar-active-icon-bg)",
-                                color: "var(--crm-sidebar-active-icon)",
-                              }
-                            : {
-                                backgroundColor: "var(--crm-sidebar-pill-bg)",
-                                color: "var(--crm-sidebar-pill-text)",
-                              }
-                        }
-                        className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider"
+              {isDropdownOpen && (
+                <div className="bg-white/10 rounded-3xl p-2 space-y-1">
+                  {item.subItems!.map((sub) => {
+                    const SubIcon = sub.icon;
+                    const isSubActive = isRouteActive(sub.path);
+
+                    return (
+                      <Link
+                        key={sub.path}
+                        to={sub.path}
+                        style={isSubActive ? { color: shellBg } : undefined}
+                        className={`w-full px-3.5 rounded-2xl flex items-center justify-between text-xs transition cursor-pointer ${
+                          isSubActive
+                            ? "h-10 bg-white font-bold shadow-sm"
+                            : "h-9 font-medium text-white/90 hover:bg-white/10 hover:text-white"
+                        }`}
                       >
-                        {item.badge}
-                      </span>
-                    )}
-                  </div>
-                )}
-              </Link>
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <SubIcon className="w-4 h-4 shrink-0" />
+                          <span className="truncate">{sub.label}</span>
+                        </span>
+                        {sub.badge && (
+                          <span
+                            style={{ backgroundColor: pillFill, color: pillText }}
+                            className="px-2 py-0.5 rounded-full text-xs font-bold leading-none"
+                          >
+                            {sub.badge}
+                          </span>
+                        )}
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           );
         })}
-      </div>
+      </nav>
 
-      {/* Sidebar Footer User Info & Theme Switcher */}
-      <div
-        style={{
-          backgroundColor: "var(--crm-sidebar-footer-bg)",
-          borderColor: "var(--crm-sidebar-border)",
-        }}
-        className="p-3 border-t space-y-2.5"
-      >
+      {/* Bottom Theme Toggle & User Profile */}
+      <div className="p-3.5 space-y-3">
         {!isCollapsed && (
-          <div
-            style={{
-              backgroundColor: "var(--crm-sidebar-toggle-bg)",
-              borderColor: "var(--crm-sidebar-toggle-border)",
-            }}
-            className="flex items-center justify-between p-1 rounded-xl text-[11px] font-bold border gap-1"
-          >
+          <div className="bg-white/10 rounded-full p-1 flex items-center gap-1 text-xs font-bold">
             <button
               type="button"
               onClick={() => setThemeColor("forest")}
-              style={
-                isForest
-                  ? {
-                      backgroundColor: "var(--crm-sidebar-toggle-active-bg)",
-                      color: "var(--crm-sidebar-toggle-active-text)",
-                    }
-                  : { color: "var(--crm-sidebar-toggle-inactive-text)" }
-              }
-              className={`flex-1 py-1.5 rounded-lg text-center transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                isForest ? "shadow-2xs font-black" : "hover:opacity-90"
+              style={isForest ? { backgroundColor: pillFill, color: pillText } : undefined}
+              className={`flex-1 py-1.5 rounded-full transition cursor-pointer ${
+                isForest ? "shadow-xs" : "text-white/90 hover:text-white"
               }`}
             >
-              <span
-                className="w-2 h-2 rounded-full border border-white/40"
-                style={{ backgroundColor: isForest ? "#DAF1DE" : "#235347" }}
-              />
-              <span>Forest</span>
+              Forest
             </button>
             <button
               type="button"
               onClick={() => setThemeColor("emerald")}
-              style={
-                !isForest
-                  ? {
-                      backgroundColor: "var(--crm-sidebar-toggle-active-bg)",
-                      color: "var(--crm-sidebar-toggle-active-text)",
-                    }
-                  : { color: "var(--crm-sidebar-toggle-inactive-text)" }
-              }
-              className={`flex-1 py-1.5 rounded-lg text-center transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                !isForest ? "shadow-2xs font-black" : "hover:opacity-90"
+              style={!isForest ? { backgroundColor: pillFill, color: pillText } : undefined}
+              className={`flex-1 py-1.5 rounded-full transition cursor-pointer ${
+                !isForest ? "shadow-xs" : "text-white/90 hover:text-white"
               }`}
             >
-              <span
-                className="w-2 h-2 rounded-full border border-white/40"
-                style={{ backgroundColor: "#3AAA35" }}
-              />
-              <span>FACE</span>
+              FACE
             </button>
           </div>
         )}
+
         {!isCollapsed ? (
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 px-1">
             <div className="flex items-center gap-2.5 min-w-0">
               <div
-                style={{
-                  backgroundColor: "var(--crm-sidebar-avatar-bg)",
-                  borderColor: "var(--crm-sidebar-avatar-border)",
-                  color: "var(--crm-sidebar-avatar-text)",
-                }}
-                className="w-8 h-8 rounded-full font-black text-xs flex items-center justify-center border shrink-0"
+                style={{ color: shellBg }}
+                className="w-9 h-9 rounded-full bg-white flex items-center justify-center font-extrabold text-xs shrink-0"
               >
                 {user?.name?.charAt(0) || "U"}
               </div>
-              <div className="flex-1 min-w-0">
-                <p
-                  style={{ color: "var(--crm-sidebar-user-name)" }}
-                  className="text-xs font-bold truncate"
-                >
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-white truncate">
                   {user?.name || "Logged User"}
                 </p>
-                <p
-                  style={{ color: "var(--crm-sidebar-user-role)" }}
-                  className="text-[10px] truncate uppercase font-extrabold"
-                >
+                <p className="text-xs text-white/75 uppercase tracking-wide font-semibold truncate">
                   {user?.role?.replace("_", " ") || "Sales Rep"}
                 </p>
               </div>
             </div>
             <button
+              type="button"
               onClick={() => logout()}
-              className="crm-sidebar-logout-btn p-1.5 rounded-lg transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
               title="Sign Out"
             >
               <LogOut className="w-4 h-4" />
@@ -609,13 +578,10 @@ export function Sidebar({
           </div>
         ) : (
           <button
+            type="button"
             onClick={() => logout()}
-            style={{
-              backgroundColor: "var(--crm-sidebar-avatar-bg)",
-              borderColor: "var(--crm-sidebar-avatar-border)",
-              color: "var(--crm-sidebar-avatar-text)",
-            }}
-            className="w-8 h-8 rounded-full font-black text-xs flex items-center justify-center mx-auto border cursor-pointer"
+            style={{ color: shellBg }}
+            className="w-9 h-9 rounded-full bg-white font-extrabold text-xs flex items-center justify-center mx-auto cursor-pointer"
             title="Sign Out"
           >
             {user?.name?.charAt(0) || "U"}

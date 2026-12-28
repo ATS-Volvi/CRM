@@ -27,6 +27,7 @@ import {
   Award
 } from "lucide-react";
 import { formatCurrency } from "../utils/currency";
+import { KpiCardStrip } from "../components/KpiCardStrip";
 
 export default function Accounts() {
   const navigate = useNavigate();
@@ -315,66 +316,38 @@ export default function Accounts() {
       </div>
 
       {/* ── SUMMARY KPI METRIC CARDS ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Metric 1: Total Accounts */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:border-slate-300 transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Accounts</span>
-            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <Building2 className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <div className="text-2xl font-black text-slate-900">{metrics.totalAccounts}</div>
-            <div className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1 mt-0.5">
-              <TrendingUp className="w-3 h-3" />
-              <span>Active client organizations</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Metric 2: Total Active Pipeline */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:border-slate-300 transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Active Pipeline</span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <DollarSign className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <div className="text-2xl font-black text-slate-900">{formatCurrency(metrics.totalPipeline)}</div>
-            <div className="text-[11px] font-semibold text-slate-500 mt-0.5">Across all commercial opportunities</div>
-          </div>
-        </div>
-
-        {/* Metric 3: Associated Contacts */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:border-slate-300 transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Key Contacts</span>
-            <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-              <Users className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <div className="text-2xl font-black text-slate-900">{metrics.totalContacts}</div>
-            <div className="text-[11px] font-semibold text-indigo-600 mt-0.5">Stakeholders & Decision Makers</div>
-          </div>
-        </div>
-
-        {/* Metric 4: Avg Opportunity Size */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:border-slate-300 transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Avg Opportunity</span>
-            <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-              <Award className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <div className="text-2xl font-black text-slate-900">{formatCurrency(metrics.avgDealValue)}</div>
-            <div className="text-[11px] font-semibold text-purple-600 mt-0.5">Enterprise contract tier</div>
-          </div>
-        </div>
-      </div>
+      <KpiCardStrip
+        items={[
+          {
+            label: "Total Accounts",
+            value: metrics.totalAccounts,
+            unit: "accounts",
+            sublabel: "Active client organizations",
+            accent: "blue",
+          },
+          {
+            label: "Active Pipeline",
+            value: formatCurrency(metrics.totalPipeline),
+            unit: "open",
+            sublabel: "Across all commercial opportunities",
+            accent: "emerald",
+          },
+          {
+            label: "Key Contacts",
+            value: metrics.totalContacts,
+            unit: "contacts",
+            sublabel: "Stakeholders & Decision Makers",
+            accent: "indigo",
+          },
+          {
+            label: "Avg Opportunity",
+            value: formatCurrency(metrics.avgDealValue),
+            unit: "avg",
+            sublabel: "Enterprise contract tier",
+            accent: "cyan",
+          },
+        ]}
+      />
 
       {/* ── FILTER & SEARCH TOOLBAR ── */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
@@ -478,18 +451,18 @@ export default function Accounts() {
         </div>
       ) : viewMode === "table" ? (
         /* ─── DATA TABLE VIEW ─── */
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="crm-table-card">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/75 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  <th className="py-3.5 px-5">Company</th>
-                  <th className="py-3.5 px-4">Industry</th>
-                  <th className="py-3.5 px-4">HQ Location</th>
-                  <th className="py-3.5 px-4">Active Pipeline</th>
-                  <th className="py-3.5 px-4">Contacts</th>
-                  <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-5 text-right">Action</th>
+                <tr className="crm-table-head-row">
+                  <th className="py-3 px-5 text-xs font-medium text-slate-500 dark:text-slate-400">Company</th>
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">Industry</th>
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">HQ Location</th>
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">Active Pipeline</th>
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">Contacts</th>
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">Status</th>
+                  <th className="py-3 px-5 text-xs font-medium text-slate-500 dark:text-slate-400 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -515,11 +488,11 @@ export default function Accounts() {
                       {/* Company Info */}
                       <td className="py-4 px-5">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-white font-black text-sm flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 transition-transform">
+                          <div className="w-8 h-8 rounded-full bg-[#DCEFE5] text-[#1F6A48] font-bold text-xs flex items-center justify-center shrink-0">
                             {nameInit}
                           </div>
                           <div className="min-w-0">
-                            <div className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors truncate">
+                            <div className="text-xs font-semibold text-slate-900 group-hover:text-[#1F6A48] transition-colors truncate">
                               {account.name || "Untitled Organization"}
                             </div>
                             {websiteDomain && (
@@ -554,8 +527,8 @@ export default function Accounts() {
                       {/* Pipeline */}
                       <td className="py-4 px-4">
                         <div>
-                          <div className="font-black text-slate-900">{formatCurrency(pipeVal)}</div>
-                          <div className="text-[11px] font-semibold text-slate-400">
+                          <div className="text-xs font-semibold text-slate-900 tabular-nums">{formatCurrency(pipeVal)}</div>
+                          <div className="text-[11px] font-normal text-slate-400">
                             {activeDeals.length} {activeDeals.length === 1 ? "active deal" : "active deals"}
                           </div>
                         </div>
@@ -564,7 +537,7 @@ export default function Accounts() {
                       {/* Contacts */}
                       <td className="py-4 px-4">
                         <div className="flex items-center gap-2">
-                          <div className="w-6 h-6 rounded-full bg-indigo-50 border border-indigo-200/60 text-indigo-700 text-[10px] font-black flex items-center justify-center">
+                          <div className="w-6 h-6 rounded-full bg-indigo-50 border border-indigo-200/60 text-indigo-700 text-[10px] font-semibold flex items-center justify-center">
                             {contacts.length}
                           </div>
                           {primaryContact && (
@@ -577,9 +550,9 @@ export default function Accounts() {
 
                       {/* Status */}
                       <td className="py-4 px-4">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                          {account.status || "ACTIVE"}
+                          {account.status || "Active"}
                         </span>
                       </td>
 

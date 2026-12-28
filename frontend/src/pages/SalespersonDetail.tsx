@@ -468,22 +468,22 @@ export default function SalespersonDetail() {
 
             {/* ── SECTION: CONVERTED DEALS ── */}
             {activeTab === "converted-deals" && (
-              <section className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
+              <section className="crm-table-card">
                 <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center">
-                  <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Converted & Won Opportunities ({convertedDealsList.length})</h3>
-                  <span className="text-xs text-emerald-600 font-extrabold">Total Won: {formatCurrency(convertedDealsList.reduce((acc, d) => acc + d.value, 0))}</span>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Converted & Won Opportunities ({convertedDealsList.length})</h3>
+                  <span className="text-xs text-emerald-700 font-semibold">Total Won: {formatCurrency(convertedDealsList.reduce((acc, d) => acc + d.value, 0))}</span>
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                  <table className="w-full text-left text-xs border-collapse">
                     <thead>
-                      <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 text-slate-400 font-bold uppercase tracking-wider">
-                        <th className="p-4">Customer</th>
-                        <th className="p-4">Contract Value</th>
-                        <th className="p-4">Closed Date</th>
-                        <th className="p-4">Invoice #</th>
-                        <th className="p-4">Payment Status</th>
-                        <th className="p-4 text-right">Rep Commission</th>
+                      <tr className="crm-table-head-row">
+                        <th className="crm-th py-3 px-4">Customer</th>
+                        <th className="crm-th py-3 px-4">Contract Value</th>
+                        <th className="crm-th py-3 px-4">Closed Date</th>
+                        <th className="crm-th py-3 px-4">Invoice #</th>
+                        <th className="crm-th py-3 px-4">Payment Status</th>
+                        <th className="crm-th py-3 px-4 text-right">Rep Commission</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -509,23 +509,23 @@ export default function SalespersonDetail() {
 
             {/* ── SECTION 2: PENDING QUOTATIONS ── */}
             {activeTab === "pending-quotes" && (
-              <section className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
+              <section className="crm-table-card">
                 <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center">
-                  <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Salesperson Quotations ({pendingQuotationsList.length})</h3>
-                  <Link to="/quotes" className="text-xs font-bold text-slate-900 dark:text-white hover:underline">View All Quotes</Link>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Salesperson Quotations ({pendingQuotationsList.length})</h3>
+                  <Link to="/quotes" className="text-xs font-medium text-[#276A4B] hover:underline">View All Quotes</Link>
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                  <table className="w-full text-left text-xs border-collapse">
                     <thead>
-                      <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 text-slate-400 font-bold uppercase tracking-wider">
-                        <th className="p-4">Customer</th>
-                        <th className="p-4">Value</th>
-                        <th className="p-4">Status Badge</th>
-                        <th className="p-4">Submitted Date</th>
-                        <th className="p-4">Approver</th>
-                        <th className="p-4">Revision</th>
-                        <th className="p-4 text-right">Quick Actions</th>
+                      <tr className="crm-table-head-row">
+                        <th className="crm-th py-3 px-4">Customer</th>
+                        <th className="crm-th py-3 px-4">Value</th>
+                        <th className="crm-th py-3 px-4">Status Badge</th>
+                        <th className="crm-th py-3 px-4">Submitted Date</th>
+                        <th className="crm-th py-3 px-4">Approver</th>
+                        <th className="crm-th py-3 px-4">Revision</th>
+                        <th className="crm-th py-3 px-4 text-right">Quick Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

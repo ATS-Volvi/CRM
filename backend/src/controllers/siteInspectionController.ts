@@ -6,9 +6,11 @@ import {
   SiteInspection,
   SiteInspectionService,
   SiteInspectionAttachment,
+  ProjectSiteLocation,
   Lead,
   User,
 } from "@nexus-crm/database";
+import { parseLocationInput } from "../utils/siteLocationParser";
 import { Op } from "sequelize";
 import path from "path";
 import fs from "fs";
@@ -88,7 +90,11 @@ export const getMasterData = async (req: Request, res: Response) => {
     });
     const facilities = await SiteFacility.findAll({
       where: { isActive: true },
-      order: [["name", "ASC"]],
+      order: [
+        ["sortOrder", "ASC"],
+        ["area", "ASC"],
+        ["name", "ASC"],
+      ],
     });
 
     res.json({
@@ -152,14 +158,208 @@ export const updateSiteBase = async (req: Request, res: Response) => {
   }
 };
 
+const VALID_FACILITY_SERVICE_TYPES = ["SEWAGE", "GENERAL", "HAZARDOUS"] as const;
+
+const SAUDI_AREA_COORDS: Record<string, { lat: number; lng: number; region: string }> = {
+  neom: { lat: 28.0051, lng: 35.2536, region: "Tabuk Province" },
+  jafurah: { lat: 25.2954, lng: 49.8921, region: "Eastern Province" },
+  riyadh: { lat: 24.7136, lng: 46.6753, region: "Central Province" },
+  jubail: { lat: 27.0145, lng: 49.6583, region: "Eastern Province" },
+  jizan: { lat: 16.8892, lng: 42.5511, region: "Jazan Province" },
+  jazan: { lat: 16.8892, lng: 42.5511, region: "Jazan Province" },
+  dammam: { lat: 26.4207, lng: 50.0888, region: "Eastern Province" },
+  yanbu: { lat: 24.0895, lng: 38.0618, region: "Western Province" },
+  jeddah: { lat: 21.5433, lng: 39.1728, region: "Western Province" },
+  "ras tanura": { lat: 26.6833, lng: 50.15, region: "Eastern Province" },
+};
+
+async function resolveFacilityPayload(body: any, existing?: any) {
+  const serviceTypeRaw = body.serviceType ?? existing?.get?.("serviceType") ?? existing?.serviceType;
+  const serviceType = String(serviceTypeRaw || "").toUpperCase().trim();
+  if (!VALID_FACILITY_SERVICE_TYPES.includes(serviceType as any)) {
+    throw new Error("serviceType must be SEWAGE, GENERAL, or HAZARDOUS");
+  }
+
+  const nameRaw = body.name !== undefined ? body.name : existing?.get?.("name") ?? existing?.name;
+  const name = String(nameRaw || "").trim();
+  if (!name) {
+    throw new Error("Facility / dumping location name is required");
+  }
+
+  const area =
+    body.area !== undefined
+      ? body.area
+        ? String(body.area).trim()
+        : null
+      : (existing?.get?.("area") ?? existing?.area ?? null);
+
+  let region =
+    body.region !== undefined
+      ? body.region
+        ? String(body.region).trim()
+        : null
+      : (existing?.get?.("region") ?? existing?.region ?? null);
+
+  const nearestSiteLocationId =
+    body.nearestSiteLocationId !== undefined
+      ? body.nearestSiteLocationId || null
+      : (existing?.get?.("nearestSiteLocationId") ?? existing?.nearestSiteLocationId ?? null);
+
+  const mapLinkOrCoordinates =
+    body.mapLinkOrCoordinates !== undefined
+      ? body.mapLinkOrCoordinates
+        ? String(body.mapLinkOrCoordinates).trim()
+        : null
+      : (existing?.get?.("mapLinkOrCoordinates") ?? existing?.mapLinkOrCoordinates ?? null);
+
+  const notes =
+    body.notes !== undefined
+      ? body.notes
+        ? String(body.notes).trim()
+        : null
+      : (existing?.get?.("notes") ?? existing?.notes ?? null);
+
+  let lat = body.lat !== undefined && body.lat !== "" && body.lat !== null ? Number(body.lat) : NaN;
+  let lng = body.lng !== undefined && body.lng !== "" && body.lng !== null ? Number(body.lng) : NaN;
+
+  // If caller updated mapLinkOrCoordinates without explicit lat/lng, parse coordinates from it
+  if ((!Number.isFinite(lat) || !Number.isFinite(lng)) && body.mapLinkOrCoordinates) {
+    const parsed = parseLocationInput(String(body.mapLinkOrCoordinates));
+    if (parsed.latitude != null && parsed.longitude != null) {
+      lat = parsed.latitude;
+      lng = parsed.longitude;
+    }
+  }
+
+  // Retain existing coordinates on updates when none are supplied
+  if ((!Number.isFinite(lat) || !Number.isFinite(lng)) && existing) {
+    const prevLat = Number(existing?.get?.("lat") ?? existing?.lat);
+    const prevLng = Number(existing?.get?.("lng") ?? existing?.lng);
+    if (Number.isFinite(prevLat) && Number.isFinite(prevLng)) {
+      lat = prevLat;
+      lng = prevLng;
+    }
+  }
+
+  // Fall back to linked ProjectSiteLocation coordinates if specified
+  if ((!Number.isFinite(lat) || !Number.isFinite(lng)) && nearestSiteLocationId && ProjectSiteLocation) {
+    const linkedSite: any = await ProjectSiteLocation.findByPk(nearestSiteLocationId);
+    if (linkedSite) {
+      const coords = linkedSite.mapLinkOrCoordinates || linkedSite.name;
+      if (coords) {
+        const parsed = parseLocationInput(String(coords));
+        if (parsed.latitude != null && parsed.longitude != null) {
+          lat = parsed.latitude;
+          lng = parsed.longitude;
+        }
+      }
+      if (!region && linkedSite.region) {
+        region = linkedSite.region;
+      }
+    }
+  }
+
+  // Fall back to Saudi area centroid if area matches a known operational zone
+  if (area) {
+    const areaMeta = SAUDI_AREA_COORDS[area.toLowerCase()];
+    if (areaMeta) {
+      if (!region) region = areaMeta.region;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        lat = areaMeta.lat;
+        lng = areaMeta.lng;
+      }
+    }
+  }
+
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    throw new Error("Valid GPS coordinates, Google Maps link with coordinates, or known Saudi area is required");
+  }
+
+  const sortOrder =
+    body.sortOrder !== undefined && body.sortOrder !== null && body.sortOrder !== ""
+      ? parseInt(String(body.sortOrder), 10) || 0
+      : (existing?.get?.("sortOrder") ?? existing?.sortOrder ?? 0);
+
+  const isActive =
+    body.isActive !== undefined
+      ? Boolean(body.isActive)
+      : (existing?.get?.("isActive") ?? existing?.isActive ?? true);
+
+  return {
+    serviceType,
+    name,
+    area,
+    region,
+    nearestSiteLocationId,
+    mapLinkOrCoordinates,
+    notes,
+    lat: Math.round(lat * 100000) / 100000,
+    lng: Math.round(lng * 100000) / 100000,
+    sortOrder,
+    isActive,
+  };
+}
+
+export const listSiteFacilities = async (req: Request, res: Response) => {
+  try {
+    const { includeInactive, serviceType, area, search } = req.query;
+    const where: any = {};
+
+    if (String(includeInactive) !== "true") {
+      where.isActive = true;
+    }
+    if (serviceType && serviceType !== "all" && VALID_FACILITY_SERVICE_TYPES.includes(String(serviceType).toUpperCase() as any)) {
+      where.serviceType = String(serviceType).toUpperCase();
+    }
+    if (area && area !== "all") {
+      where.area = String(area);
+    }
+    if (search && String(search).trim()) {
+      const q = `%${String(search).trim()}%`;
+      where[Op.or] = [
+        { name: { [Op.like]: q } },
+        { area: { [Op.like]: q } },
+        { region: { [Op.like]: q } },
+        { notes: { [Op.like]: q } },
+      ];
+    }
+
+    const facilities = await SiteFacility.findAll({
+      where,
+      order: [
+        ["sortOrder", "ASC"],
+        ["area", "ASC"],
+        ["name", "ASC"],
+      ],
+    });
+
+    return res.json(facilities);
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message || "Failed to fetch site facilities" });
+  }
+};
+
 export const createSiteFacility = async (req: Request, res: Response) => {
   try {
     const user = (req as any).user;
     if (!APPROVER_ROLES.includes(user?.role)) {
       return res.status(403).json({ error: "Only managers may add site facilities." });
     }
+    const payload = await resolveFacilityPayload(req.body);
+    const existing = await SiteFacility.findOne({
+      where: {
+        name: payload.name,
+        serviceType: payload.serviceType,
+      },
+    });
+    if (existing) {
+      return res.status(400).json({
+        error: `A ${payload.serviceType} facility named "${payload.name}" already exists.`,
+      });
+    }
+
     const facility = await SiteFacility.create({
-      ...req.body,
+      ...payload,
       id: crypto.randomUUID(),
     });
     res.status(201).json(facility);
@@ -176,10 +376,53 @@ export const updateSiteFacility = async (req: Request, res: Response) => {
     }
     const facility = await SiteFacility.findByPk(req.params.id as string);
     if (!facility) return res.status(404).json({ error: "Site facility not found" });
-    await facility.update(req.body);
+
+    const payload = await resolveFacilityPayload(req.body, facility);
+    const duplicate = await SiteFacility.findOne({
+      where: {
+        name: payload.name,
+        serviceType: payload.serviceType,
+        id: { [Op.ne]: facility.get("id") },
+      },
+    });
+    if (duplicate) {
+      return res.status(400).json({
+        error: `Another ${payload.serviceType} facility named "${payload.name}" already exists.`,
+      });
+    }
+
+    await facility.update(payload);
     res.json(facility);
   } catch (error: any) {
     res.status(400).json({ error: error.message });
+  }
+};
+
+export const deleteSiteFacility = async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
+    if (!APPROVER_ROLES.includes(user?.role)) {
+      return res.status(403).json({ error: "Only managers may remove site facilities." });
+    }
+    const id = String(req.params.id);
+    const facility = await SiteFacility.findByPk(id);
+    if (!facility) return res.status(404).json({ error: "Site facility not found" });
+
+    const usageCount = await SiteInspectionService.count({ where: { facilityId: id } });
+    if (usageCount > 0) {
+      await facility.update({ isActive: false });
+      return res.json({
+        success: true,
+        softDeactivated: true,
+        message: "Facility is referenced by existing site inspections and was deactivated instead of deleted.",
+        facility,
+      });
+    }
+
+    await facility.destroy();
+    return res.json({ success: true, softDeactivated: false, message: "Facility deleted successfully." });
+  } catch (error: any) {
+    return res.status(400).json({ error: error.message });
   }
 };
 

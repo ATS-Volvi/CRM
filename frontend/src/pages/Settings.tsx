@@ -256,6 +256,8 @@ export default function Settings() {
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
+              { name: "Project Site Locations", path: "/master-data/locations" },
+              { name: "Dumping Locations", path: "/master-data/locations?tab=facilities" },
               { name: "Requirements", path: "/master-data/requirements" },
               { name: "Line Items", path: "/master-data/line-items" },
               { name: "Construction Items", path: "/master-data/construction-items" },

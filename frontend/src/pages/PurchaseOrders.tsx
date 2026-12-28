@@ -7,7 +7,6 @@ import {
   Download,
   MoreVertical,
   Plus,
-  Filter,
   Search,
   AlertTriangle,
   CheckCircle2,
@@ -121,14 +120,14 @@ export default function PurchaseOrders() {
       {/* Header */}
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900">Purchase Orders Register</h1>
-          <p className="text-slate-500 text-sm">Manage, reconcile, and resolve client PO documents</p>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Purchase Orders Register</h1>
+          <p className="text-slate-500 text-sm mt-0.5">Manage, reconcile, and resolve client PO documents</p>
         </div>
         <Link
           to="/quotes"
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 shadow-xs text-sm transition-colors"
+          className="flex items-center gap-2 px-4 py-2 bg-[#276A4B] text-white rounded-xl font-semibold hover:bg-[#1E533B] shadow-2xs text-sm transition-colors"
         >
-          <Plus className="w-5 h-5" /> New PO
+          <Plus className="w-4 h-4" /> New PO
         </Link>
       </div>
 
@@ -159,95 +158,88 @@ export default function PurchaseOrders() {
         </div>
       )}
 
-      {/* Filter Bar */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-2xs p-4 flex flex-wrap items-center gap-4">
-        <div className="flex items-center gap-2 pr-4 border-r border-slate-200">
-          <Filter className="w-4 h-4 text-slate-400" />
-          <span className="text-[11px] font-bold tracking-wider text-slate-700 uppercase">Filter By</span>
-        </div>
+      {/* Unified Card: Filter Bar + Main PO Table */}
+      <div className="crm-table-card">
+        <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap gap-2.5 items-center flex-1">
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                placeholder="Search PO # or Client..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl py-2 pl-9 pr-3 text-xs focus:ring-2 focus:ring-[#276A4B]/20 focus:border-[#276A4B] outline-none w-64"
+              />
+            </div>
 
-        <div className="flex flex-wrap gap-2.5 items-center flex-1">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5" />
-            <input
-              type="text"
-              placeholder="Search PO # or Client..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-lg py-1.5 pl-8 pr-3 text-xs focus:ring-1 focus:ring-blue-500 outline-none w-60"
-            />
+            {/* Status Filter */}
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2 px-3 text-xs focus:ring-2 focus:ring-[#276A4B]/20 outline-none font-medium text-slate-700 dark:text-slate-200"
+            >
+              <option value="">All Statuses</option>
+              <option value="Flagged/Mismatch">Flagged/Mismatch</option>
+              <option value="Accepted">Accepted</option>
+              <option value="Verified">Verified</option>
+              <option value="Pending">Pending</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+
+            {/* Value Band Filter */}
+            <select
+              value={valueBand}
+              onChange={(e) => setValueBand(e.target.value)}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-2 px-3 text-xs focus:ring-2 focus:ring-[#276A4B]/20 outline-none font-medium text-slate-700 dark:text-slate-200"
+            >
+              <option value="">All Value Bands</option>
+              <option value="low">Low (≤ $10k)</option>
+              <option value="medium">Medium ($10k - $50k)</option>
+              <option value="high">High (&gt; $50k)</option>
+            </select>
           </div>
 
-          {/* Status Filter */}
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-3 text-xs focus:ring-1 focus:ring-blue-500 outline-none font-semibold text-slate-700"
-          >
-            <option value="">All Statuses</option>
-            <option value="Flagged/Mismatch">⚠️ Flagged/Mismatch</option>
-            <option value="Accepted">Accepted</option>
-            <option value="Verified">Verified</option>
-            <option value="Pending">Pending</option>
-            <option value="Rejected">Rejected</option>
-          </select>
-
-          {/* Value Band Filter */}
-          <select
-            value={valueBand}
-            onChange={(e) => setValueBand(e.target.value)}
-            className="bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-3 text-xs focus:ring-1 focus:ring-blue-500 outline-none font-semibold text-slate-700"
-          >
-            <option value="">All Value Bands</option>
-            <option value="low">Low (≤ $10k)</option>
-            <option value="medium">Medium ($10k - $50k)</option>
-            <option value="high">High (&gt; $50k)</option>
-          </select>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-slate-500 font-medium">
+              {pos?.length || 0} order{pos?.length === 1 ? "" : "s"}
+            </span>
+            <button
+              onClick={handleExport}
+              className="px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-600 hover:text-[#276A4B] transition-colors flex items-center gap-1.5 text-xs font-medium"
+            >
+              <Download className="w-3.5 h-3.5" /> Export CSV
+            </button>
+          </div>
         </div>
 
-        <button
-          onClick={handleExport}
-          className="text-slate-600 hover:text-blue-600 transition-colors flex items-center gap-1 text-xs font-semibold"
-        >
-          <Download className="w-3.5 h-3.5" /> Export CSV
-        </button>
-      </div>
-
-      {/* Main PO Table */}
-      <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
-        <div className="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50/50">
-          <h2 className="text-sm font-bold text-slate-800">Purchase Orders</h2>
-          <span className="text-xs text-slate-500 font-medium">
-            {pos?.length || 0} order{pos?.length === 1 ? "" : "s"} registered
-          </span>
-        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase tracking-wider text-[10px]">
-                <th className="px-5 py-3">PO Number</th>
-                <th className="px-5 py-3">Client & Deal</th>
-                <th className="px-5 py-3">PO Amount (Received)</th>
-                <th className="px-5 py-3">Quoted Amount</th>
-                <th className="px-5 py-3">Reconciliation Status</th>
-                <th className="px-5 py-3 text-right">Actions & Resolution</th>
+              <tr className="crm-table-head-row">
+                <th className="crm-th">PO Number</th>
+                <th className="crm-th">Client & Deal</th>
+                <th className="crm-th">PO Amount (Received)</th>
+                <th className="crm-th">Quoted Amount</th>
+                <th className="crm-th">Reconciliation Status</th>
+                <th className="crm-th text-right">Actions & Resolution</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {isLoading ? (
                 <tr>
                   <td colSpan={6} className="px-5 py-12 text-center text-slate-400">
-                    <div className="animate-spin w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full mx-auto mb-2" />
+                    <div className="animate-spin w-5 h-5 border-2 border-[#276A4B] border-t-transparent rounded-full mx-auto mb-2" />
                     Loading purchase orders...
                   </td>
                 </tr>
               ) : pos?.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-5 py-16 text-center space-y-3">
-                    <p className="font-semibold text-slate-600">No purchase orders found matching the filter.</p>
+                    <p className="font-medium text-slate-500">No purchase orders found matching the filter.</p>
                     <Link
                       to="/quotes"
-                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-lg shadow-xs hover:bg-blue-700"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#276A4B] text-white text-xs font-semibold rounded-xl shadow-2xs hover:bg-[#1E533B]"
                     >
                       View Approved Quotes
                     </Link>
@@ -356,7 +348,7 @@ export default function PurchaseOrders() {
                             <button
                               onClick={() => invoiceMutation.mutate(po.quoteId)}
                               disabled={invoiceMutation.isPending}
-                              className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold uppercase rounded-lg transition-all shadow-2xs"
+                              className="px-3 py-1.5 bg-white hover:bg-slate-50 text-[#276A4B] border border-[#276A4B]/40 text-xs font-medium rounded-lg transition-colors"
                               title="Generate Invoice from associated Quote"
                             >
                               Create Invoice

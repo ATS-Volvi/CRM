@@ -196,16 +196,16 @@ export function DealAssignmentSettingsCard() {
           No active Senior Account Executives (role: &quot;senior_ae&quot;) found in this workspace.
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs divide-y divide-outline-variant">
+        <div className="overflow-x-auto crm-table-card">
+          <table className="w-full text-left text-xs divide-y divide-slate-100 border-collapse">
             <thead>
-              <tr className="bg-surface text-on-surface-variant font-bold uppercase tracking-wider text-[10px]">
-                <th className="py-3 px-3">Senior AE</th>
-                <th className="py-3 px-3">Availability</th>
-                <th className="py-3 px-3">Current Active Deals</th>
-                <th className="py-3 px-3">Deal Value Cutoff</th>
-                <th className="py-3 px-3">Max Open Deals Cap</th>
-                <th className="py-3 px-3 text-right">Action</th>
+              <tr className="crm-table-head-row">
+                <th className="crm-th py-3 px-4">Senior AE</th>
+                <th className="crm-th py-3 px-4">Availability</th>
+                <th className="crm-th py-3 px-4">Current Active Deals</th>
+                <th className="crm-th py-3 px-4">Deal Value Cutoff</th>
+                <th className="crm-th py-3 px-4">Max Open Deals Cap</th>
+                <th className="crm-th py-3 px-4 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant font-medium">

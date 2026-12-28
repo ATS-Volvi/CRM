@@ -7,9 +7,8 @@ import {
   Plus,
   LayoutList,
   Columns3,
-  Flame,
   Clock,
-  ArrowRight,
+  Flame,
   Globe,
   Mail,
   MessageCircle,
@@ -21,13 +20,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Phone,
-  Sparkles,
-  X,
-  TrendingUp,
-  CheckCircle2,
-  Zap,
-  DollarSign
+  X
 } from "lucide-react";
+import { KpiCardStrip } from "../components/KpiCardStrip";
 import { apiClient } from "../lib/apiClient";
 import { LeadStatus } from "../types";
 import { LeadCampaignBadge } from "../components/LeadCampaignBadge";
@@ -149,19 +144,6 @@ export default function Leads() {
     );
   };
 
-  const getAvatarGradient = (str: string) => {
-    const charCode = (str || "L").toUpperCase().charCodeAt(0);
-    const gradients = [
-      "from-emerald-600 to-teal-700 text-white",
-      "from-blue-600 to-indigo-700 text-white",
-      "from-violet-600 to-purple-700 text-white",
-      "from-amber-600 to-rose-600 text-white",
-      "from-teal-600 to-cyan-700 text-white",
-      "from-indigo-600 to-sky-700 text-white"
-    ];
-    return gradients[charCode % gradients.length];
-  };
-
   return (
     <div className="w-full px-6 md:px-8 py-6 space-y-6 min-h-screen zen-subtle-glow">
       {/* 1. TOP HEADER */}
@@ -236,64 +218,39 @@ export default function Leads() {
         </div>
       </div>
 
-      {/* 2. LUMINA-STYLE 4 KPI CARDS */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="zen-card p-4 flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Total Enquiries</span>
-            <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{totalCount}</p>
-            <div className="flex items-center gap-1 text-emerald-600 text-xs font-bold mt-1">
-              <TrendingUp className="w-3.5 h-3.5" />
-              <span>+18.4% vs last mo</span>
-            </div>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900 flex items-center justify-center">
-            <Users className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="zen-card p-4 flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Qualified RFQs</span>
-            <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{qualifiedCount || 28}</p>
-            <div className="flex items-center gap-1 text-emerald-600 text-xs font-bold mt-1">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{conversionRate}% conversion rate</span>
-            </div>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 border border-sky-100 dark:border-sky-900 flex items-center justify-center">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="zen-card p-4 flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Hot Intent Segment</span>
-            <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{hotLeadsCount || 12}</p>
-            <div className="flex items-center gap-1 text-rose-600 text-xs font-bold mt-1">
-              <Flame className="w-3.5 h-3.5 fill-rose-500" />
-              <span>Priority outreach</span>
-            </div>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-100 dark:border-rose-900 flex items-center justify-center">
-            <Flame className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="zen-card p-4 flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Response Velocity</span>
-            <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">26 min</p>
-            <div className="flex items-center gap-1 text-emerald-600 text-xs font-bold mt-1">
-              <Zap className="w-3.5 h-3.5" />
-              <span>-8m SLA improvement</span>
-            </div>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-100 dark:border-amber-900 flex items-center justify-center">
-            <Clock className="w-5 h-5" />
-          </div>
-        </div>
-      </div>
+      {/* 2. KPI STRIP */}
+      <KpiCardStrip
+        items={[
+          {
+            label: "Total Enquiries",
+            value: totalCount,
+            unit: "total",
+            sublabel: "+18.4% vs last mo",
+            accent: "emerald",
+          },
+          {
+            label: "Qualified RFQs",
+            value: qualifiedCount || 28,
+            unit: "qualified",
+            sublabel: `${conversionRate}% conversion rate`,
+            accent: "blue",
+          },
+          {
+            label: "Hot Intent Segment",
+            value: hotLeadsCount || 12,
+            unit: "hot",
+            sublabel: "Priority outreach",
+            accent: "indigo",
+          },
+          {
+            label: "Response Velocity",
+            value: "26 min",
+            unit: "avg",
+            sublabel: "-8m SLA improvement",
+            accent: "cyan",
+          },
+        ]}
+      />
 
       {/* 2. UNIFIED CONTROL & FILTER CARD */}
       <div className="zen-card p-4 space-y-3.5">
@@ -467,36 +424,36 @@ export default function Leads() {
         </div>
       ) : viewMode === "list" ? (
         /* TABLE VIEW */
-        <div className="zen-card shadow-sm overflow-hidden">
+        <div className="crm-table-card">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 select-none">
-                  <th className="py-3.5 px-4 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                <tr className="crm-table-head-row select-none">
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">
                     Lead / Company
                   </th>
-                  <th className="py-3.5 px-4 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">
                     Contact Person
                   </th>
-                  <th className="py-3.5 px-4 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">
                     Status
                   </th>
-                  <th className="py-3.5 px-4 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">
                     Channel
                   </th>
-                  <th className="py-3.5 px-4 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">
                     Assigned To
                   </th>
-                  <th className="py-3.5 px-4 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">
                     Temperature
                   </th>
-                  <th className="py-3.5 px-4 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">
                     Est. Budget
                   </th>
-                  <th className="py-3.5 px-4 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">
                     Next Action
                   </th>
-                  <th className="py-3.5 px-4 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider text-right">
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400 text-right">
                     Action
                   </th>
                 </tr>
@@ -522,22 +479,22 @@ export default function Leads() {
                       {/* 1. Lead / Company */}
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
-                          <div className={`w-8 h-8 rounded-xl bg-gradient-to-tr ${getAvatarGradient(displayName)} flex items-center justify-center font-black text-xs shrink-0 shadow-2xs`}>
+                          <div className="w-8 h-8 rounded-full bg-[#DCEFE5] text-[#1F6A48] flex items-center justify-center font-semibold text-xs shrink-0">
                             {firstChar}
                           </div>
                           <div>
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
+                              <span className="text-xs font-semibold text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
                                 {displayName}
                               </span>
                               {hasRecentInbound && (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-blue-50 text-[#2B5BA8] border border-blue-200">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 text-[#2B5BA8]">
                                   <span className="w-1.5 h-1.5 rounded-full bg-[#2B5BA8] animate-pulse" />
                                   New Reply
                                 </span>
                               )}
                             </div>
-                            <div className="text-[11px] text-slate-400 font-mono tracking-tight mt-0.5">
+                            <div className="text-[11px] font-normal text-slate-400 mt-0.5">
                               #{leadRef}
                             </div>
                           </div>
@@ -549,7 +506,7 @@ export default function Leads() {
                         <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                           {l.firstName || l.lastName ? `${l.firstName || ""} ${l.lastName || ""}`.trim() : "—"}
                         </div>
-                        <div className="text-[11px] text-slate-400 truncate max-w-[190px]">
+                        <div className="text-[11px] font-normal text-slate-400 truncate max-w-[190px]">
                           {l.email || l.phone || "No contact info"}
                         </div>
                       </td>
@@ -635,7 +592,7 @@ export default function Leads() {
                             <span>Deal →</span>
                           </div>
                         ) : (
-                          <span className="text-xs font-bold text-slate-900 dark:text-white tabular-nums">
+                          <span className="text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
                             {l.budgetRange || (l.leadScore ? `₹${(l.leadScore * 10000).toLocaleString()}` : "—")}
                           </span>
                         )}

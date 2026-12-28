@@ -1030,15 +1030,16 @@ describe("E2E: Intent Filter Fail-Safe & Resilience", () => {
       expect((lead1 as any).source).toBe("email");
       expect((lead1 as any).assignedToId).toBeDefined();
 
-      // 2. Immediate duplicate submission within 5 minutes triggers spamRules duplicate check
+      // 2. Immediate follow-up submission attaches to the open lead rather than creating a duplicate
       const res2 = await request(app)
         .post("/api/v1/emails/inbound?auth_token=test_secret")
         .send(payload);
 
-      expect(res2.status).toBe(201);
-      expect(res2.body.leadId).toBeNull();
+      expect(res2.status).toBe(202);
+      expect(res2.body.action).toBe("ATTACH_EXISTING");
+      expect(res2.body.leadId).toBe(res1.body.leadId);
 
-      // Verify no second lead was created (duplicate_submission blocked second lead)
+      // Verify no second lead was created (attached to existing open lead)
       const allLeads = await sequelize.models.Lead.findAll({ where: { email: testEmail } });
       expect(allLeads.length).toBe(1);
       expect((allLeads[0] as any).id).toBe((lead1 as any).id);
@@ -1062,13 +1063,14 @@ describe("E2E: Intent Filter Fail-Safe & Resilience", () => {
       expect(res1.status).toBe(201);
       expect(res1.body.leadId).toBeDefined();
 
-      // 2. Immediate duplicate submission triggers spamRules
+      // 2. Immediate follow-up submission attaches to the open lead rather than creating a duplicate
       const res2 = await request(app)
         .post("/api/v1/emails/inbound?auth_token=test_secret")
         .send(payload);
 
-      expect(res2.status).toBe(201);
-      expect(res2.body.leadId).toBeNull();
+      expect(res2.status).toBe(202);
+      expect(res2.body.action).toBe("ATTACH_EXISTING");
+      expect(res2.body.leadId).toBe(res1.body.leadId);
 
       // Verify no second lead was created
       const allLeads = await sequelize.models.Lead.findAll({ where: { email: testEmail } });

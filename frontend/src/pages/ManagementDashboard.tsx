@@ -203,15 +203,15 @@ export default function ManagementDashboard() {
             </div>
 
             {/* Lead Source ROI Table */}
-            <div className="col-span-12 lg:col-span-4 bg-white/90 backdrop-blur border border-slate-200 p-8 rounded-xl flex flex-col shadow-sm">
-              <h5 className="text-lg font-semibold mb-8">Lead Source ROI</h5>
+            <div className="col-span-12 lg:col-span-4 crm-table-card p-6 flex flex-col">
+              <h5 className="text-base font-semibold text-slate-900 mb-4">Lead Source ROI</h5>
               <div className="overflow-x-auto flex-grow">
-                <table className="w-full text-left">
-                  <thead className="bg-surface-container-low">
-                    <tr>
-                      <th className="py-4 px-4 text-[12px] font-semibold text-on-surface-variant">Source</th>
-                      <th className="py-4 px-4 text-[12px] font-semibold text-on-surface-variant">Conv %</th>
-                      <th className="py-4 px-4 text-[12px] font-semibold text-on-surface-variant">CPL</th>
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="crm-table-head-row">
+                      <th className="crm-th py-3 px-4">Source</th>
+                      <th className="crm-th py-3 px-4">Conv %</th>
+                      <th className="crm-th py-3 px-4">CPL</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-outline-variant">

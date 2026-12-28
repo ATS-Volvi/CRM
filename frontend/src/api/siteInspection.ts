@@ -20,6 +20,33 @@ export const siteInspectionApi = {
     return apiClient.get<MasterDataResponse>("/api/v1/site-inspections/master");
   },
 
+  async listFacilities(params?: {
+    includeInactive?: boolean;
+    serviceType?: string;
+    area?: string;
+    search?: string;
+  }): Promise<SiteFacility[]> {
+    const query = new URLSearchParams();
+    if (params?.includeInactive) query.set("includeInactive", "true");
+    if (params?.serviceType && params.serviceType !== "all") query.set("serviceType", params.serviceType);
+    if (params?.area && params.area !== "all") query.set("area", params.area);
+    if (params?.search) query.set("search", params.search);
+    const qs = query.toString() ? `?${query.toString()}` : "";
+    return apiClient.get<SiteFacility[]>(`/api/v1/site-facilities${qs}`);
+  },
+
+  async createFacility(data: Partial<SiteFacility>): Promise<SiteFacility> {
+    return apiClient.post<SiteFacility>("/api/v1/site-facilities", data);
+  },
+
+  async updateFacility(id: string, data: Partial<SiteFacility>): Promise<SiteFacility> {
+    return apiClient.put<SiteFacility>(`/api/v1/site-facilities/${id}`, data);
+  },
+
+  async deleteFacility(id: string): Promise<{ success: boolean; softDeactivated: boolean; message: string }> {
+    return apiClient.delete(`/api/v1/site-facilities/${id}`);
+  },
+
   async getSiteManagers(): Promise<Array<{ id: string; name: string; email: string; role: string }>> {
     return apiClient.get<any[]>("/api/v1/site-inspections/site-managers");
   },

@@ -279,15 +279,15 @@ export default function ManagerPortal() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200 uppercase tracking-wider text-[10px]">
-                    <tr>
-                      <th className="p-3.5">Deal</th>
-                      <th className="p-3.5">Amount</th>
-                      <th className="p-3.5">Owner</th>
-                      <th className="p-3.5">Stage</th>
-                      <th className="p-3.5 text-right">Days Stalled</th>
-                      <th className="p-3.5 text-right">Action</th>
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="crm-table-head-row">
+                      <th className="crm-th py-3 px-4">Deal</th>
+                      <th className="crm-th py-3 px-4">Amount</th>
+                      <th className="crm-th py-3 px-4">Owner</th>
+                      <th className="crm-th py-3 px-4">Stage</th>
+                      <th className="crm-th py-3 px-4 text-right">Days Stalled</th>
+                      <th className="crm-th py-3 px-4 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium">
@@ -366,30 +366,30 @@ export default function ManagerPortal() {
           </div>
 
           {/* My Direct Reports & Capacity */}
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-            <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50/50">
+          <div className="crm-table-card">
+            <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50/40">
               <div>
-                <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                  <UserCheck className="w-4 h-4 text-emerald-600" /> My Direct Reports &amp; Open Deal Workload ({directTeam.length})
+                <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                  <UserCheck className="w-4 h-4 text-[#276A4B]" /> My Direct Reports &amp; Open Deal Workload ({directTeam.length})
                 </h3>
-                <p className="text-[11px] text-slate-400">Direct reports managed by you (configured for commission splits &amp; routing)</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">Direct reports managed by you (configured for commission splits &amp; routing)</p>
               </div>
-              <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                 Active Team
               </span>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200 uppercase tracking-wider text-[10px]">
-                  <tr>
-                    <th className="p-3.5">Representative</th>
-                    <th className="p-3.5">Role</th>
-                    <th className="p-3.5">Active Deals</th>
-                    <th className="p-3.5">Deal Cutoff</th>
-                    <th className="p-3.5">Capacity Cap</th>
-                    <th className="p-3.5">Availability</th>
-                    <th className="p-3.5 text-right">Action</th>
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="crm-table-head-row">
+                    <th className="crm-th py-3 px-4">Representative</th>
+                    <th className="crm-th py-3 px-4">Role</th>
+                    <th className="crm-th py-3 px-4">Active Deals</th>
+                    <th className="crm-th py-3 px-4">Deal Cutoff</th>
+                    <th className="crm-th py-3 px-4">Capacity Cap</th>
+                    <th className="crm-th py-3 px-4">Availability</th>
+                    <th className="crm-th py-3 px-4 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium">
@@ -461,29 +461,29 @@ export default function ManagerPortal() {
           </div>
 
           {/* Rep performance list */}
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+          <div className="crm-table-card">
             <div className="flex items-center justify-between p-4 border-b border-slate-100">
-              <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                <Users className="w-4 h-4 text-primary" /> Overall Sales Rep Performance
+              <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                <Users className="w-4 h-4 text-[#276A4B]" /> Overall Sales Rep Performance
               </h3>
-              <Link to="/salespersons" className="text-xs font-bold text-primary hover:underline flex items-center gap-1">
+              <Link to="/salespersons" className="text-xs font-medium text-[#276A4B] hover:underline flex items-center gap-1">
                 Open Team Hub <ChevronRight className="w-3 h-3" />
               </Link>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200 uppercase tracking-wider text-[10px]">
-                  <tr>
-                    <th className="p-3.5">Rep</th>
-                    <th className="p-3.5">Department</th>
-                    <th className="p-3.5">Territory</th>
-                    <th className="p-3.5">Leads</th>
-                    <th className="p-3.5">Deals</th>
-                    <th className="p-3.5">Revenue</th>
-                    <th className="p-3.5">Quota %</th>
-                    <th className="p-3.5">Status</th>
-                    <th className="p-3.5"></th>
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="crm-table-head-row">
+                    <th className="crm-th py-3 px-4">Rep</th>
+                    <th className="crm-th py-3 px-4">Department</th>
+                    <th className="crm-th py-3 px-4">Territory</th>
+                    <th className="crm-th py-3 px-4">Leads</th>
+                    <th className="crm-th py-3 px-4">Deals</th>
+                    <th className="crm-th py-3 px-4">Revenue</th>
+                    <th className="crm-th py-3 px-4">Quota %</th>
+                    <th className="crm-th py-3 px-4">Status</th>
+                    <th className="crm-th py-3 px-4"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium">

@@ -932,21 +932,21 @@ export default function QuotationBuilder() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="bg-surface-container-low border-b border-outline-variant">
-                      <th className="px-4 py-3 text-[12px] font-bold text-on-surface-variant uppercase">Product / Service</th>
-                      <th className="px-4 py-3 text-[12px] font-bold text-blue-600 uppercase w-24 text-center">
+                    <tr className="crm-table-head-row">
+                      <th className="crm-th py-3 px-4">Product / Service</th>
+                      <th className="crm-th py-3 px-4 text-blue-600 w-24 text-center">
                         <span className="flex items-center justify-center gap-1">Qty ✏️</span>
                       </th>
-                      <th className="px-4 py-3 text-[12px] font-bold text-blue-600 uppercase w-36">
+                      <th className="crm-th py-3 px-4 text-blue-600 w-36">
                         <span className="flex items-center gap-1">Unit Price ✏️</span>
                       </th>
-                      <th className="px-4 py-3 text-[12px] font-bold text-orange-500 uppercase w-28">
+                      <th className="crm-th py-3 px-4 text-orange-600 w-28">
                         <span className="flex items-center gap-1">Disc % ✏️</span>
                       </th>
-                      <th className="px-4 py-3 text-[12px] font-bold text-on-surface-variant uppercase w-24">Tax</th>
-                      <th className="px-4 py-3 text-[12px] font-bold text-on-surface-variant uppercase w-24 text-center">Optional</th>
-                      <th className="px-4 py-3 text-[12px] font-bold text-on-surface-variant uppercase w-32 text-right">Total</th>
-                      <th className="px-4 py-3 w-10"></th>
+                      <th className="crm-th py-3 px-4 w-24">Tax</th>
+                      <th className="crm-th py-3 px-4 w-24 text-center">Optional</th>
+                      <th className="crm-th py-3 px-4 w-32 text-right">Total</th>
+                      <th className="crm-th py-3 px-4 w-10"></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-outline-variant text-sm">

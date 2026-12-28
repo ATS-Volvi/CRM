@@ -419,15 +419,15 @@ export default function ApprovalQueue() {
 
             <div className="flex-1 overflow-y-auto">
               <table className="w-full text-left border-collapse">
-                <thead className="sticky top-0 bg-surface-container-high z-10">
-                  <tr className="text-[12px] font-bold tracking-wider text-on-surface-variant uppercase border-b border-outline-variant">
-                    <th className="p-4">Customer & Quote</th>
-                    <th className="p-4">Sales Rep</th>
-                    <th className="p-4">Quote Value</th>
-                    <th className="p-4">Discount</th>
-                    <th className="p-4">Margin</th>
-                    <th className="p-4">Trigger Reason</th>
-                    <th className="p-4 text-right">Actions</th>
+                <thead className="sticky top-0 z-10">
+                  <tr className="crm-table-head-row">
+                    <th className="crm-th">Customer & Quote</th>
+                    <th className="crm-th">Sales Rep</th>
+                    <th className="crm-th">Quote Value</th>
+                    <th className="crm-th">Discount</th>
+                    <th className="crm-th">Margin</th>
+                    <th className="crm-th">Trigger Reason</th>
+                    <th className="crm-th text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline-variant text-xs font-medium">
@@ -808,15 +808,15 @@ export default function ApprovalQueue() {
                   </div>
                 ) : (
                   <table className="w-full text-left border-collapse">
-                    <thead className="sticky top-0 bg-surface-container-high z-10">
-                      <tr className="text-[12px] font-bold tracking-wider text-on-surface-variant uppercase border-b border-outline-variant">
-                        <th className="p-4">Member & Role</th>
-                        <th className="p-4">Sub-Team Classification</th>
-                        <th className="p-4">Assigned Team Lead</th>
-                        <th className="p-4">Direct Approval Limit</th>
-                        <th className="p-4">Discount Limit</th>
-                        <th className="p-4">Minimum Margin</th>
-                        <th className="p-4 text-right">Actions</th>
+                    <thead className="sticky top-0 z-10">
+                      <tr className="crm-table-head-row">
+                        <th className="crm-th">Member & Role</th>
+                        <th className="crm-th">Sub-Team Classification</th>
+                        <th className="crm-th">Assigned Team Lead</th>
+                        <th className="crm-th">Direct Approval Limit</th>
+                        <th className="crm-th">Discount Limit</th>
+                        <th className="crm-th">Minimum Margin</th>
+                        <th className="crm-th text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-outline-variant text-xs font-medium">
@@ -1123,15 +1123,15 @@ export default function ApprovalQueue() {
 
             <div className="flex-1 overflow-y-auto">
               <table className="w-full text-left border-collapse">
-                <thead className="sticky top-0 bg-surface-container-high z-10">
-                  <tr className="text-[12px] font-bold tracking-wider text-on-surface-variant uppercase border-b border-outline-variant">
-                    <th className="p-4">Timestamp</th>
-                    <th className="p-4">Quote & Rep</th>
-                    <th className="p-4">Value</th>
-                    <th className="p-4">Level</th>
-                    <th className="p-4">Decision</th>
-                    <th className="p-4">Approver</th>
-                    <th className="p-4">Evaluation Audit Reason</th>
+                <thead className="sticky top-0 z-10">
+                  <tr className="crm-table-head-row">
+                    <th className="crm-th">Timestamp</th>
+                    <th className="crm-th">Quote & Rep</th>
+                    <th className="crm-th">Value</th>
+                    <th className="crm-th">Level</th>
+                    <th className="crm-th">Decision</th>
+                    <th className="crm-th">Approver</th>
+                    <th className="crm-th">Evaluation Audit Reason</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline-variant text-xs font-medium">

@@ -74,51 +74,43 @@ export const DossierSmartStack: React.FC<DossierSmartStackProps> = ({
 
   return (
     <div className={`relative transition-all duration-300 ${className}`}>
-      {/* Visual iOS Stack 3D Layered Cards (visible when collapsed) */}
-      {!isExpanded && (
-        <>
-          <div className="absolute -bottom-1.5 left-4 right-4 h-3 bg-slate-200/70 dark:bg-slate-800/60 rounded-b-3xl -z-10 border-b border-x border-slate-300/40 dark:border-slate-700/40 shadow-xs pointer-events-none transition-all duration-200" />
-          <div className="absolute -bottom-3 left-8 right-8 h-3 bg-slate-100/80 dark:bg-slate-800/30 rounded-b-2xl -z-20 border-b border-x border-slate-200/50 dark:border-slate-800/40 shadow-xs pointer-events-none transition-all duration-200" />
-        </>
-      )}
-
       {/* Main Bundle Card Surface */}
-      <div 
+      <div
         onTouchStart={!isExpanded ? onTouchStart : undefined}
         onTouchEnd={!isExpanded ? onTouchEnd : undefined}
-        className="zen-card rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl shadow-xl p-5 sm:p-6 relative overflow-hidden transition-all duration-200 select-text"
+        className="zen-card rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs p-4 relative overflow-hidden transition-all duration-200 select-text"
       >
         {/* Top Header: Bundle Title & Expand/Collapse Toggle */}
-        <div className="flex items-center justify-between gap-3 pb-3.5 mb-4 border-b border-slate-100 dark:border-slate-800/80">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-2xl bg-gradient-to-br from-[#17614A] to-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-700/20 shrink-0">
-              <Layers className="w-4 h-4" />
+        <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100 dark:border-slate-800/80">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-7 h-7 rounded-xl bg-[#0D3B2E] text-[#DAF1DE] flex items-center justify-center shadow-2xs shrink-0">
+              <Layers className="w-3.5 h-3.5" />
             </div>
-            <div>
-              <span className="text-[10px] uppercase tracking-wider font-extrabold text-emerald-800/80 dark:text-emerald-400/80 block leading-tight">
-                Smart Stack Card
+            <div className="min-w-0">
+              <span className="text-[10px] uppercase tracking-wider font-bold text-[#235347] dark:text-emerald-400/80 block leading-tight">
+                Smart Stack
               </span>
-              <h3 className="text-sm font-black text-slate-900 dark:text-white leading-tight">
+              <h3 className="text-[13px] font-bold text-slate-900 dark:text-white leading-snug">
                 {title}
               </h3>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={() => setIsExpanded(!isExpanded)}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-400 bg-white/80 dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer border border-slate-200/80 dark:border-slate-700 shadow-2xs active:scale-95"
+              className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:text-[#0D3B2E] dark:hover:text-emerald-400 bg-slate-50/90 dark:bg-slate-800/80 hover:bg-[#DAF1DE]/50 dark:hover:bg-slate-800 transition-all cursor-pointer border border-slate-200/90 dark:border-slate-700 active:scale-95"
               title={isExpanded ? "Collapse to single card bundle" : "Expand all cards in full"}
             >
               {isExpanded ? (
                 <>
-                  <Minimize2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>Collapse Stack</span>
+                  <Minimize2 className="w-3 h-3 text-[#235347] dark:text-emerald-400" />
+                  <span>Collapse</span>
                 </>
               ) : (
                 <>
-                  <Maximize2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>Expand All ({items.length})</span>
+                  <Maximize2 className="w-3 h-3 text-[#235347] dark:text-emerald-400" />
+                  <span>Expand ({items.length})</span>
                 </>
               )}
             </button>
@@ -127,35 +119,46 @@ export const DossierSmartStack: React.FC<DossierSmartStackProps> = ({
 
         {/* ── BUNDLED VIEW: Single Active Card with Segmented Switcher & Stack Pager ── */}
         {!isExpanded ? (
-          <div className="space-y-4">
-            {/* Segmented Pill Switcher */}
-            <div className="bg-slate-100/90 dark:bg-slate-800/90 backdrop-blur-md p-1 rounded-full flex items-center gap-1 border border-slate-200/60 dark:border-slate-700/60 shadow-2xs overflow-x-auto no-scrollbar">
+          <div className="space-y-3">
+            {/* White Pill Capsule Bar matching Workspace Tab Switcher */}
+            <div className="bg-white dark:bg-slate-900 p-1 rounded-full flex items-center justify-between gap-0.5 border border-slate-200/90 dark:border-slate-800 shadow-2xs overflow-x-auto no-scrollbar">
               {items.map((item, idx) => {
                 const isActive = idx === activeIndex;
+                const isNumericBadge =
+                  typeof item.badge === "number" ||
+                  (typeof item.badge === "string" && /^\d+$/.test(item.badge));
+                const isPendingBadge = item.badge === "Fetching";
+                const isDense = items.length >= 4;
                 return (
                   <button
                     key={item.id}
+                    type="button"
                     onClick={() => setActiveIndex(idx)}
-                    className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-full text-xs transition-all duration-200 cursor-pointer font-bold whitespace-nowrap ${
-                      isActive
-                        ? "bg-gradient-to-r from-[#17614A] to-emerald-600 text-white shadow-sm shadow-emerald-700/20"
-                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/80 dark:hover:bg-slate-700/60"
-                    }`}
+                    title={item.label}
+                    className={`${isDense ? "px-1.5 py-1 text-[10px] gap-0.5" : "flex-1 px-2 py-1.5 text-[11px] gap-1"} flex items-center justify-center rounded-full transition-all duration-150 cursor-pointer whitespace-nowrap border ${isActive
+                        ? "bg-[#E5E7EB] text-slate-900 border-[#D1D5DB] shadow-2xs font-bold dark:bg-slate-700 dark:text-white dark:border-slate-600"
+                        : "text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-slate-800 border-transparent font-medium"
+                      }`}
                   >
-                    <span className={isActive ? "text-white" : "text-slate-500 dark:text-slate-400"}>
+                    <span className={`shrink-0 ${isDense ? "scale-90" : ""} ${isActive ? "text-slate-900 dark:text-white" : "text-slate-500 dark:text-slate-400"}`}>
                       {item.icon}
                     </span>
                     <span>{item.shortLabel || item.label}</span>
-                    {item.badge !== undefined && item.badge !== null && (
+                    {isNumericBadge && (
                       <span
-                        className={`text-[9px] font-black px-1.5 py-0.2 rounded-full shrink-0 transition-colors ${
-                          isActive
-                            ? "bg-white/20 text-white"
-                            : item.badgeColor || "bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-300"
-                        }`}
+                        className={`text-[9px] font-bold px-1 py-0 rounded-full shrink-0 tabular-nums leading-snug ${isActive
+                            ? "bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100"
+                            : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                          }`}
                       >
                         {item.badge}
                       </span>
+                    )}
+                    {isPendingBadge && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0"
+                        aria-hidden="true"
+                      />
                     )}
                   </button>
                 );
@@ -163,49 +166,48 @@ export const DossierSmartStack: React.FC<DossierSmartStackProps> = ({
             </div>
 
             {/* Active Widget Content Body */}
-            <div className="min-h-[220px] transition-all duration-200 py-1">
+            <div className="min-h-[180px] transition-all duration-200">
               {currentItem.content}
             </div>
 
-            {/* Stack Pagination Dots & Swipe Arrows Footer */}
-            <div className="pt-3.5 mt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-400">
+            {/* Clean Stack Pagination Footer */}
+            <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-400">
               <button
+                type="button"
                 onClick={(e) => handlePrev(e)}
-                className="px-3 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold text-xs transition-all cursor-pointer flex items-center gap-1 shadow-2xs hover:bg-slate-50 active:scale-95"
+                className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-semibold text-[11px] transition-all cursor-pointer flex items-center gap-1 hover:bg-slate-50 active:scale-95"
                 title="Previous card in stack"
               >
-                <ChevronLeft className="w-4 h-4" />
-                <span className="text-[11px] font-medium hidden sm:inline">Prev</span>
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>Prev</span>
               </button>
 
               <div className="flex items-center gap-1.5">
                 {items.map((item, idx) => (
                   <button
                     key={item.id}
+                    type="button"
                     onClick={() => setActiveIndex(idx)}
-                    className={`transition-all rounded-full cursor-pointer ${
-                      idx === activeIndex
-                        ? "w-5 h-1.5 bg-[#17614A] dark:bg-emerald-500"
+                    className={`transition-all rounded-full cursor-pointer ${idx === activeIndex
+                        ? "w-4 h-1.5 bg-[#0D3B2E] dark:bg-emerald-500"
                         : "w-1.5 h-1.5 bg-slate-300 dark:bg-slate-700 hover:bg-slate-400"
-                    }`}
+                      }`}
                     title={`Switch to ${item.label}`}
                   />
                 ))}
-                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 ml-1.5 tabular-nums">
-                  {activeIndex + 1} of {items.length}
-                </span>
-                <span className="text-[11px] text-slate-400 hidden md:inline ml-1 font-medium">
-                  • Swipe or click to flip
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-300 ml-1 tabular-nums">
+                  {activeIndex + 1} / {items.length}
                 </span>
               </div>
 
               <button
+                type="button"
                 onClick={(e) => handleNext(e)}
-                className="px-3 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold text-xs transition-all cursor-pointer flex items-center gap-1 shadow-2xs hover:bg-slate-50 active:scale-95"
+                className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-semibold text-[11px] transition-all cursor-pointer flex items-center gap-1 hover:bg-slate-50 active:scale-95"
                 title="Next card in stack"
               >
-                <span className="text-[11px] font-medium hidden sm:inline">Next</span>
-                <ChevronRight className="w-4 h-4" />
+                <span>Next</span>
+                <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
@@ -215,9 +217,8 @@ export const DossierSmartStack: React.FC<DossierSmartStackProps> = ({
             {items.map((item, idx) => (
               <div
                 key={item.id}
-                className={`space-y-3.5 ${
-                  idx > 0 ? "pt-5 border-t border-slate-200/80 dark:border-slate-800" : ""
-                }`}
+                className={`space-y-3.5 ${idx > 0 ? "pt-5 border-t border-slate-200/80 dark:border-slate-800" : ""
+                  }`}
               >
                 {/* Section Header */}
                 <div className="flex items-center justify-between">

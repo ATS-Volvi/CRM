@@ -668,16 +668,16 @@ export default function HeldEmails() {
 
           {/* TAB 1, 2, 3: Held Emails (review, pending_clarification, archived) */}
           {isHeldTab && (
-            <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
-              <thead className="bg-slate-50 dark:bg-slate-800/60 text-[11px] font-black uppercase text-slate-400 border-y border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className="py-2.5 px-3">Sender</th>
-                  <th className="py-2.5 px-3">Subject & Snippet</th>
-                  <th className="py-2.5 px-3">Label</th>
-                  <th className="py-2.5 px-3">Score</th>
-                  <th className="py-2.5 px-3">AI Reason</th>
-                  <th className="py-2.5 px-3">Received</th>
-                  <th className="py-2.5 px-3 text-right">Actions</th>
+            <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300 border-collapse">
+              <thead>
+                <tr className="crm-table-head-row">
+                  <th className="crm-th py-3 px-4">Sender</th>
+                  <th className="crm-th py-3 px-4">Subject & Snippet</th>
+                  <th className="crm-th py-3 px-4">Label</th>
+                  <th className="crm-th py-3 px-4">Score</th>
+                  <th className="crm-th py-3 px-4">AI Reason</th>
+                  <th className="crm-th py-3 px-4">Received</th>
+                  <th className="crm-th py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -805,16 +805,16 @@ export default function HeldEmails() {
 
           {/* TAB 4: Shadow Log */}
           {activeTab === "shadow_log" && (
-            <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
-              <thead className="bg-slate-50 dark:bg-slate-800/60 text-[11px] font-black uppercase text-slate-400 border-y border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className="py-2.5 px-3">Sender</th>
-                  <th className="py-2.5 px-3">Subject</th>
-                  <th className="py-2.5 px-3">Decision Action</th>
-                  <th className="py-2.5 px-3">Score</th>
-                  <th className="py-2.5 px-3">Reason</th>
-                  <th className="py-2.5 px-3">Blocked?</th>
-                  <th className="py-2.5 px-3">Time</th>
+            <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300 border-collapse">
+              <thead>
+                <tr className="crm-table-head-row">
+                  <th className="crm-th py-3 px-4">Sender</th>
+                  <th className="crm-th py-3 px-4">Subject</th>
+                  <th className="crm-th py-3 px-4">Decision Action</th>
+                  <th className="crm-th py-3 px-4">Score</th>
+                  <th className="crm-th py-3 px-4">Reason</th>
+                  <th className="crm-th py-3 px-4">Blocked?</th>
+                  <th className="crm-th py-3 px-4">Time</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -880,15 +880,15 @@ export default function HeldEmails() {
 
           {/* TAB 5: Sender Rules */}
           {activeTab === "sender_rules" && (
-            <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
-              <thead className="bg-slate-50 dark:bg-slate-800/60 text-[11px] font-black uppercase text-slate-400 border-y border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className="py-2.5 px-3">Rule Type</th>
-                  <th className="py-2.5 px-3">Match Type</th>
-                  <th className="py-2.5 px-3">Value</th>
-                  <th className="py-2.5 px-3">Note</th>
-                  <th className="py-2.5 px-3">Created</th>
-                  <th className="py-2.5 px-3 text-right">Delete</th>
+            <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300 border-collapse">
+              <thead>
+                <tr className="crm-table-head-row">
+                  <th className="crm-th py-3 px-4">Rule Type</th>
+                  <th className="crm-th py-3 px-4">Match Type</th>
+                  <th className="crm-th py-3 px-4">Value</th>
+                  <th className="crm-th py-3 px-4">Note</th>
+                  <th className="crm-th py-3 px-4">Created</th>
+                  <th className="crm-th py-3 px-4 text-right">Delete</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

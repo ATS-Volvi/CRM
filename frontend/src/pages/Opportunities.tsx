@@ -188,21 +188,8 @@ export default function Opportunities() {
     }
   };
 
-  const getAvatarGradient = (str: string) => {
-    const charCode = (str || "O").toUpperCase().charCodeAt(0);
-    const gradients = [
-      "from-emerald-600 to-teal-700 text-white",
-      "from-blue-600 to-indigo-700 text-white",
-      "from-violet-600 to-purple-700 text-white",
-      "from-amber-600 to-rose-600 text-white",
-      "from-teal-600 to-cyan-700 text-white",
-      "from-indigo-600 to-sky-700 text-white"
-    ];
-    return gradients[charCode % gradients.length];
-  };
-
   return (
-    <div className="w-full px-6 md:px-8 py-6 space-y-5 bg-[#F8FAFC] dark:bg-slate-950 min-h-screen">
+    <div className="w-full px-6 md:px-8 py-6 space-y-5 bg-[var(--crm-bg-page,#FFFFFF)] dark:bg-slate-950 min-h-screen">
       {/* ── 1. TOP HEADER ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -389,7 +376,7 @@ export default function Opportunities() {
       )}
 
       {/* ── 4. OPPORTUNITIES TABLE ── */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div className="crm-table-card">
         {isLoading ? (
           <div className="p-20 text-center flex flex-col items-center justify-center gap-3">
             <div className="w-8 h-8 border-3 border-emerald-600 border-t-transparent rounded-full animate-spin" />
@@ -411,26 +398,26 @@ export default function Opportunities() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 select-none">
-                  <th className="py-3.5 px-4 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                <tr className="crm-table-head-row select-none">
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">
                     Deal &amp; Account
                   </th>
-                  <th className="py-3.5 px-4 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">
                     Status &amp; Phase
                   </th>
-                  <th className="py-3.5 px-4 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">
                     Owner
                   </th>
-                  <th className="py-3.5 px-4 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">
                     Value
                   </th>
-                  <th className="py-3.5 px-4 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">
                     Win Rate
                   </th>
-                  <th className="py-3.5 px-4 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400">
                     Expected Close
                   </th>
-                  <th className="py-3.5 px-4 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider text-right">
+                  <th className="py-3 px-4 text-xs font-medium text-slate-500 dark:text-slate-400 text-right">
                     Actions
                   </th>
                 </tr>
@@ -452,14 +439,14 @@ export default function Opportunities() {
                       {/* Deal & Account */}
                       <td className="py-3.5 px-4 max-w-xs">
                         <div className="flex items-center gap-3">
-                          <div className={`w-8 h-8 rounded-xl bg-gradient-to-tr ${getAvatarGradient(opp.name)} flex items-center justify-center font-black text-xs shrink-0 shadow-2xs`}>
+                          <div className="w-8 h-8 rounded-full bg-[#DCEFE5] text-[#1F6A48] flex items-center justify-center font-semibold text-xs shrink-0">
                             {firstChar}
                           </div>
                           <div className="min-w-0">
-                            <div className="font-bold text-xs text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors truncate">
+                            <div className="font-semibold text-xs text-slate-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors truncate">
                               {opp.name}
                             </div>
-                            <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                            <div className="text-[11px] font-normal text-slate-400 truncate mt-0.5">
                               {accountLabel}
                             </div>
                           </div>
@@ -651,7 +638,7 @@ export default function Opportunities() {
                       </td>
 
                       {/* Value */}
-                      <td className="py-3.5 px-4 font-black text-xs text-slate-900 dark:text-white tabular-nums whitespace-nowrap">
+                      <td className="py-3.5 px-4 font-semibold text-xs text-slate-900 dark:text-white tabular-nums whitespace-nowrap">
                         {formatCurrency(opp.amount || 0)}
                       </td>
 

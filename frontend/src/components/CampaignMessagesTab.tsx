@@ -682,15 +682,15 @@ export function CampaignMessagesTab({
   const waCount = useMemo(() => messages.filter((m) => (m.channel || "").toUpperCase() === "WHATSAPP").length, [messages]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3.5">
       {/* ── SAFETY / DRY RUN BANNER ── */}
       {/* ── VISIBLE SEND-MODE BANNER (TAB LEVEL) + ADMIN LIVE TOGGLE ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex-1">
           <CampaignSendModeBanner
             channel={channelFilter}
             config={sendModeData}
-            className="mb-0"
+            className="mb-0 py-2"
           />
         </div>
         {canManage && channelFilter !== "WHATSAPP" && sendModeData?.email && (
@@ -698,10 +698,10 @@ export function CampaignMessagesTab({
             type="button"
             disabled={toggleEmailLiveMutation.isPending}
             onClick={() => toggleEmailLiveMutation.mutate(Boolean(sendModeData.email.dryRun))}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all shrink-0 cursor-pointer disabled:opacity-50 ${
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all shrink-0 cursor-pointer disabled:opacity-50 ${
               sendModeData.email.dryRun
-                ? "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-xs"
-                : "bg-white hover:bg-slate-50 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700"
+                ? "bg-[#1E5643] hover:bg-[#164233] text-white border-[#1E5643] shadow-2xs"
+                : "bg-white hover:bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700"
             }`}
           >
             {toggleEmailLiveMutation.isPending
@@ -714,7 +714,7 @@ export function CampaignMessagesTab({
       </div>
 
       {bannerError && (
-        <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2">
+        <div className="px-3.5 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{bannerError}</span>
@@ -730,25 +730,25 @@ export function CampaignMessagesTab({
       )}
 
       {/* ── HEADER & ACTIONS ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 px-5 py-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs">
         <div>
-          <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Mail className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Mail className="w-4 h-4 text-[#1E5643] dark:text-emerald-400" />
             Campaign Broadcast Messages
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
             Compose and broadcast targeted emails or WhatsApp templates to opted-in leads.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 flex-wrap">
           {/* Channel Filter Pills */}
-          <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-xs font-semibold">
+          <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-full text-xs font-medium">
             <button
               onClick={() => setChannelFilter("ALL")}
-              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+              className={`px-3 py-1 rounded-full transition-all cursor-pointer ${
                 channelFilter === "ALL"
-                  ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs"
+                  ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-semibold shadow-2xs"
                   : "text-slate-500 hover:text-slate-700"
               }`}
             >
@@ -756,9 +756,9 @@ export function CampaignMessagesTab({
             </button>
             <button
               onClick={() => setChannelFilter("EMAIL")}
-              className={`px-3 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
+              className={`px-3 py-1 rounded-full transition-all flex items-center gap-1 cursor-pointer ${
                 channelFilter === "EMAIL"
-                  ? "bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs"
+                  ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-semibold shadow-2xs"
                   : "text-slate-500 hover:text-slate-700"
               }`}
             >
@@ -767,9 +767,9 @@ export function CampaignMessagesTab({
             </button>
             <button
               onClick={() => setChannelFilter("WHATSAPP")}
-              className={`px-3 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
+              className={`px-3 py-1 rounded-full transition-all flex items-center gap-1 cursor-pointer ${
                 channelFilter === "WHATSAPP"
-                  ? "bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-xs"
+                  ? "bg-white dark:bg-slate-700 text-[#1E5643] dark:text-emerald-400 font-semibold shadow-2xs"
                   : "text-slate-500 hover:text-slate-700"
               }`}
             >
@@ -781,9 +781,9 @@ export function CampaignMessagesTab({
           {canManage && (
             <button
               onClick={handleOpenCreate}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-[#0D231C] hover:bg-[#1E5643] text-white text-xs font-semibold rounded-full shadow-2xs transition-colors cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-3.5 h-3.5" />
               <span>New Message</span>
             </button>
           )}
@@ -792,8 +792,8 @@ export function CampaignMessagesTab({
 
       {/* ── PERMANENT INLINE WHATSAPP WARNING ── */}
       {channelFilter === "WHATSAPP" && (
-        <div className="p-4 rounded-xl border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 text-xs flex items-center gap-3 shadow-xs">
-          <Info className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+        <div className="px-4 py-2.5 rounded-xl border border-emerald-200 dark:border-emerald-700/80 bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 text-xs flex items-center gap-2.5">
+          <Info className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span className="font-medium">
             WhatsApp only delivers to leads who explicitly opted in. Template must be pre-approved in Twilio.
           </span>
@@ -802,14 +802,14 @@ export function CampaignMessagesTab({
 
       {/* ── MESSAGES LIST ── */}
       {isMessagesLoading ? (
-        <div className="p-12 text-center text-slate-400 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
-          <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-blue-500" />
+        <div className="p-10 text-center text-slate-400 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+          <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-[#1E5643]" />
           <span className="text-xs">Loading campaign messages...</span>
         </div>
       ) : filteredMessages.length === 0 ? (
-        <div className="p-12 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
-          <div className="w-12 h-12 rounded-full bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center mx-auto text-blue-600 dark:text-blue-400">
-            {channelFilter === "WHATSAPP" ? <MessageSquare className="w-6 h-6" /> : <Mail className="w-6 h-6" />}
+        <div className="p-10 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="w-11 h-11 rounded-full bg-emerald-50 dark:bg-emerald-950/60 flex items-center justify-center mx-auto text-[#1E5643] dark:text-emerald-400">
+            {channelFilter === "WHATSAPP" ? <MessageSquare className="w-5 h-5" /> : <Mail className="w-5 h-5" />}
           </div>
           <div className="space-y-1">
             <h4 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -822,15 +822,15 @@ export function CampaignMessagesTab({
           {canManage && (
             <button
               onClick={handleOpenCreate}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-[#0D231C] hover:bg-[#1E5643] text-white text-xs font-semibold rounded-full shadow-2xs transition-colors cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-3.5 h-3.5" />
               <span>Create First Message</span>
             </button>
           )}
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-2.5">
           {filteredMessages.map((msg) => {
             const stats = msg.stats || {
               total: 0,
@@ -846,43 +846,37 @@ export function CampaignMessagesTab({
             return (
               <div
                 key={msg.id}
-                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-all space-y-4"
+                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 px-4 py-3 shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 transition-all space-y-2.5"
               >
                 {/* Top Row */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-slate-900 dark:text-white text-sm">{msg.name}</span>
-                      {msg.channel === "WHATSAPP" ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                          <MessageSquare className="w-3 h-3" />
-                          WhatsApp
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                          <Mail className="w-3 h-3" />
-                          Email
-                        </span>
-                      )}
-                      {getStatusBadge(msg.status)}
-                    </div>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2">
+                  <div className="flex items-center gap-2 flex-wrap min-w-0">
+                    <span className="font-semibold text-slate-900 dark:text-white text-xs">{msg.name}</span>
                     {msg.channel === "WHATSAPP" ? (
-                      <p className="text-xs text-slate-600 dark:text-slate-300">
-                        <strong>Template SID:</strong> <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">{msg.templateSid || "N/A"}</span>
-                      </p>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                        <MessageSquare className="w-2.5 h-2.5" />
+                        WhatsApp
+                      </span>
                     ) : (
-                      <p className="text-xs text-slate-600 dark:text-slate-300">
-                        <strong>Subject:</strong> {msg.subject}
-                      </p>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                        <Mail className="w-2.5 h-2.5" />
+                        Email
+                      </span>
                     )}
+                    {getStatusBadge(msg.status)}
+                    <span className="text-[11px] text-slate-400 dark:text-slate-500 truncate max-w-md">
+                      {msg.channel === "WHATSAPP"
+                        ? `· SID: ${msg.templateSid || "N/A"}`
+                        : `· Subject: ${msg.subject}`}
+                    </span>
                   </div>
 
-                  <div className="text-[11px] text-slate-400 dark:text-slate-500 sm:text-right">
+                  <div className="text-[11px] text-slate-400 dark:text-slate-500 sm:text-right shrink-0">
                     {msg.sentAt ? (
                       <span>Sent {new Date(msg.sentAt).toLocaleString()}</span>
                     ) : msg.scheduledAt && msg.status === "SCHEDULED" ? (
-                      <span className="text-blue-600 dark:text-blue-400 font-semibold flex items-center gap-1 sm:justify-end">
-                        <Clock className="w-3.5 h-3.5" />
+                      <span className="text-[#1E5643] dark:text-emerald-400 font-medium flex items-center gap-1 sm:justify-end">
+                        <Clock className="w-3 h-3" />
                         Scheduled for {utcIsoToLocalDisplay(msg.scheduledAt)}
                       </span>
                     ) : (
@@ -893,65 +887,65 @@ export function CampaignMessagesTab({
 
                 {/* Stats Bar */}
                 {msg.channel === "WHATSAPP" ? (
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl text-center">
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Target</span>
-                      <span className="text-sm font-black text-slate-800 dark:text-slate-200">{stats.total}</span>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 px-3 py-1.5 bg-slate-50/80 dark:bg-slate-800/60 rounded-xl text-center">
+                    <div className="flex items-center justify-center gap-1.5 sm:block">
+                      <span className="text-[10px] uppercase font-medium text-slate-400 block">Total Target</span>
+                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 tabular-nums">{stats.total}</span>
                     </div>
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Sent</span>
-                      <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">{stats.sent}</span>
+                    <div className="flex items-center justify-center gap-1.5 sm:block">
+                      <span className="text-[10px] uppercase font-medium text-slate-400 block">Sent</span>
+                      <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">{stats.sent}</span>
                     </div>
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Delivered</span>
-                      <span className="text-sm font-black text-blue-600 dark:text-blue-400">
+                    <div className="flex items-center justify-center gap-1.5 sm:block">
+                      <span className="text-[10px] uppercase font-medium text-slate-400 block">Delivered</span>
+                      <span className="text-xs font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
                         {stats.delivered ?? 0} ({stats.deliveryRatePct ?? 0}%)
                       </span>
                     </div>
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Read</span>
-                      <span className="text-sm font-black text-indigo-600 dark:text-indigo-400">
+                    <div className="flex items-center justify-center gap-1.5 sm:block">
+                      <span className="text-[10px] uppercase font-medium text-slate-400 block">Read</span>
+                      <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
                         {stats.read ?? 0} ({stats.readRatePct ?? 0}%)
                       </span>
                     </div>
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Failed / Skipped</span>
-                      <span className="text-sm font-black text-slate-600 dark:text-slate-400">
+                    <div className="flex items-center justify-center gap-1.5 sm:block">
+                      <span className="text-[10px] uppercase font-medium text-slate-400 block">Failed / Skipped</span>
+                      <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 tabular-nums">
                         {stats.failed + stats.skipped}
                       </span>
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl text-center">
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Target</span>
-                      <span className="text-sm font-black text-slate-800 dark:text-slate-200">{stats.total}</span>
+                  <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 px-3 py-1.5 bg-slate-50/80 dark:bg-slate-800/60 rounded-xl text-center">
+                    <div className="flex items-center justify-center gap-1.5 sm:block">
+                      <span className="text-[10px] uppercase font-medium text-slate-400 block">Total Target</span>
+                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 tabular-nums">{stats.total}</span>
                     </div>
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Delivered / Sent</span>
-                      <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">
+                    <div className="flex items-center justify-center gap-1.5 sm:block">
+                      <span className="text-[10px] uppercase font-medium text-slate-400 block">Delivered / Sent</span>
+                      <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
                         {stats.delivered ? `${stats.delivered} / ${stats.sent}` : stats.sent}
                       </span>
                     </div>
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Opened</span>
-                      <span className="text-sm font-black text-blue-600 dark:text-blue-400">
+                    <div className="flex items-center justify-center gap-1.5 sm:block">
+                      <span className="text-[10px] uppercase font-medium text-slate-400 block">Opened</span>
+                      <span className="text-xs font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
                         {stats.opened} ({stats.openRatePct}%)
                       </span>
                     </div>
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Clicked</span>
-                      <span className="text-sm font-black text-purple-600 dark:text-purple-400">
+                    <div className="flex items-center justify-center gap-1.5 sm:block">
+                      <span className="text-[10px] uppercase font-medium text-slate-400 block">Clicked</span>
+                      <span className="text-xs font-semibold text-purple-600 dark:text-purple-400 tabular-nums">
                         {stats.clicked ?? 0} ({stats.clickRatePct ?? 0}%)
                       </span>
                     </div>
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Unsubscribed</span>
-                      <span className="text-sm font-black text-amber-600 dark:text-amber-400">{stats.unsubscribed}</span>
+                    <div className="flex items-center justify-center gap-1.5 sm:block">
+                      <span className="text-[10px] uppercase font-medium text-slate-400 block">Unsubscribed</span>
+                      <span className="text-xs font-semibold text-amber-600 dark:text-amber-400 tabular-nums">{stats.unsubscribed}</span>
                     </div>
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Failed / Skipped</span>
-                      <span className="text-sm font-black text-slate-600 dark:text-slate-400">
+                    <div className="flex items-center justify-center gap-1.5 sm:block">
+                      <span className="text-[10px] uppercase font-medium text-slate-400 block">Failed / Skipped</span>
+                      <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 tabular-nums">
                         {stats.failed + stats.skipped}
                       </span>
                     </div>
@@ -959,16 +953,16 @@ export function CampaignMessagesTab({
                 )}
 
                 {/* Bottom Actions */}
-                <div className="flex items-center justify-between gap-3 pt-1 flex-wrap">
-                  <div className="flex items-center gap-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <button
                       onClick={() => {
                         setPreviewMessage(msg);
                         setIsPreviewDrawerOpen(true);
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 cursor-pointer"
                     >
-                      <Users className="w-3.5 h-3.5 text-blue-500" />
+                      <Users className="w-3 h-3 text-[#1E5643]" />
                       <span>Audience Filter</span>
                     </button>
 
@@ -981,9 +975,9 @@ export function CampaignMessagesTab({
                           setRecipientStatusFilter("ALL");
                           setIsRecipientsDrawerOpen(true);
                         }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 cursor-pointer"
                       >
-                        <Eye className="w-3.5 h-3.5 text-emerald-500" />
+                        <Eye className="w-3 h-3 text-emerald-600" />
                         <span>View Recipients ({stats.total})</span>
                       </button>
                     )}
@@ -992,10 +986,10 @@ export function CampaignMessagesTab({
                       <button
                         type="button"
                         onClick={() => handleDuplicateMessage(msg)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 cursor-pointer"
                         title="Clone this broadcast with a new target audience"
                       >
-                        <Copy className="w-3.5 h-3.5 text-slate-500" />
+                        <Copy className="w-3 h-3 text-slate-500" />
                         <span>Duplicate</span>
                       </button>
                     )}
@@ -1781,14 +1775,14 @@ export function CampaignMessagesTab({
                     </div>
 
                     {modalAudiencePreview.sample.length > 0 && (
-                      <div className="max-h-32 overflow-y-auto text-[11px] border border-slate-100 dark:border-slate-800 rounded-lg">
-                        <table className="w-full text-left">
-                          <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500">
-                            <tr>
-                              <th className="p-1.5">Name</th>
-                              <th className="p-1.5">{formChannel === "WHATSAPP" ? "Phone (Masked)" : "Email"}</th>
-                              <th className="p-1.5">Score</th>
-                              <th className="p-1.5">Status</th>
+                      <div className="max-h-32 overflow-y-auto text-[11px] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="crm-table-head-row">
+                              <th className="crm-th py-2 px-2.5">Name</th>
+                              <th className="crm-th py-2 px-2.5">{formChannel === "WHATSAPP" ? "Phone (Masked)" : "Email"}</th>
+                              <th className="crm-th py-2 px-2.5">Score</th>
+                              <th className="crm-th py-2 px-2.5">Status</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -2096,14 +2090,14 @@ export function CampaignMessagesTab({
                       No leads match current audience filters.
                     </div>
                   ) : (
-                    <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden text-xs">
-                      <table className="w-full text-left">
-                        <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 text-[11px]">
-                          <tr>
-                            <th className="p-2.5">Name</th>
-                            <th className="p-2.5">{previewMessage.channel === "WHATSAPP" ? "Phone" : "Email"}</th>
-                            <th className="p-2.5">Company</th>
-                            <th className="p-2.5">Score</th>
+                    <div className="crm-table-card text-xs">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="crm-table-head-row">
+                            <th className="crm-th py-2.5 px-3">Name</th>
+                            <th className="crm-th py-2.5 px-3">{previewMessage.channel === "WHATSAPP" ? "Phone" : "Email"}</th>
+                            <th className="crm-th py-2.5 px-3">Company</th>
+                            <th className="crm-th py-2.5 px-3">Score</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -2233,26 +2227,26 @@ export function CampaignMessagesTab({
                 Loading recipient records...
               </div>
             ) : recipientsData && recipientsData.recipients.length > 0 ? (
-              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden text-xs">
-                <table className="w-full text-left">
-                  <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 text-[11px]">
-                    <tr>
-                      <th className="p-2.5">
+              <div className="crm-table-card text-xs">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="crm-table-head-row">
+                      <th className="crm-th py-2.5 px-3">
                         {selectedMessageForRecipients.channel === "WHATSAPP" ? "Phone / Recipient" : "Email"}
                       </th>
-                      <th className="p-2.5">Status</th>
-                      <th className="p-2.5">Sent At</th>
+                      <th className="crm-th py-2.5 px-3">Status</th>
+                      <th className="crm-th py-2.5 px-3">Sent At</th>
                       {selectedMessageForRecipients.channel === "WHATSAPP" ? (
                         <>
-                          <th className="p-2.5">Delivered</th>
-                          <th className="p-2.5">Read</th>
+                          <th className="crm-th py-2.5 px-3">Delivered</th>
+                          <th className="crm-th py-2.5 px-3">Read</th>
                         </>
                       ) : (
                         <>
-                          <th className="p-2.5">Delivered</th>
-                          <th className="p-2.5">Opened</th>
-                          <th className="p-2.5">Clicked</th>
-                          <th className="p-2.5">Unsubscribed</th>
+                          <th className="crm-th py-2.5 px-3">Delivered</th>
+                          <th className="crm-th py-2.5 px-3">Opened</th>
+                          <th className="crm-th py-2.5 px-3">Clicked</th>
+                          <th className="crm-th py-2.5 px-3">Unsubscribed</th>
                         </>
                       )}
                     </tr>

@@ -5,6 +5,7 @@
 
 import { Lead, sequelize } from '@nexus-crm/database';
 import { Op } from 'sequelize';
+import { checkSenderRuleStatus } from './intentFilter/senderContext';
 
 // Keep this list updated periodically — this is exactly what HubSpot's
 // "domain blocklist" feature does under the hood.
@@ -38,6 +39,13 @@ export async function spamRules(lead: Record<string, any>, meta?: Record<string,
   const emailDomain = lead.email?.split('@')[1]?.toLowerCase();
   if (emailDomain && DISPOSABLE_EMAIL_DOMAINS.has(emailDomain)) {
     return { isSpam: true, reason: 'disposable_email' };
+  }
+
+  if (lead.email) {
+    const ruleStatus = await checkSenderRuleStatus(lead.email);
+    if (ruleStatus.isBlocklisted) {
+      return { isSpam: true, reason: 'sender_blocklist' };
+    }
   }
 
   if (fullName && GIBBERISH_RE.test(fullName.replace(/\s/g, ''))) {

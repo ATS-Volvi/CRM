@@ -119,30 +119,32 @@ export default function OrderDetail() {
       </div>
 
       {/* Agreed Quote Line Items Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
-        <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-          <FileText className="w-5 h-5 text-indigo-400" />
-          Agreed Commercial Line Items
-        </h3>
+      <div className="crm-table-card">
+        <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
+          <FileText className="w-5 h-5 text-[#276A4B]" />
+          <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+            Agreed Commercial Line Items
+          </h3>
+        </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-slate-300">
-            <thead className="bg-slate-800/60 text-slate-400 text-xs uppercase font-medium">
-              <tr>
-                <th className="py-3 px-4">Item / Product</th>
-                <th className="py-3 px-4">Quantity</th>
-                <th className="py-3 px-4">Unit Price</th>
-                <th className="py-3 px-4">Total Amount</th>
+          <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300 border-collapse">
+            <thead>
+              <tr className="crm-table-head-row">
+                <th className="crm-th py-3 px-4">Item / Product</th>
+                <th className="crm-th py-3 px-4">Quantity</th>
+                <th className="crm-th py-3 px-4">Unit Price</th>
+                <th className="crm-th py-3 px-4">Total Amount</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {(quote?.QuoteLineItems || []).map((item: any) => (
-                <tr key={item.id} className="hover:bg-slate-800/30 transition">
-                  <td className="py-3 px-4 font-medium text-white">
+                <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition">
+                  <td className="py-3.5 px-4 font-medium text-slate-900 dark:text-white">
                     {item.customDescription || item.product?.name || "Commercial Deliverable"}
                   </td>
-                  <td className="py-3 px-4">{Number(item.quantity)}</td>
-                  <td className="py-3 px-4">₹{Number(item.unitPrice).toLocaleString()}</td>
-                  <td className="py-3 px-4 font-semibold text-emerald-400">
+                  <td className="py-3.5 px-4">{Number(item.quantity)}</td>
+                  <td className="py-3.5 px-4">₹{Number(item.unitPrice).toLocaleString()}</td>
+                  <td className="py-3.5 px-4 font-semibold text-emerald-700 dark:text-emerald-400">
                     ₹{Number(item.totalPrice || item.quantity * item.unitPrice).toLocaleString()}
                   </td>
                 </tr>

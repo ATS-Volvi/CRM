@@ -1,5 +1,5 @@
 import { sequelize } from "@nexus-crm/database";
-import { sendEmail, getBaseHtmlTemplate } from "./emailService";
+import { sendEmail, getBaseHtmlTemplate, isEmailSuppressed } from "./emailService";
 import { sendWhatsAppMessage } from "./whatsappService";
 import { processOpportunityEvent } from "./opportunityAutomationEngine";
 import PDFDocument from "pdfkit";
@@ -390,6 +390,20 @@ export async function deliverQuote(
   }
 
   const { channel, recipient, reason } = resolution;
+  if (channel === "EMAIL") {
+    const suppression = await isEmailSuppressed(recipient, (quote as any).deal?.leadId);
+    if (suppression.suppressed) {
+      await recordQuoteDeliveryEvent((quote as any).id, {
+        channel: "EMAIL",
+        recipient,
+        status: "FAILED",
+        notes: `Send aborted: recipient suppressed (${suppression.reason || "opt-out"})`
+      });
+      throw new Error(
+        `Cannot send quote: Recipient (${recipient}) has unsubscribed or email is suppressed (${suppression.reason || "opt-out"}).`
+      );
+    }
+  }
   const quoteNumber = (quote as any).quoteNumber || `QT-${(quote as any).id.slice(0, 6)}`;
   const totalAmount = Number((quote as any).totalAmount || 0);
   const formattedAmount = `SAR ${totalAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })}`;

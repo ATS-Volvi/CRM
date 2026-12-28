@@ -312,19 +312,19 @@ export default function SupportTickets() {
       </div>
 
       {/* Tickets Table */}
-      <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl overflow-hidden shadow-sm">
+      <div className="crm-table-card">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-surface-container-low border-b border-outline-variant">
-                <th className="px-6 py-4 text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">Ticket ID</th>
-                <th className="px-6 py-4 text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">Customer Account</th>
-                <th className="px-6 py-4 text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">Equipment / Asset</th>
-                <th className="px-6 py-4 text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">Category</th>
-                <th className="px-6 py-4 text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">Description</th>
-                <th className="px-6 py-4 text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">Status</th>
-                <th className="px-6 py-4 text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">Date Raised</th>
-                <th className="px-6 py-4 text-[11px] font-bold text-on-surface-variant uppercase tracking-wider text-right">Actions</th>
+              <tr className="crm-table-head-row">
+                <th className="crm-th py-3.5 px-5">Ticket ID</th>
+                <th className="crm-th py-3.5 px-5">Customer Account</th>
+                <th className="crm-th py-3.5 px-5">Equipment / Asset</th>
+                <th className="crm-th py-3.5 px-5">Category</th>
+                <th className="crm-th py-3.5 px-5">Description</th>
+                <th className="crm-th py-3.5 px-5">Status</th>
+                <th className="crm-th py-3.5 px-5">Date Raised</th>
+                <th className="crm-th py-3.5 px-5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant/40">

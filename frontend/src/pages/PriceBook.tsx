@@ -412,18 +412,18 @@ export default function PriceBook() {
         </div>
 
         {/* Data Table Section */}
-        <div className="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden shadow-sm">
+        <div className="crm-table-card">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
-              <thead className="bg-surface-container-low sticky top-0 border-b border-outline-variant">
-                <tr>
-                  <th className="px-6 py-4 text-[12px] font-semibold text-on-surface-variant uppercase tracking-wider">SKU / Line Item</th>
-                  <th className="px-6 py-4 text-[12px] font-semibold text-on-surface-variant uppercase tracking-wider">Category (Service Type)</th>
-                  <th className="px-6 py-4 text-[12px] font-semibold text-on-surface-variant uppercase tracking-wider">Estimated Rate</th>
-                  <th className="px-6 py-4 text-[12px] font-semibold text-on-surface-variant uppercase tracking-wider">Floor Rate</th>
-                  <th className="px-6 py-4 text-[12px] font-semibold text-on-surface-variant uppercase tracking-wider">Storefront</th>
-                  <th className="px-6 py-4 text-[12px] font-semibold text-on-surface-variant uppercase tracking-wider">UoM / Details</th>
-                  <th className="px-6 py-4 text-[12px] font-semibold text-on-surface-variant uppercase tracking-wider text-right">Actions</th>
+              <thead className="sticky top-0 z-10">
+                <tr className="crm-table-head-row">
+                  <th className="crm-th py-3.5 px-5">SKU / Line Item</th>
+                  <th className="crm-th py-3.5 px-5">Category (Service Type)</th>
+                  <th className="crm-th py-3.5 px-5">Estimated Rate</th>
+                  <th className="crm-th py-3.5 px-5">Floor Rate</th>
+                  <th className="crm-th py-3.5 px-5">Storefront</th>
+                  <th className="crm-th py-3.5 px-5">UoM / Details</th>
+                  <th className="crm-th py-3.5 px-5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="text-sm text-on-surface divide-y divide-outline-variant">

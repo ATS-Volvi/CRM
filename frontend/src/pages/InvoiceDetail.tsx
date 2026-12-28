@@ -241,11 +241,11 @@ export default function InvoiceDetail() {
         <div className="py-8">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b-2 border-primary/20">
-                <th className="py-3 text-xs font-bold text-primary uppercase tracking-wider">Item & Description</th>
-                <th className="py-3 text-xs font-bold text-primary uppercase tracking-wider text-center w-24">Qty</th>
-                <th className="py-3 text-xs font-bold text-primary uppercase tracking-wider text-right w-32">Unit Price</th>
-                <th className="py-3 text-xs font-bold text-primary uppercase tracking-wider text-right w-32">Total</th>
+              <tr className="crm-table-head-row">
+                <th className="crm-th py-3 px-4">Item & Description</th>
+                <th className="crm-th py-3 px-4 text-center w-24">Qty</th>
+                <th className="crm-th py-3 px-4 text-right w-32">Unit Price</th>
+                <th className="crm-th py-3 px-4 text-right w-32">Total</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -323,15 +323,15 @@ export default function InvoiceDetail() {
               )}
             </div>
           ) : (
-            <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+            <div className="crm-table-card">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200">
-                    <th className="px-4 py-3 font-bold text-slate-600 uppercase tracking-wider">Date</th>
-                    <th className="px-4 py-3 font-bold text-slate-600 uppercase tracking-wider">Method</th>
-                    <th className="px-4 py-3 font-bold text-slate-600 uppercase tracking-wider">Reference</th>
-                    <th className="px-4 py-3 font-bold text-slate-600 uppercase tracking-wider">Recorded By</th>
-                    <th className="px-4 py-3 font-bold text-slate-600 uppercase tracking-wider text-right">Amount</th>
+                  <tr className="crm-table-head-row">
+                    <th className="crm-th py-3 px-4">Date</th>
+                    <th className="crm-th py-3 px-4">Method</th>
+                    <th className="crm-th py-3 px-4">Reference</th>
+                    <th className="crm-th py-3 px-4">Recorded By</th>
+                    <th className="crm-th py-3 px-4 text-right">Amount</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">

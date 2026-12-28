@@ -311,16 +311,16 @@ export default function LineItems() {
       )}
 
       {/* Table Card Container */}
-      <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl overflow-hidden shadow-sm">
+      <div className="crm-table-card">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="border-b border-outline-variant bg-surface-container-low text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">
-              <th className="px-6 py-3.5">Service Item</th>
-              <th className="px-6 py-3.5">Service Type</th>
-              <th className="px-6 py-3.5">Unit</th>
-              <th className="px-6 py-3.5 text-center">Default Qty</th>
-              <th className="px-6 py-3.5 text-right">Price</th>
-              <th className="px-6 py-3.5 text-right"></th>
+            <tr className="crm-table-head-row">
+              <th className="crm-th py-3.5 px-5">Service Item</th>
+              <th className="crm-th py-3.5 px-5">Service Type</th>
+              <th className="crm-th py-3.5 px-5">Unit</th>
+              <th className="crm-th py-3.5 px-5 text-center">Default Qty</th>
+              <th className="crm-th py-3.5 px-5 text-right">Price</th>
+              <th className="crm-th py-3.5 px-5 text-right"></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-outline-variant/40 text-sm">

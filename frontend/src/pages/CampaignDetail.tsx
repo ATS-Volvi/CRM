@@ -3,7 +3,6 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
-  Megaphone,
   TrendingUp,
   BarChart2,
   Users,
@@ -65,16 +64,16 @@ import { formatMoney } from "../lib/formatMoney";
 function getStatusBadgeClass(status: string): string {
   switch ((status || "").toUpperCase()) {
     case "ACTIVE":
-      return "bg-emerald-50 text-emerald-800 border-emerald-200/80";
+      return "bg-[#C4F075] text-[#0D231C] border-[#B0DE62]";
     case "PAUSED":
-      return "bg-amber-50 text-amber-800 border-amber-200/80";
+      return "bg-amber-200 text-amber-950 border-amber-300";
     case "COMPLETED":
-      return "bg-blue-50 text-blue-800 border-blue-200/80";
+      return "bg-emerald-200 text-emerald-950 border-emerald-300";
     case "CANCELLED":
-      return "bg-rose-50 text-rose-800 border-rose-200/80";
+      return "bg-rose-200 text-rose-950 border-rose-300";
     case "DRAFT":
     default:
-      return "bg-white text-[#1E266D] border-white/80";
+      return "bg-[#C4F075] text-[#0D231C] border-[#B0DE62]";
   }
 }
 
@@ -316,20 +315,20 @@ export default function CampaignDetail() {
   ];
 
   return (
-    <div className="min-h-full bg-[#F4F6FA] dark:bg-slate-950">
+    <div className="min-h-full bg-[var(--crm-bg-page,#F4F6FA)] dark:bg-slate-950">
       <div className="p-6 md:p-8 space-y-5 max-w-7xl mx-auto">
       {/* ── 1. TOP BREADCRUMB & HERO BANNER ── */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
             <button
               onClick={() => navigate("/campaigns")}
-              className="inline-flex items-center gap-1.5 text-[#2B37A4] dark:text-blue-400 hover:underline font-semibold transition-colors cursor-pointer"
+              className="text-[#1E5643] dark:text-emerald-400 underline underline-offset-2 font-medium hover:text-[#0D231C] transition-colors cursor-pointer"
             >
-              <ArrowLeft className="w-3.5 h-3.5" /> Campaigns
+              Campaigns
             </button>
             <span className="text-slate-400">/</span>
-            <span className="font-campaign-code text-slate-700 dark:text-slate-200 font-medium">{campaign.code}</span>
+            <span className="font-medium text-slate-700 dark:text-slate-200">{campaign.code}</span>
           </div>
 
           <div className="flex items-center gap-2">
@@ -345,34 +344,33 @@ export default function CampaignDetail() {
                 refetchLeads();
                 refetchOpps();
               }}
-              className="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-[#2B37A4] hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
+              className="px-4 py-2 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 transition-colors cursor-pointer"
               title="Refresh Campaign Data"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
+              Refresh
             </button>
           </div>
         </div>
 
-        {/* Purple / Indigo Gradient Hero Card */}
-        <div className="rounded-2xl bg-gradient-to-r from-[#1E266D] via-[#2B2F8F] to-[#4A3BC7] text-white p-6 shadow-sm space-y-5">
+        {/* Deep Forest Hero Card */}
+        <div className="rounded-3xl bg-[#0D231C] text-white p-6 md:p-7 shadow-sm space-y-5">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
-              <Megaphone className="w-5 h-5 text-white/90 shrink-0" />
               <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
                 {campaign.name}
               </h1>
               <span
-                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase border ${getStatusBadgeClass(
+                className={`px-3 py-0.5 rounded-full text-[11px] font-semibold border ${getStatusBadgeClass(
                   campaign.status
                 )}`}
               >
-                {campaign.status}
+                {campaign.status ? campaign.status.charAt(0).toUpperCase() + campaign.status.slice(1).toLowerCase() : "Draft"}
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-indigo-100/85">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-white/75">
               <span>
-                code: <span className="font-campaign-code">{campaign.code}</span>
+                code: {campaign.code}
               </span>
               <span>·</span>
               <span>{campaign.channel}</span>
@@ -391,36 +389,36 @@ export default function CampaignDetail() {
           </div>
 
           {/* Quick Hero Financial Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-white/15">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
             <div>
-              <span className="text-[11px] font-medium text-indigo-100/80 block">
+              <span className="text-xs font-medium text-white/75 block">
                 Allocated budget
               </span>
-              <span className="text-lg sm:text-xl font-bold text-white mt-0.5 block tabular-nums">
+              <span className="text-xl font-bold text-white mt-1 block tabular-nums">
                 {formatMoney(budget, currency)}
               </span>
             </div>
             <div>
-              <span className="text-[11px] font-medium text-indigo-100/80 block">
+              <span className="text-xs font-medium text-white/75 block">
                 Actual spend
               </span>
-              <span className="text-lg sm:text-xl font-bold text-white mt-0.5 block tabular-nums">
+              <span className="text-xl font-bold text-white mt-1 block tabular-nums">
                 {formatMoney(actualSpend, currency)}
               </span>
             </div>
             <div>
-              <span className="text-[11px] font-medium text-indigo-100/80 block">
+              <span className="text-xs font-medium text-white/75 block">
                 Won revenue
               </span>
-              <span className="text-lg sm:text-xl font-bold text-white mt-0.5 block tabular-nums">
+              <span className="text-xl font-bold text-white mt-1 block tabular-nums">
                 {formatMoney(metrics.totalRevenue, currency)}
               </span>
             </div>
             <div>
-              <span className="text-[11px] font-medium text-indigo-100/80 block">
+              <span className="text-xs font-medium text-white/75 block">
                 Return (ROAS)
               </span>
-              <span className="text-lg sm:text-xl font-bold text-white mt-0.5 block tabular-nums">
+              <span className="text-xl font-bold text-white mt-1 block tabular-nums">
                 {metrics.roas !== null && metrics.roas !== undefined ? `${metrics.roas}x` : "—"}
               </span>
             </div>
@@ -428,18 +426,18 @@ export default function CampaignDetail() {
         </div>
       </div>
 
-      {/* ── 2. PILL TAB NAVIGATION BAR ── */}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* ── 2. WHITE CONTAINER PILL TAB BAR ── */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-2 flex flex-wrap items-center gap-1.5 shadow-2xs">
         {detailTabs.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap shadow-2xs ${
+              className={`px-4 py-1.5 rounded-full text-xs transition-all cursor-pointer whitespace-nowrap ${
                 isActive
-                  ? "bg-[#2B37A4] dark:bg-[#2F65F6] text-white border-[#2B37A4] dark:border-[#2F65F6]"
-                  : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  ? "bg-[#0D231C] text-white font-semibold"
+                  : "text-slate-700 dark:text-slate-300 font-medium hover:text-slate-900 hover:bg-slate-100/80 dark:hover:bg-slate-800"
               }`}
             >
               {tab.label}
@@ -451,52 +449,52 @@ export default function CampaignDetail() {
       {/* ── 3. TAB 1: OVERVIEW ── */}
       {activeTab === "overview" && (
         <div className="space-y-5">
-          {/* Top KPI Banner */}
+          {/* Top KPI Banner (Soft Mint / Sage Tiles) */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-4 shadow-2xs space-y-1">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <div className="bg-[#E5EDE8] dark:bg-emerald-950/30 rounded-2xl p-4 space-y-1.5">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
                 Total leads inbound
               </span>
               <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
                 {metrics.totalLeads}
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
+              <div className="text-xs text-slate-600 dark:text-slate-400">
                 {metrics.qualifiedLeads} qualified ({metrics.conversionRateLeadToQual}%)
               </div>
             </div>
 
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-4 shadow-2xs space-y-1">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <div className="bg-[#E5EDE8] dark:bg-emerald-950/30 rounded-2xl p-4 space-y-1.5">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
                 Opportunities created
               </span>
               <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
                 {metrics.totalOpportunities}
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
+              <div className="text-xs text-slate-600 dark:text-slate-400">
                 {metrics.wonDealsCount} won deals ({metrics.conversionRateOppToWon}%)
               </div>
             </div>
 
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-4 shadow-2xs space-y-1">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <div className="bg-[#E5EDE8] dark:bg-emerald-950/30 rounded-2xl p-4 space-y-1.5">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
                 Closed won revenue
               </span>
               <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
                 {formatMoney(metrics.totalRevenue, currency)}
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
+              <div className="text-xs text-slate-600 dark:text-slate-400">
                 {metrics.wonOrdersCount} confirmed purchase orders
               </div>
             </div>
 
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-4 shadow-2xs space-y-1">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <div className="bg-[#E5EDE8] dark:bg-emerald-950/30 rounded-2xl p-4 space-y-1.5">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
                 Marketing return (ROAS)
               </span>
               <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
                 {metrics.roas !== null && metrics.roas !== undefined ? `${metrics.roas}x` : "—"}
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
+              <div className="text-xs text-slate-600 dark:text-slate-400">
                 {metrics.roiPct !== null && metrics.roiPct !== undefined
                   ? `${metrics.roiPct > 0 ? "+" : ""}${metrics.roiPct}% ROI`
                   : "Spend basis required"}
@@ -509,7 +507,7 @@ export default function CampaignDetail() {
             {/* Left 7 Columns: Core Specifications & Details */}
             <div className="lg:col-span-7 space-y-5">
               {/* Campaign Profile Card */}
-              <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-5 shadow-2xs space-y-4">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-2xs space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                     Campaign specification
@@ -521,78 +519,78 @@ export default function CampaignDetail() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                   <div>
-                    <span className="block text-[11px] font-medium text-slate-400 dark:text-slate-500 mb-0.5">
+                    <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
                       Campaign name
                     </span>
-                    <span className="font-bold text-slate-900 dark:text-white text-sm">
+                    <span className="font-semibold text-slate-900 dark:text-white">
                       {campaign.name}
                     </span>
                   </div>
 
                   <div>
-                    <span className="block text-[11px] font-medium text-slate-400 dark:text-slate-500 mb-0.5">
+                    <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
                       Unique code
                     </span>
-                    <span className="font-campaign-code font-bold text-slate-900 dark:text-slate-100">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
                       {campaign.code}
                     </span>
                   </div>
 
                   <div>
-                    <span className="block text-[11px] font-medium text-slate-400 dark:text-slate-500 mb-0.5">
+                    <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
                       Acquisition channel
                     </span>
-                    <span className="font-bold text-slate-900 dark:text-slate-100">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
                       {campaign.channel}
                     </span>
                   </div>
 
                   <div>
-                    <span className="block text-[11px] font-medium text-slate-400 dark:text-slate-500 mb-0.5">
+                    <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
                       Platform / media
                     </span>
-                    <span className="font-bold text-slate-900 dark:text-slate-100">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
                       {campaign.platform || "Direct"}
                     </span>
                   </div>
 
                   <div>
-                    <span className="block text-[11px] font-medium text-slate-400 dark:text-slate-500 mb-0.5">
+                    <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
                       Target audience
                     </span>
-                    <span className="font-bold text-slate-900 dark:text-slate-100">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
                       {campaign.targetAudience || "General Commercial Audience"}
                     </span>
                   </div>
 
                   <div>
-                    <span className="block text-[11px] font-medium text-slate-400 dark:text-slate-500 mb-0.5">
+                    <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
                       Primary objective
                     </span>
-                    <span className="font-bold text-slate-900 dark:text-slate-100">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
                       {campaign.objective || "Lead Generation & Direct Acquisition"}
                     </span>
                   </div>
 
                   <div>
-                    <span className="block text-[11px] font-medium text-slate-400 dark:text-slate-500 mb-0.5">
+                    <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
                       Campaign owner
                     </span>
-                    <span className="font-bold text-slate-900 dark:text-slate-100">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
                       {(campaign as any).owner?.name || "Unassigned"}
                     </span>
                     {(campaign as any).owner?.email && (
-                      <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                         {(campaign as any).owner?.email}
                       </span>
                     )}
                   </div>
 
                   <div>
-                    <span className="block text-[11px] font-medium text-slate-400 dark:text-slate-500 mb-0.5">
+                    <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
                       Created date
                     </span>
-                    <span className="font-bold text-slate-900 dark:text-slate-100">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
                       {campaign.createdAt
                         ? new Date(campaign.createdAt).toLocaleDateString(undefined, {
                             year: "numeric",
@@ -606,7 +604,7 @@ export default function CampaignDetail() {
               </div>
 
               {/* Description & Scope Card */}
-              <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-5 shadow-2xs space-y-2.5">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-2xs space-y-2.5">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Strategic scope & description
                 </h3>
@@ -619,7 +617,7 @@ export default function CampaignDetail() {
             {/* Right 5 Columns: Budget & Schedule Bento */}
             <div className="lg:col-span-5 space-y-5">
               {/* Financial & Budget Card */}
-              <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-5 shadow-2xs space-y-4">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-2xs space-y-4">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Commercial budget & spend
                 </h3>
@@ -629,7 +627,7 @@ export default function CampaignDetail() {
                     <span className="font-medium text-slate-500 dark:text-slate-400">
                       Allocated Budget:
                     </span>
-                    <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                    <span className="font-semibold text-slate-900 dark:text-white tabular-nums">
                       {formatMoney(budget, currency)}
                     </span>
                   </div>
@@ -638,7 +636,7 @@ export default function CampaignDetail() {
                     <span className="font-medium text-slate-500 dark:text-slate-400">
                       Actual Spend:
                     </span>
-                    <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                    <span className="font-semibold text-slate-900 dark:text-white tabular-nums">
                       {formatMoney(actualSpend, currency)}
                     </span>
                   </div>
@@ -650,7 +648,7 @@ export default function CampaignDetail() {
                       <span className="font-medium text-slate-500 dark:text-slate-400">
                         Budget Utilized:
                       </span>
-                      <span className="font-bold text-[#2B37A4] dark:text-blue-400 tabular-nums">
+                      <span className="font-semibold text-[#1E5643] dark:text-emerald-400 tabular-nums">
                         {budgetUtilizedPct}%
                       </span>
                     </div>
@@ -661,7 +659,7 @@ export default function CampaignDetail() {
                             ? "bg-rose-500"
                             : budgetUtilizedPct > 75
                             ? "bg-amber-500"
-                            : "bg-[#2B37A4]"
+                            : "bg-[#1E5643]"
                         }`}
                         style={{ width: `${Math.min(100, budgetUtilizedPct)}%` }}
                       />
@@ -671,7 +669,7 @@ export default function CampaignDetail() {
               </div>
 
               {/* Schedule & Duration Card */}
-              <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-5 shadow-2xs space-y-4">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-2xs space-y-4">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Campaign schedule
                 </h3>
@@ -681,7 +679,7 @@ export default function CampaignDetail() {
                     <span className="font-medium text-slate-500 dark:text-slate-400">
                       Start Date:
                     </span>
-                    <span className="font-bold text-slate-900 dark:text-slate-100">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
                       {campaign.startDate
                         ? new Date(campaign.startDate).toLocaleDateString()
                         : "Not specified"}
@@ -692,7 +690,7 @@ export default function CampaignDetail() {
                     <span className="font-medium text-slate-500 dark:text-slate-400">
                       End Date:
                     </span>
-                    <span className="font-bold text-slate-900 dark:text-slate-100">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
                       {campaign.endDate
                         ? new Date(campaign.endDate).toLocaleDateString()
                         : "Ongoing / Open"}
@@ -703,7 +701,7 @@ export default function CampaignDetail() {
                     <span className="font-medium text-slate-500 dark:text-slate-400">
                       Operating Currency:
                     </span>
-                    <span className="font-bold text-slate-900 dark:text-slate-100 font-mono">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
                       {currency}
                     </span>
                   </div>
@@ -1124,15 +1122,15 @@ export default function CampaignDetail() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/50 text-[10px] uppercase font-bold tracking-wider text-slate-500">
-                    <th className="py-3 px-4">Lead / Customer</th>
-                    <th className="py-3 px-4">Company</th>
-                    <th className="py-3 px-4">Contact</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4">Assigned Rep</th>
-                    <th className="py-3 px-4">Attributed Ad</th>
-                    <th className="py-3 px-4">Created Date</th>
-                    <th className="py-3 px-4 text-right">Action</th>
+                  <tr className="crm-table-head-row">
+                    <th className="crm-th py-3 px-4">Lead / Customer</th>
+                    <th className="crm-th py-3 px-4">Company</th>
+                    <th className="crm-th py-3 px-4">Contact</th>
+                    <th className="crm-th py-3 px-4">Status</th>
+                    <th className="crm-th py-3 px-4">Assigned Rep</th>
+                    <th className="crm-th py-3 px-4">Attributed Ad</th>
+                    <th className="crm-th py-3 px-4">Created Date</th>
+                    <th className="crm-th py-3 px-4 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
@@ -1212,10 +1210,10 @@ export default function CampaignDetail() {
       {/* ── 6. TAB 4: OPPORTUNITIES ── */}
       {activeTab === "opportunities" && (
         <div className="space-y-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden">
+          <div className="crm-table-card">
             <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <div>
-                <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Attributed Opportunities & Deals ({opportunities.length})
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -1227,14 +1225,14 @@ export default function CampaignDetail() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/50 text-[10px] uppercase font-bold tracking-wider text-slate-500">
-                    <th className="py-3 px-4">Opportunity Name</th>
-                    <th className="py-3 px-4">Account / Client</th>
-                    <th className="py-3 px-4">Deal Amount</th>
-                    <th className="py-3 px-4">Stage / Status</th>
-                    <th className="py-3 px-4">Creative / Ad</th>
-                    <th className="py-3 px-4">Created Date</th>
-                    <th className="py-3 px-4 text-right">Action</th>
+                  <tr className="crm-table-head-row">
+                    <th className="crm-th py-3 px-4">Opportunity Name</th>
+                    <th className="crm-th py-3 px-4">Account / Client</th>
+                    <th className="crm-th py-3 px-4">Deal Amount</th>
+                    <th className="crm-th py-3 px-4">Stage / Status</th>
+                    <th className="crm-th py-3 px-4">Creative / Ad</th>
+                    <th className="crm-th py-3 px-4">Created Date</th>
+                    <th className="crm-th py-3 px-4 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
@@ -1306,10 +1304,10 @@ export default function CampaignDetail() {
       {/* ── 7. TAB 5: ADS & CREATIVES ── */}
       {activeTab === "ads" && (
         <div className="space-y-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden">
+          <div className="crm-table-card">
             <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Tracked Creatives & Ads ({ads.length})
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -1323,7 +1321,7 @@ export default function CampaignDetail() {
                   setSelectedAd(null);
                   setIsAdModalOpen(true);
                 }}
-                className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 active:scale-98 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-md shadow-blue-500/20 transition-all cursor-pointer whitespace-nowrap self-start sm:self-auto"
+                className="px-3.5 py-1.5 bg-[#276A4B] hover:bg-[#1E533B] active:scale-98 text-white font-semibold rounded-xl text-xs flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer whitespace-nowrap self-start sm:self-auto"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add Ad</span>
@@ -1333,14 +1331,14 @@ export default function CampaignDetail() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/50 text-[10px] uppercase font-bold tracking-wider text-slate-500">
-                    <th className="py-3 px-4">Ad / Creative Name</th>
-                    <th className="py-3 px-4">External Ad ID</th>
-                    <th className="py-3 px-4">Platform</th>
-                    <th className="py-3 px-4">Creative Type</th>
-                    <th className="py-3 px-4">Status</th>
+                  <tr className="crm-table-head-row">
+                    <th className="crm-th py-3 px-4">Ad / Creative Name</th>
+                    <th className="crm-th py-3 px-4">External Ad ID</th>
+                    <th className="crm-th py-3 px-4">Platform</th>
+                    <th className="crm-th py-3 px-4">Creative Type</th>
+                    <th className="crm-th py-3 px-4">Status</th>
                     <th
-                      className="py-3 px-4 cursor-pointer hover:bg-slate-100/80 dark:hover:bg-slate-800/80 transition-colors select-none"
+                      className="crm-th py-3 px-4 cursor-pointer hover:bg-slate-100/80 dark:hover:bg-slate-800/80 transition-colors select-none"
                       onClick={() => {
                         if (adSortField === "leads") {
                           setAdSortDirection(adSortDirection === "desc" ? "asc" : "desc");
@@ -1351,17 +1349,17 @@ export default function CampaignDetail() {
                       }}
                       title="Sort by Leads"
                     >
-                      <div className="flex items-center gap-1 font-bold text-slate-700 dark:text-slate-200">
+                      <div className="flex items-center gap-1 font-medium text-slate-700 dark:text-slate-200">
                         <span>Leads</span>
-                        <ArrowUpDown className={`w-3 h-3 ${adSortField === "leads" ? "text-blue-600 dark:text-blue-400" : "text-slate-400"}`} />
+                        <ArrowUpDown className={`w-3 h-3 ${adSortField === "leads" ? "text-[#276A4B]" : "text-slate-400"}`} />
                       </div>
                     </th>
-                    <th className="py-3 px-4">Qualified</th>
-                    <th className="py-3 px-4">Opps</th>
-                    <th className="py-3 px-4">Won</th>
-                    <th className="py-3 px-4">Revenue</th>
-                    <th className="py-3 px-4">Created Date</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
+                    <th className="crm-th py-3 px-4">Qualified</th>
+                    <th className="crm-th py-3 px-4">Opps</th>
+                    <th className="crm-th py-3 px-4">Won</th>
+                    <th className="crm-th py-3 px-4">Revenue</th>
+                    <th className="crm-th py-3 px-4">Created Date</th>
+                    <th className="crm-th py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">

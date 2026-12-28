@@ -934,17 +934,17 @@ export default function AssignmentRules() {
                 No lead assignment audit records logged yet.
               </div>
             ) : (
-              <div className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-2xs">
+              <div className="crm-table-card">
                 <table className="w-full text-left border-collapse">
-                  <thead className="bg-slate-50 border-b border-slate-200/80 text-[11px] font-black uppercase text-slate-400 tracking-wider">
-                    <tr>
-                      <th className="p-4">Timestamp</th>
-                      <th className="p-4">Lead & Company</th>
-                      <th className="p-4">Priority Score</th>
-                      <th className="p-4">Assigned Representative</th>
-                      <th className="p-4">Assignment Type</th>
-                      <th className="p-4">Human-Readable Explanation Reason</th>
-                      <th className="p-4 text-right">Details</th>
+                  <thead>
+                    <tr className="crm-table-head-row">
+                      <th className="crm-th py-3.5 px-4">Timestamp</th>
+                      <th className="crm-th py-3.5 px-4">Lead & Company</th>
+                      <th className="crm-th py-3.5 px-4">Priority Score</th>
+                      <th className="crm-th py-3.5 px-4">Assigned Representative</th>
+                      <th className="crm-th py-3.5 px-4">Assignment Type</th>
+                      <th className="crm-th py-3.5 px-4">Human-Readable Explanation Reason</th>
+                      <th className="crm-th py-3.5 px-4 text-right">Details</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs font-medium text-slate-700">

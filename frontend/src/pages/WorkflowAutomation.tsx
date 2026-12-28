@@ -179,16 +179,16 @@ export default function WorkflowAutomation() {
             <span className="text-xs text-slate-400 font-semibold">Engine Status: ● Operational</span>
           </div>
 
-          <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden shadow-xs">
+          <div className="crm-table-card">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-[11px] font-extrabold uppercase text-slate-500 tracking-wider">
-                  <th className="p-4">Rule Name</th>
-                  <th className="p-4">Trigger & Condition</th>
-                  <th className="p-4">Automated Actions</th>
-                  <th className="p-4">SLA Target</th>
-                  <th className="p-4">Status</th>
-                  <th className="p-4 text-right">Actions</th>
+                <tr className="crm-table-head-row">
+                  <th className="crm-th py-3.5 px-4">Rule Name</th>
+                  <th className="crm-th py-3.5 px-4">Trigger & Condition</th>
+                  <th className="crm-th py-3.5 px-4">Automated Actions</th>
+                  <th className="crm-th py-3.5 px-4">SLA Target</th>
+                  <th className="crm-th py-3.5 px-4">Status</th>
+                  <th className="crm-th py-3.5 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-700 text-xs">

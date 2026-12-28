@@ -278,15 +278,15 @@ export function LeadBoard({ searchQuery = "", onSearchChange }: LeadBoardProps) 
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs border-collapse">
                       <thead>
-                        <tr className="border-b border-slate-200/60 bg-white text-[10px] uppercase font-black text-slate-400 tracking-wider">
-                          <th className="py-2.5 px-4 w-72">Company & Contact</th>
-                          <th className="py-2.5 px-4 w-28">Priority</th>
-                          <th className="py-2.5 px-4 w-32">Status</th>
-                          <th className="py-2.5 px-4 w-36">Next Action</th>
-                          <th className="py-2.5 px-4 w-44">Assigned Rep</th>
-                          <th className="py-2.5 px-4 w-32 text-right">Expected Value</th>
-                          <th className="py-2.5 px-4 w-44">Contact Email</th>
-                          <th className="py-2.5 px-4 w-28">Source</th>
+                        <tr className="crm-table-head-row">
+                          <th className="crm-th py-3 px-4 w-72">Company & Contact</th>
+                          <th className="crm-th py-3 px-4 w-28">Priority</th>
+                          <th className="crm-th py-3 px-4 w-32">Status</th>
+                          <th className="crm-th py-3 px-4 w-36">Next Action</th>
+                          <th className="crm-th py-3 px-4 w-44">Assigned Rep</th>
+                          <th className="crm-th py-3 px-4 w-32 text-right">Expected Value</th>
+                          <th className="crm-th py-3 px-4 w-44">Contact Email</th>
+                          <th className="crm-th py-3 px-4 w-28">Source</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">

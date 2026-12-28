@@ -747,13 +747,13 @@ export function LatestQuotesWidget({
       onRemove={onRemove}
     >
       <div className="overflow-x-auto">
-        <table className="w-full text-xs">
+        <table className="w-full text-xs border-collapse">
           <thead>
-            <tr className="border-b border-slate-100">
-              <th className="text-left py-1.5 px-2 font-bold text-slate-400 uppercase">Quote #</th>
-              <th className="text-left py-1.5 px-2 font-bold text-slate-400 uppercase">Deal</th>
-              <th className="text-left py-1.5 px-2 font-bold text-slate-400 uppercase">Amount</th>
-              <th className="text-left py-1.5 px-2 font-bold text-slate-400 uppercase">Status</th>
+            <tr className="crm-table-head-row">
+              <th className="crm-th text-left py-2 px-2.5">Quote #</th>
+              <th className="crm-th text-left py-2 px-2.5">Deal</th>
+              <th className="crm-th text-left py-2 px-2.5">Amount</th>
+              <th className="crm-th text-left py-2 px-2.5">Status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">

@@ -3222,8 +3222,14 @@ export class SiteFacility extends Model {
   public id!: string;
   public serviceType!: string;
   public name!: string;
+  public area!: string | null;
+  public region!: string | null;
+  public nearestSiteLocationId!: string | null;
+  public mapLinkOrCoordinates!: string | null;
+  public notes!: string | null;
   public lat!: number;
   public lng!: number;
+  public sortOrder!: number;
   public isActive!: boolean;
   public createdAt!: Date;
   public updatedAt!: Date;
@@ -3234,8 +3240,14 @@ SiteFacility.init(
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     serviceType: { type: DataTypes.STRING, allowNull: false },
     name: { type: DataTypes.STRING, allowNull: false },
+    area: { type: DataTypes.STRING, allowNull: true },
+    region: { type: DataTypes.STRING, allowNull: true },
+    nearestSiteLocationId: { type: DataTypes.UUID, allowNull: true },
+    mapLinkOrCoordinates: { type: DataTypes.TEXT, allowNull: true },
+    notes: { type: DataTypes.TEXT, allowNull: true },
     lat: { type: DataTypes.FLOAT, allowNull: false },
     lng: { type: DataTypes.FLOAT, allowNull: false },
+    sortOrder: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
     isActive: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
   },
   { sequelize, modelName: "SiteFacility", tableName: "SiteFacilities" }

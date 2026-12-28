@@ -807,13 +807,6 @@ router.get("/exports/leads", authMiddleware, exportLeads);
 router.get("/exports/quotes", authMiddleware, exportQuotes);
 router.get("/exports/purchase-orders", authMiddleware, exportPurchaseOrders);
 
-// Activity/Task routes
-router.get("/leads/:leadId/activities", getLeadActivities);
-router.post("/leads/:leadId/activities", createActivity);
-router.put("/activities/:id/pin", togglePinActivity);
-router.put("/activities/:id/complete", authMiddleware, completeTask);
-router.get("/activities/overdue", authMiddleware, getOverdueTasks);
-
 // ==========================================
 // MASTER DATA
 // ==========================================
@@ -1166,8 +1159,10 @@ import {
   getSiteManagers,
   createSiteBase,
   updateSiteBase,
+  listSiteFacilities,
   createSiteFacility,
   updateSiteFacility,
+  deleteSiteFacility,
   listSiteInspections,
   getSiteInspectionById,
   saveSiteInspectionDraft,
@@ -1233,8 +1228,10 @@ router.post("/site-inspections/bulk-assign", authMiddleware, bulkAssignSiteInspe
 router.post("/site-bases", authMiddleware, requireInspectionApprover, createSiteBase);
 router.put("/site-bases/:id", authMiddleware, requireInspectionApprover, updateSiteBase);
 
+router.get("/site-facilities", authMiddleware, listSiteFacilities);
 router.post("/site-facilities", authMiddleware, requireInspectionApprover, createSiteFacility);
 router.put("/site-facilities/:id", authMiddleware, requireInspectionApprover, updateSiteFacility);
+router.delete("/site-facilities/:id", authMiddleware, requireInspectionApprover, deleteSiteFacility);
 
 router.get("/site-inspections", authMiddleware, listSiteInspections);
 router.post("/site-inspections/optimize-route", authMiddleware, optimizeSiteInspectionRouteHandler);

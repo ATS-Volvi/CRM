@@ -151,23 +151,20 @@ export function CopyTrackedLinkMenu({
       )}
 
       {/* Main Trigger Button */}
-      <div className="inline-flex rounded-xl shadow-2xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+      <div className="inline-flex rounded-full bg-[#C4F075] border border-[#B0DE62] shadow-2xs">
         <button
           type="button"
           onClick={() => handleCopy(selectedChannel, currentUrl)}
-          className="px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-700/50 rounded-l-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+          className="px-4 py-2 text-xs font-semibold text-[#0D231C] hover:bg-[#B4E460] rounded-l-full transition-colors flex items-center gap-1.5 cursor-pointer"
           title={`Quick copy tracked link for ${selectedChannel}`}
         >
           {copiedChannel === selectedChannel ? (
             <>
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-              <span className="text-emerald-600 dark:text-emerald-400 font-bold">Copied!</span>
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#0D231C]" />
+              <span className="font-semibold">Copied!</span>
             </>
           ) : (
-            <>
-              <Link2 className="w-3.5 h-3.5 text-blue-500" />
-              <span>Copy tracked link</span>
-            </>
+            <span>Copy tracked link</span>
           )}
         </button>
 
@@ -176,7 +173,7 @@ export function CopyTrackedLinkMenu({
           aria-haspopup="menu"
           aria-expanded={isOpen}
           onClick={() => setIsOpen((prev) => !prev)}
-          className="px-2 py-2 border-l border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50 rounded-r-xl transition-colors cursor-pointer"
+          className="px-2.5 py-2 border-l border-[#0D231C]/15 text-[#0D231C] hover:bg-[#B4E460] rounded-r-full transition-colors cursor-pointer"
           title="Choose channel for tracked link"
         >
           <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`} />

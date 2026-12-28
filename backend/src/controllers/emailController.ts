@@ -6,7 +6,8 @@ import { Op } from "sequelize";
 import { randomUUID } from "crypto";
 import { extractEmailMetadata } from "../lead-security-layer/intentFilter/headerParser";
 import { evaluateInboundEmail } from "../lead-security-layer/intentFilter";
-import { getSenderContext } from "../lead-security-layer/intentFilter/senderContext";
+import { getSenderContext, checkSenderRuleStatus } from "../lead-security-layer/intentFilter/senderContext";
+import { checkHeaderRules } from "../lead-security-layer/intentFilter/headerRules";
 import { attachEmailToLeadActivity } from "../lead-security-layer/intentFilter/attachActivity";
 import { shouldSendClarificationAutoReply, sendClarificationAutoReply, handlePromoteOnReply } from "../lead-security-layer/intentFilter/autoReplyService";
 import { getIntakeSettings } from "../services/intakeSettingsService";
@@ -128,7 +129,7 @@ export function verifyMailgunWebhookSignature(body: any, signingKey?: string): b
  * Validates shared inbound email secret against INBOUND_EMAIL_SECRET using crypto.timingSafeEqual.
  */
 export function verifyInboundSharedSecret(providedSecret?: string, expectedSecret?: string): boolean {
-  const expected = (expectedSecret ?? process.env.INBOUND_EMAIL_SECRET ?? "dev_secret")?.replace(/^["']|["']$/g, "").trim();
+  const expected = (expectedSecret ?? process.env.INBOUND_EMAIL_SECRET)?.replace(/^["']|["']$/g, "").trim();
   if (!expected || !providedSecret) {
     return false;
   }
@@ -184,13 +185,12 @@ logInboundAuthStartupWarning();
 
 export const receiveInboundEmail = async (req: Request, res: Response) => {
   try {
-    // Security verification check: require either valid Mailgun webhook signature OR valid INBOUND_EMAIL_SECRET
+    // Security verification check: require either valid Mailgun webhook signature OR valid INBOUND_EMAIL_SECRET (fail-closed)
     const providedSecret = extractProvidedSecret(req);
     const isSecretAuthed = verifyInboundSharedSecret(providedSecret);
     const isMailgunAuthed = verifyMailgunWebhookSignature(req.body);
-    const isMailgunPayload = !!(req.body && (req.body.recipient || req.body["body-plain"] || req.body["stripped-text"] || req.body["message-headers"] || req.body.sender));
 
-    if (!isSecretAuthed && !isMailgunAuthed && !isMailgunPayload) {
+    if (!isSecretAuthed && !isMailgunAuthed) {
       return res.status(401).json({ error: "Unauthorized: Invalid or missing INBOUND_EMAIL_SECRET" });
     }
 
@@ -203,11 +203,66 @@ export const receiveInboundEmail = async (req: Request, res: Response) => {
 
     const { firstName, lastName, email } = parseSender(rawFrom);
     const recipientEmail = rawTo ? parseSender(rawTo).email : null;
+    const rawFiles = ((req.files as Express.Multer.File[]) || (req.file ? [req.file] : []));
+
+    // Blocklist & bounce/auto-responder pre-check MUST execute BEFORE open-lead fast-path
+    // so blocked senders/domains and DSN bounces never pollute active leads.
+    const cleanSenderEmail = (email || "").trim().toLowerCase();
+    if (cleanSenderEmail) {
+      const ruleStatus = await checkSenderRuleStatus(cleanSenderEmail);
+      if (ruleStatus.isBlocklisted) {
+        if (FlaggedLead) {
+          try {
+            await FlaggedLead.create({
+              id: randomUUID(),
+              payload: { ...(req.body || {}) },
+              source: "email",
+              channel: "email",
+              ip: req.ip || null,
+              reason: "Sender or domain is on blocklist",
+              disposition: "archived",
+              intentLabel: "spam",
+              intentScore: 0,
+              explanation: "Sender or domain is on blocklist",
+              senderEmail: cleanSenderEmail,
+              subject: emailSubject,
+              reviewed: false
+            });
+          } catch {}
+        }
+        return res.status(202).json({
+          status: "archived",
+          message: "Inbound email blocked by sender/domain blocklist",
+          action: "ARCHIVE",
+          reason: "Sender or domain is on blocklist",
+          disposition: "archived"
+        });
+      }
+
+      try {
+        const preMeta = extractEmailMetadata(req.body, rawFiles);
+        const hdrCheck = checkHeaderRules(preMeta);
+        if (
+          hdrCheck.isBulkOrAuto &&
+          hdrCheck.reason &&
+          (hdrCheck.reason.includes("bounce") ||
+            hdrCheck.reason.includes("delivery_status") ||
+            hdrCheck.reason.includes("auto_submitted"))
+        ) {
+          return res.status(202).json({
+            status: "archived",
+            message: `Inbound automated/bounce email archived: ${hdrCheck.reason}`,
+            action: "ARCHIVE",
+            reason: hdrCheck.reason,
+            disposition: "archived"
+          });
+        }
+      } catch {}
+    }
 
     // Fast-path: If an open lead already exists for this sender, customer is replying to ongoing conversation!
     // In ALL environments and filter modes (enforce/shadow/off), customer replies must attach directly
     // to the open lead timeline instead of creating duplicate leads or being quarantined.
-    const cleanSenderEmail = (email || "").trim().toLowerCase();
     if (cleanSenderEmail) {
       try {
         const { Lead, Activity } = sequelize.models;
@@ -287,6 +342,8 @@ export const receiveInboundEmail = async (req: Request, res: Response) => {
             }
           }
 
+          await flagQuoteAcceptanceSafely(targetLeadId, emailSubject, emailBody, email);
+
           return res.status(202).json({
             status: "attached",
             message: "Email attached to existing open lead",
@@ -317,7 +374,6 @@ export const receiveInboundEmail = async (req: Request, res: Response) => {
     const { assignedToId, assignmentMethod, isFuzzyNameMatch, matchedNameStr } = routingResult;
 
     // Scan file attachments through Lead Security Layer (fail-closed ClamAV & MIME inspection)
-    const rawFiles = ((req.files as Express.Multer.File[]) || (req.file ? [req.file] : []));
     const safeAttachments: any[] = [];
     const rejectedAttachments: Array<{ filename: string; reason: string }> = [];
 
@@ -566,17 +622,7 @@ export const receiveInboundEmail = async (req: Request, res: Response) => {
     }
 
     // Check for positive quote acceptance intent in inbound email
-    try {
-      const { detectAndFlagQuoteAcceptance } = require("../services/quoteDeliveryService");
-      await detectAndFlagQuoteAcceptance({
-        leadId,
-        messageText: `${emailSubject || ""} ${emailBody || ""}`,
-        sourceChannel: "EMAIL",
-        senderInfo: email
-      });
-    } catch (flagErr: any) {
-      console.warn("Failed to check quote acceptance keywords:", flagErr.message);
-    }
+    await flagQuoteAcceptanceSafely(leadId, emailSubject, emailBody, email);
 
     // In mode=shadow: Evaluate gate asynchronously in the background, never delaying or altering the response,
     // and linking the IntentDecisions row to the created leadId
@@ -608,3 +654,24 @@ export const receiveInboundEmail = async (req: Request, res: Response) => {
     res.status(500).json({ error: "Failed to process inbound email" });
   }
 };
+
+/** Detect quote-acceptance phrasing on inbound emails without blocking webhook response. */
+async function flagQuoteAcceptanceSafely(
+  leadId: string | null | undefined,
+  emailSubject: string,
+  emailBody: string,
+  senderEmail: string
+) {
+  if (!leadId) return;
+  try {
+    const { detectAndFlagQuoteAcceptance } = require("../services/quoteDeliveryService");
+    await detectAndFlagQuoteAcceptance({
+      leadId,
+      messageText: `${emailSubject || ""} ${emailBody || ""}`,
+      sourceChannel: "EMAIL",
+      senderInfo: senderEmail
+    });
+  } catch (flagErr: any) {
+    console.warn("Failed to check quote acceptance keywords:", flagErr.message);
+  }
+}

@@ -39,12 +39,15 @@ import {
   SiteInspectionRecord,
   SiteInspectionServiceItem,
   SiteInspectionAttachmentItem,
+  SiteFacility,
   haversineKm,
   computeMetrics,
   getStatusStyle,
   APPROVER_ROLES,
   canApproveInspection,
 } from "../lib/siteInspection";
+import { FacilitySelect } from "../components/FacilitySelect";
+import { estimateRoadHaulageKm } from "../utils/facilityProximity";
 import { useAuth } from "../context/AuthContext";
 import { apiClient } from "../lib/apiClient";
 
@@ -242,16 +245,16 @@ const DEFAULT_BASES = [
   { id: "44444444-4444-4444-a444-444444444444", code: "RIYADH", name: "Riyadh Operations Base", region: "Central Province", latitude: 24.71, longitude: 46.68 },
 ];
 
-const DEFAULT_FACILITIES = [
-  { id: "f1010000-0000-4000-a000-000000000001", serviceType: "SEWAGE", name: "Ras Tanura STP", lat: 26.65, lng: 50.15 },
-  { id: "f1020000-0000-4000-a000-000000000002", serviceType: "SEWAGE", name: "Jubail Industrial Wastewater Treatment Plant", lat: 27.02, lng: 49.58 },
-  { id: "f1030000-0000-4000-a000-000000000003", serviceType: "SEWAGE", name: "Yanbu Municipal Wastewater Facility", lat: 24.05, lng: 38.12 },
-  { id: "f2010000-0000-4000-a000-000000000001", serviceType: "GENERAL", name: "Jubail Ind. Waste Landfill #4", lat: 27.08, lng: 49.52 },
-  { id: "f2020000-0000-4000-a000-000000000002", serviceType: "GENERAL", name: "Dammam Municipal Landfill", lat: 26.35, lng: 49.98 },
-  { id: "f2030000-0000-4000-a000-000000000003", serviceType: "GENERAL", name: "Yanbu Industrial Sanitary Landfill", lat: 23.98, lng: 38.22 },
-  { id: "f3010000-0000-4000-a000-000000000001", serviceType: "HAZARDOUS", name: "Bee'ah/EDCO Hazmat Complex Jubail", lat: 26.96, lng: 49.61 },
-  { id: "f3020000-0000-4000-a000-000000000002", serviceType: "HAZARDOUS", name: "SEPCO Environmental Services Yanbu", lat: 24.12, lng: 38.02 },
-  { id: "f3030000-0000-4000-a000-000000000003", serviceType: "HAZARDOUS", name: "National Environmental Preservation Co (BEEA) Jubail", lat: 27.04, lng: 49.49 },
+const DEFAULT_FACILITIES: SiteFacility[] = [
+  { id: "f1010000-0000-4000-a000-000000000001", serviceType: "SEWAGE", name: "Ras Tanura STP", area: "Ras Tanura", lat: 26.65, lng: 50.15, isActive: true },
+  { id: "f1020000-0000-4000-a000-000000000002", serviceType: "SEWAGE", name: "Jubail Industrial Wastewater Treatment Plant", area: "Jubail", lat: 27.02, lng: 49.58, isActive: true },
+  { id: "f1030000-0000-4000-a000-000000000003", serviceType: "SEWAGE", name: "Yanbu Municipal Wastewater Facility", area: "Yanbu", lat: 24.05, lng: 38.12, isActive: true },
+  { id: "f2010000-0000-4000-a000-000000000001", serviceType: "GENERAL", name: "Jubail Ind. Waste Landfill #4", area: "Jubail", lat: 27.08, lng: 49.52, isActive: true },
+  { id: "f2020000-0000-4000-a000-000000000002", serviceType: "GENERAL", name: "Dammam Municipal Landfill", area: "Dammam", lat: 26.35, lng: 49.98, isActive: true },
+  { id: "f2030000-0000-4000-a000-000000000003", serviceType: "GENERAL", name: "Yanbu Industrial Sanitary Landfill", area: "Yanbu", lat: 23.98, lng: 38.22, isActive: true },
+  { id: "f3010000-0000-4000-a000-000000000001", serviceType: "HAZARDOUS", name: "Bee'ah/EDCO Hazmat Complex Jubail", area: "Jubail", lat: 26.96, lng: 49.61, isActive: true },
+  { id: "f3020000-0000-4000-a000-000000000002", serviceType: "HAZARDOUS", name: "SEPCO Environmental Services Yanbu", area: "Yanbu", lat: 24.12, lng: 38.02, isActive: true },
+  { id: "f3030000-0000-4000-a000-000000000003", serviceType: "HAZARDOUS", name: "National Environmental Preservation Co (BEEA) Jubail", area: "Jubail", lat: 27.04, lng: 49.49, isActive: true },
 ];
 
 export default function SiteInspectionForm() {
@@ -1622,7 +1625,6 @@ export default function SiteInspectionForm() {
             {(() => {
               const idx = services.findIndex((s) => s.serviceType === "SEWAGE");
               const svc = services[idx] || ({} as any);
-              const facilities = availableFacilities.filter((f) => f.serviceType === "SEWAGE");
               return (
                 <div className={`border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden flex flex-col justify-between bg-white dark:bg-slate-900 shadow-2xs ${
                   !svc.isActive ? "opacity-60" : ""
@@ -1642,25 +1644,29 @@ export default function SiteInspectionForm() {
                       <label className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block mb-1">
                         ASSIGNED STP TREATMENT FACILITY <span className="text-red-500">*</span>
                       </label>
-                      <select
+                      <FacilitySelect
                         disabled={!isEditable || !svc.isActive}
+                        facilities={availableFacilities}
+                        serviceType="SEWAGE"
                         value={svc.facilityId || ""}
-                        onChange={(e) => {
+                        fallbackName={svc.facilityName}
+                        placeholder="Select STP Facility..."
+                        siteCoords={{
+                          lat: formData.latitude,
+                          lng: formData.longitude,
+                          areaHint: formData.siteAddress || formData.siteName || formData.baseName,
+                        }}
+                        onChange={(facilityId, f, suggestedKm) => {
                           const updated = [...services];
-                          const f = facilities.find((item) => item.id === e.target.value);
-                          updated[idx].facilityId = e.target.value || null;
+                          updated[idx].facilityId = facilityId || null;
                           updated[idx].facilityName = f?.name || "";
+                          if (!updated[idx].distanceKm && suggestedKm != null) {
+                            updated[idx].distanceKm = estimateRoadHaulageKm(suggestedKm);
+                          }
                           setServices(updated);
                         }}
                         className="w-full p-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-100"
-                      >
-                        <option value="">Select STP Facility...</option>
-                        {facilities.map((f) => (
-                          <option key={f.id} value={f.id}>
-                            {f.name}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
 
                     <div>
@@ -1773,7 +1779,6 @@ export default function SiteInspectionForm() {
             {(() => {
               const idx = services.findIndex((s) => s.serviceType === "GENERAL");
               const svc = services[idx] || ({} as any);
-              const facilities = availableFacilities.filter((f) => f.serviceType === "GENERAL");
               return (
                 <div className={`border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden flex flex-col justify-between bg-white dark:bg-slate-900 shadow-2xs ${
                   !svc.isActive ? "opacity-60" : ""
@@ -1793,25 +1798,29 @@ export default function SiteInspectionForm() {
                       <label className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block mb-1">
                         ASSIGNED LANDFILL / TRANSFER STN <span className="text-red-500">*</span>
                       </label>
-                      <select
+                      <FacilitySelect
                         disabled={!isEditable || !svc.isActive}
+                        facilities={availableFacilities}
+                        serviceType="GENERAL"
                         value={svc.facilityId || ""}
-                        onChange={(e) => {
+                        fallbackName={svc.facilityName}
+                        placeholder="Select Landfill Facility..."
+                        siteCoords={{
+                          lat: formData.latitude,
+                          lng: formData.longitude,
+                          areaHint: formData.siteAddress || formData.siteName || formData.baseName,
+                        }}
+                        onChange={(facilityId, f, suggestedKm) => {
                           const updated = [...services];
-                          const f = facilities.find((item) => item.id === e.target.value);
-                          updated[idx].facilityId = e.target.value || null;
+                          updated[idx].facilityId = facilityId || null;
                           updated[idx].facilityName = f?.name || "";
+                          if (!updated[idx].distanceKm && suggestedKm != null) {
+                            updated[idx].distanceKm = estimateRoadHaulageKm(suggestedKm);
+                          }
                           setServices(updated);
                         }}
                         className="w-full p-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-100"
-                      >
-                        <option value="">Select Landfill Facility...</option>
-                        {facilities.map((f) => (
-                          <option key={f.id} value={f.id}>
-                            {f.name}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
 
                     <div>
@@ -1924,7 +1933,6 @@ export default function SiteInspectionForm() {
             {(() => {
               const idx = services.findIndex((s) => s.serviceType === "HAZARDOUS");
               const svc = services[idx] || ({} as any);
-              const facilities = availableFacilities.filter((f) => f.serviceType === "HAZARDOUS");
               return (
                 <div className={`border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden flex flex-col justify-between bg-white dark:bg-slate-900 shadow-2xs ${
                   !svc.isActive ? "opacity-60" : ""
@@ -1944,25 +1952,29 @@ export default function SiteInspectionForm() {
                       <label className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block mb-1">
                         CERTIFIED HAZMAT COMPLEX <span className="text-red-500">*</span>
                       </label>
-                      <select
+                      <FacilitySelect
                         disabled={!isEditable || !svc.isActive}
+                        facilities={availableFacilities}
+                        serviceType="HAZARDOUS"
                         value={svc.facilityId || ""}
-                        onChange={(e) => {
+                        fallbackName={svc.facilityName}
+                        placeholder="Select Hazmat Facility..."
+                        siteCoords={{
+                          lat: formData.latitude,
+                          lng: formData.longitude,
+                          areaHint: formData.siteAddress || formData.siteName || formData.baseName,
+                        }}
+                        onChange={(facilityId, f, suggestedKm) => {
                           const updated = [...services];
-                          const f = facilities.find((item) => item.id === e.target.value);
-                          updated[idx].facilityId = e.target.value || null;
+                          updated[idx].facilityId = facilityId || null;
                           updated[idx].facilityName = f?.name || "";
+                          if (!updated[idx].distanceKm && suggestedKm != null) {
+                            updated[idx].distanceKm = estimateRoadHaulageKm(suggestedKm);
+                          }
                           setServices(updated);
                         }}
                         className="w-full p-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-100"
-                      >
-                        <option value="">Select Hazmat Facility...</option>
-                        {facilities.map((f) => (
-                          <option key={f.id} value={f.id}>
-                            {f.name}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
 
                     <div>
@@ -2668,45 +2680,47 @@ export default function SiteInspectionForm() {
 
           {/* Active Waste Scopes Table */}
           <div className="pt-2">
-            <span className="text-xs font-bold text-slate-700 block mb-1">Active Waste Scopes & Facilities:</span>
-            <table className="w-full text-left text-xs border border-slate-200">
-              <thead className="bg-slate-100 text-slate-700 font-bold">
-                <tr>
-                  <th className="p-2 border-b border-r border-slate-200">Service Type</th>
-                  <th className="p-2 border-b border-r border-slate-200">Treatment Facility</th>
-                  <th className="p-2 border-b border-r border-slate-200">Haulage (KM)</th>
-                  <th className="p-2 border-b border-r border-slate-200">Road Cond.</th>
-                  <th className="p-2 border-b border-r border-slate-200">Est. Volume</th>
-                  <th className="p-2 border-b border-slate-200">Logistics & Notes</th>
+            <span className="text-xs font-medium text-slate-700 block mb-1.5">Active Waste Scopes & Facilities:</span>
+            <div className="crm-table-card">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="crm-table-head-row">
+                  <th className="crm-th py-2.5 px-3">Service Type</th>
+                  <th className="crm-th py-2.5 px-3">Treatment Facility</th>
+                  <th className="crm-th py-2.5 px-3">Haulage (KM)</th>
+                  <th className="crm-th py-2.5 px-3">Road Cond.</th>
+                  <th className="crm-th py-2.5 px-3">Est. Volume</th>
+                  <th className="crm-th py-2.5 px-3">Logistics & Notes</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-100">
                 {services.filter((s) => s.isActive).length > 0 ? (
                   services
                     .filter((s) => s.isActive)
                     .map((s) => (
-                      <tr key={s.serviceType} className="border-b border-slate-200">
-                        <td className="p-2 font-bold border-r border-slate-200">{s.serviceType}</td>
-                        <td className="p-2 border-r border-slate-200">{s.facilityName || "Designated Facility"}</td>
-                        <td className="p-2 border-r border-slate-200">{s.distanceKm || 0} km</td>
-                        <td className="p-2 border-r border-slate-200">{s.roadCondition || "Good"}</td>
-                        <td className="p-2 border-r border-slate-200">
+                      <tr key={s.serviceType} className="hover:bg-slate-50/70">
+                        <td className="p-3 font-medium text-slate-900">{s.serviceType}</td>
+                        <td className="p-3">{s.facilityName || "Designated Facility"}</td>
+                        <td className="p-3">{s.distanceKm || 0} km</td>
+                        <td className="p-3">{s.roadCondition || "Good"}</td>
+                        <td className="p-3">
                           {s.estimatedVolume ? `${s.estimatedVolume} ${s.volumeUnit || "m3"}` : "N/A"}
                         </td>
-                        <td className="p-2 text-slate-600 text-[11px]">
+                        <td className="p-3 text-slate-600 text-[11px]">
                           {s.wasteDescription || s.logisticsNote || "Standard vacuum/flatbed transport"}
                         </td>
                       </tr>
                     ))
                 ) : (
                   <tr>
-                    <td colSpan={6} className="p-3 text-center text-slate-400 italic">
+                    <td colSpan={6} className="p-4 text-center text-slate-400 italic">
                       No active waste services specified.
                     </td>
                   </tr>
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
 

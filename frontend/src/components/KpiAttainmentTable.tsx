@@ -226,35 +226,35 @@ export default function KpiAttainmentTable({ salespersonId, teamId, compact = fa
       </div>
 
       {/* ── Table ───────────────────────────────────────────────────────────── */}
-      <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
+      <div className="crm-table-card">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-xs">
             <thead>
-              <tr className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-left">
+              <tr className="crm-table-head-row text-left">
                 {showRepCol && (
-                  <th className="px-4 py-3 font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">
+                  <th className="crm-th py-3 px-4 whitespace-nowrap">
                     Rep
                   </th>
                 )}
-                <th className="px-4 py-3 font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">
+                <th className="crm-th py-3 px-4 whitespace-nowrap">
                   KPI
                 </th>
-                <th className="px-4 py-3 font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">
+                <th className="crm-th py-3 px-4 whitespace-nowrap">
                   Category
                 </th>
-                <th className="px-4 py-3 font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right whitespace-nowrap">
+                <th className="crm-th py-3 px-4 text-right whitespace-nowrap">
                   Current
                 </th>
-                <th className="px-4 py-3 font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right whitespace-nowrap">
+                <th className="crm-th py-3 px-4 text-right whitespace-nowrap">
                   Target
                 </th>
-                <th className="px-4 py-3 font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap min-w-[130px]">
+                <th className="crm-th py-3 px-4 whitespace-nowrap min-w-[130px]">
                   Attainment
                 </th>
-                <th className="px-4 py-3 font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right whitespace-nowrap">
+                <th className="crm-th py-3 px-4 text-right whitespace-nowrap">
                   Gap
                 </th>
-                <th className="px-4 py-3 font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">
+                <th className="crm-th py-3 px-4 whitespace-nowrap">
                   Status
                 </th>
               </tr>

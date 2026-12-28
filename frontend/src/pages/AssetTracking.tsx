@@ -322,7 +322,7 @@ export default function AssetTracking() {
       </div>
 
       {/* ─── ASSETS TABLE ────────────────────────────────────────────────────── */}
-      <div className="bg-white border border-slate-200/80 rounded-2xl shadow-2xs overflow-hidden">
+      <div className="crm-table-card">
         {isLoading ? (
           <div className="p-12 text-center text-xs font-bold text-slate-500 animate-pulse">
             Loading equipment & asset inventory...
@@ -347,14 +347,14 @@ export default function AssetTracking() {
           <div className="overflow-x-auto">
             <table className="w-full text-left divide-y divide-slate-100 text-xs">
               <thead>
-                <tr className="bg-slate-50/70 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                  <th className="py-3 px-4">Equipment Name</th>
-                  <th className="py-3 px-4">Serial Number</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Condition</th>
-                  <th className="py-3 px-4">Customer Account</th>
-                  <th className="py-3 px-4">Deployed Date</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                <tr className="crm-table-head-row">
+                  <th className="crm-th py-3 px-4">Equipment Name</th>
+                  <th className="crm-th py-3 px-4">Serial Number</th>
+                  <th className="crm-th py-3 px-4">Status</th>
+                  <th className="crm-th py-3 px-4">Condition</th>
+                  <th className="crm-th py-3 px-4">Customer Account</th>
+                  <th className="crm-th py-3 px-4">Deployed Date</th>
+                  <th className="crm-th py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium">

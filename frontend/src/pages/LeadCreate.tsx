@@ -987,11 +987,11 @@ export default function LeadCreate() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-slate-50/40 dark:bg-slate-800/30 border-b border-slate-200 dark:border-slate-700 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
-                        <th className="py-2.5 px-4">Item Name</th>
-                        <th className="py-2.5 px-4 w-36">Quantity</th>
-                        <th className="py-2.5 px-4 w-24">Unit</th>
-                        <th className="py-2.5 px-4">Scope Description</th>
+                      <tr className="crm-table-head-row">
+                        <th className="crm-th py-2.5 px-4">Item Name</th>
+                        <th className="crm-th py-2.5 px-4 w-36">Quantity</th>
+                        <th className="crm-th py-2.5 px-4 w-24">Unit</th>
+                        <th className="crm-th py-2.5 px-4">Scope Description</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

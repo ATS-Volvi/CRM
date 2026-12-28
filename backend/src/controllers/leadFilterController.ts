@@ -384,7 +384,7 @@ export const rejectHeldEmail = async (req: Request, res: Response) => {
 
     if (blockSender && email) {
       try {
-        await SenderRule.findOrCreate({
+        const [rule, created] = await SenderRule.findOrCreate({
           where: { matchType: 'email', value: email },
           defaults: {
             id: require('crypto').randomUUID(),
@@ -395,6 +395,12 @@ export const rejectHeldEmail = async (req: Request, res: Response) => {
             note: `Blocked upon rejecting held email ${id}`,
           },
         });
+        if (!created && (rule as any).type !== 'block') {
+          (rule as any).type = 'block';
+          (rule as any).createdById = userId;
+          (rule as any).note = `Blocked upon rejecting held email ${id}`;
+          await rule.save();
+        }
       } catch (e: any) {
         console.warn('[leadFilterController] Failed to block sender:', e.message);
       }
@@ -402,7 +408,7 @@ export const rejectHeldEmail = async (req: Request, res: Response) => {
 
     if (blockDomain && domain) {
       try {
-        await SenderRule.findOrCreate({
+        const [rule, created] = await SenderRule.findOrCreate({
           where: { matchType: 'domain', value: domain },
           defaults: {
             id: require('crypto').randomUUID(),
@@ -413,6 +419,12 @@ export const rejectHeldEmail = async (req: Request, res: Response) => {
             note: `Domain blocked upon rejecting held email ${id}`,
           },
         });
+        if (!created && (rule as any).type !== 'block') {
+          (rule as any).type = 'block';
+          (rule as any).createdById = userId;
+          (rule as any).note = `Domain blocked upon rejecting held email ${id}`;
+          await rule.save();
+        }
       } catch (e: any) {
         console.warn('[leadFilterController] Failed to block domain:', e.message);
       }

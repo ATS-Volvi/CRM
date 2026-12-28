@@ -203,15 +203,15 @@ export function QuickQuoteRevisionModal({
             </div>
 
             {/* Line Items Table */}
-            <div className="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+            <div className="crm-table-card">
               <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase tracking-wider text-[10px]">
-                  <tr>
-                    <th className="py-2.5 px-3">Item / Service</th>
-                    <th className="py-2.5 px-2 w-20 text-center">Qty</th>
-                    <th className="py-2.5 px-2 w-28 text-right">Unit Price (₹)</th>
-                    <th className="py-2.5 px-2 w-20 text-center">Disc %</th>
-                    <th className="py-2.5 px-3 w-28 text-right">Total (₹)</th>
+                <thead>
+                  <tr className="crm-table-head-row">
+                    <th className="crm-th py-2.5 px-3">Item / Service</th>
+                    <th className="crm-th py-2.5 px-2 w-20 text-center">Qty</th>
+                    <th className="crm-th py-2.5 px-2 w-28 text-right">Unit Price (₹)</th>
+                    <th className="crm-th py-2.5 px-2 w-20 text-center">Disc %</th>
+                    <th className="crm-th py-2.5 px-3 w-28 text-right">Total (₹)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">

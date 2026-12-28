@@ -2556,15 +2556,15 @@ export default function SalespersonTracker() {
           </div>
 
           {/* Interactive Roster & Availability Timeline Matrix */}
-          <div className="bg-surface-container-lowest border border-outline rounded-xl shadow-2xs overflow-hidden">
+          <div className="crm-table-card">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-surface-container-low/70 border-b border-outline-variant">
-                    <th className="p-3 font-extrabold uppercase text-[10px] text-on-surface-variant sticky left-0 bg-surface-container-low z-20 min-w-[200px] border-r border-outline-variant">
+                  <tr className="crm-table-head-row">
+                    <th className="crm-th py-3 px-4 sticky left-0 bg-slate-50/95 dark:bg-slate-900 z-20 min-w-[200px] border-r border-slate-100 dark:border-slate-800">
                       Team Member & Role
                     </th>
-                    <th className="p-2 text-center min-w-[110px] border-r border-outline-variant font-extrabold uppercase text-[10px] text-on-surface-variant bg-surface-container-low">
+                    <th className="crm-th py-3 px-2 text-center min-w-[110px] border-r border-slate-100 dark:border-slate-800">
                       Period Duty
                     </th>
                     {scheduleDays.map((day, idx) => {

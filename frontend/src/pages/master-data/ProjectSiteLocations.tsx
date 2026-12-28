@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -6,6 +7,7 @@ import {
   Navigation, Clock, ExternalLink, Sparkles, Filter, ChevronRight
 } from "lucide-react";
 import { MasterDataNav } from "../../components/MasterDataNav";
+import { DumpingLocationsTab } from "../../components/DumpingLocationsTab";
 
 export interface ProjectLocationItem {
   id: string;
@@ -45,6 +47,16 @@ const REGION_OPTIONS = [
 export default function ProjectSiteLocations() {
   const { token } = useAuth();
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get("tab") === "facilities" ? "facilities" : "sites";
+
+  const setActiveTab = (tab: "sites" | "facilities") => {
+    if (tab === "facilities") {
+      setSearchParams({ tab: "facilities" });
+    } else {
+      setSearchParams({});
+    }
+  };
 
   const [search, setSearch] = useState("");
   const [regionFilter, setRegionFilter] = useState("all");
@@ -191,6 +203,38 @@ export default function ProjectSiteLocations() {
     <div className="w-full px-6 md:px-8 py-6 min-h-screen bg-[var(--crm-bg-page,#FFFFFF)] font-sans">
       <MasterDataNav />
 
+      {/* Sub-view Switcher: Project Sites vs Dumping & Disposal Locations */}
+      <div className="flex flex-wrap items-center gap-2 mb-4">
+        <button
+          type="button"
+          onClick={() => setActiveTab("sites")}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-2 ${
+            activeTab === "sites"
+              ? "bg-slate-900 text-white border-slate-900 shadow-xs"
+              : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+          }`}
+        >
+          <MapPin className="w-3.5 h-3.5" />
+          <span>Project Site Locations ({locations.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("facilities")}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-2 ${
+            activeTab === "facilities"
+              ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+              : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+          }`}
+        >
+          <Navigation className="w-3.5 h-3.5" />
+          <span>Dumping &amp; Disposal Locations</span>
+        </button>
+      </div>
+
+      {activeTab === "facilities" ? (
+        <DumpingLocationsTab projectLocations={locations} />
+      ) : (
+        <>
       {/* Main Content Pane */}
       <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
         {/* Top Header */}
@@ -282,18 +326,18 @@ export default function ProjectSiteLocations() {
 
         {/* Data Table */}
         <div className="flex-1 overflow-auto p-6">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div className="crm-table-card">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase text-[10px] tracking-wider">
-                  <th className="py-3 px-4 w-12 text-center">#</th>
-                  <th className="py-3 px-4">Site Name &amp; Code</th>
-                  <th className="py-3 px-4">Region &amp; Zone Type</th>
-                  <th className="py-3 px-4">Base Distance &amp; Transit</th>
-                  <th className="py-3 px-4">Gate Security Protocol</th>
-                  <th className="py-3 px-4 text-center">Playbook Chip</th>
-                  <th className="py-3 px-4 text-center">Status</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                <tr className="crm-table-head-row">
+                  <th className="crm-th py-3 px-4 w-12 text-center">#</th>
+                  <th className="crm-th py-3 px-4">Site Name &amp; Code</th>
+                  <th className="crm-th py-3 px-4">Region &amp; Zone Type</th>
+                  <th className="crm-th py-3 px-4">Base Distance &amp; Transit</th>
+                  <th className="crm-th py-3 px-4">Gate Security Protocol</th>
+                  <th className="crm-th py-3 px-4 text-center">Playbook Chip</th>
+                  <th className="crm-th py-3 px-4 text-center">Status</th>
+                  <th className="crm-th py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -600,6 +644,8 @@ export default function ProjectSiteLocations() {
             </form>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

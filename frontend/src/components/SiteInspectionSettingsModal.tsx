@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import {
   X,
   Settings,
@@ -233,12 +234,22 @@ export function SiteInspectionSettingsModal({ isOpen, onClose, onSaved }: Settin
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/master-data/locations?tab=facilities"
+              onClick={onClose}
+              className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold flex items-center gap-1.5 transition-colors"
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              <span>Dumping Locations</span>
+            </Link>
+            <button
+              onClick={onClose}
+              className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Tab Navigation */}
@@ -748,15 +759,15 @@ export function SiteInspectionSettingsModal({ isOpen, onClose, onSaved }: Settin
               </form>
 
               {/* Holidays Table */}
-              <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+              <div className="crm-table-card">
                 <table className="w-full text-left">
-                  <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-black uppercase text-slate-500">
-                    <tr>
-                      <th className="px-4 py-3">Date</th>
-                      <th className="px-4 py-3">Holiday Name</th>
-                      <th className="px-4 py-3">Recurring</th>
-                      <th className="px-4 py-3">Notes</th>
-                      <th className="px-4 py-3 text-right">Action</th>
+                  <thead>
+                    <tr className="crm-table-head-row">
+                      <th className="crm-th py-3 px-4">Date</th>
+                      <th className="crm-th py-3 px-4">Holiday Name</th>
+                      <th className="crm-th py-3 px-4">Recurring</th>
+                      <th className="crm-th py-3 px-4">Notes</th>
+                      <th className="crm-th py-3 px-4 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -809,16 +820,16 @@ export function SiteInspectionSettingsModal({ isOpen, onClose, onSaved }: Settin
               </div>
 
               {/* Inspector Profiles Table */}
-              <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+              <div className="crm-table-card">
                 <table className="w-full text-left">
-                  <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-black uppercase text-slate-500">
-                    <tr>
-                      <th className="px-4 py-3">Inspector</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3">Max Load</th>
-                      <th className="px-4 py-3">Max Dist</th>
-                      <th className="px-4 py-3">Certifications</th>
-                      <th className="px-4 py-3 text-right">Actions</th>
+                  <thead>
+                    <tr className="crm-table-head-row">
+                      <th className="crm-th py-3 px-4">Inspector</th>
+                      <th className="crm-th py-3 px-4">Status</th>
+                      <th className="crm-th py-3 px-4">Max Load</th>
+                      <th className="crm-th py-3 px-4">Max Dist</th>
+                      <th className="crm-th py-3 px-4">Certifications</th>
+                      <th className="crm-th py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1058,14 +1069,14 @@ export function SiteInspectionSettingsModal({ isOpen, onClose, onSaved }: Settin
                 </p>
               </div>
 
-              <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+              <div className="crm-table-card">
                 <table className="w-full text-left">
-                  <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-black uppercase text-slate-500">
-                    <tr>
-                      <th className="px-4 py-3">Timestamp (UTC)</th>
-                      <th className="px-4 py-3">Action</th>
-                      <th className="px-4 py-3">Actor</th>
-                      <th className="px-4 py-3">Reason / Details</th>
+                  <thead>
+                    <tr className="crm-table-head-row">
+                      <th className="crm-th py-3 px-4">Timestamp (UTC)</th>
+                      <th className="crm-th py-3 px-4">Action</th>
+                      <th className="crm-th py-3 px-4">Actor</th>
+                      <th className="crm-th py-3 px-4">Reason / Details</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px]">

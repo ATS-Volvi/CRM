@@ -147,15 +147,15 @@ export function LossReasonAnalyticsSection() {
         {repBreakdown.length === 0 ? (
           <p className="text-xs text-slate-400 italic">No rep breakdown data available for this timeframe.</p>
         ) : (
-          <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className="p-3">Salesperson</th>
+          <div className="overflow-x-auto crm-table-card">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="crm-table-head-row">
+                  <th className="crm-th py-3 px-4">Salesperson</th>
                   {categories.map((cat) => (
-                    <th key={cat} className="p-3 text-center">{cat}</th>
+                    <th key={cat} className="crm-th py-3 px-4 text-center">{cat}</th>
                   ))}
-                  <th className="p-3 text-right">Total Lost</th>
+                  <th className="crm-th py-3 px-4 text-right">Total Lost</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium text-slate-700 dark:text-slate-300">

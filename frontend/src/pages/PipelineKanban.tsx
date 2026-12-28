@@ -554,16 +554,16 @@ export default function PipelineKanban() {
               })}
           </div>
         ) : (
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="crm-table-card">
             <table className="w-full text-left border-collapse text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                <tr>
-                  <th className="p-3.5">Opportunity</th>
-                  <th className="p-3.5">Stage</th>
-                  <th className="p-3.5">Owner</th>
-                  <th className="p-3.5">Value</th>
-                  <th className="p-3.5">Probability</th>
-                  <th className="p-3.5 text-right">Action</th>
+              <thead>
+                <tr className="crm-table-head-row">
+                  <th className="crm-th py-3 px-4">Opportunity</th>
+                  <th className="crm-th py-3 px-4">Stage</th>
+                  <th className="crm-th py-3 px-4">Owner</th>
+                  <th className="crm-th py-3 px-4">Value</th>
+                  <th className="crm-th py-3 px-4">Probability</th>
+                  <th className="crm-th py-3 px-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium text-slate-700">

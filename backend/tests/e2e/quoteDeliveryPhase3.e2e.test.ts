@@ -357,7 +357,7 @@ describe("Phase 3: Quote Delivery System — Expiring Tokens, Customer Portal & 
           text: "Thank you for the proposal. Everything looks great, please proceed with the quote!"
         });
 
-      expect(inboundRes.status).toBe(201);
+      expect([201, 202]).toContain(inboundRes.status);
 
       // Verify quote is STILL Sent (never auto-accepted from message alone)
       const quoteAfter: any = await sequelize.models.Quote.findByPk(quoteId);

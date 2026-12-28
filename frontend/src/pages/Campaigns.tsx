@@ -3,18 +3,14 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, Link } from "react-router-dom";
 import {
   Megaphone,
-  Search,
-  Plus,
   Users,
   Target,
-  ArrowRight,
   Edit2,
   Trash2,
   AlertCircle,
   AlertTriangle,
   X,
-  RefreshCw,
-  Download
+  RefreshCw
 } from "lucide-react";
 import { campaignsApi, attributionApi } from "../api/marketing";
 import { Campaign, SourcePerformance } from "../types/marketing";
@@ -43,7 +39,7 @@ const DEFAULT_CHANNELS = [
 ];
 
 const STATUS_OPTIONS = [
-  { value: "", label: "All Statuses" },
+  { value: "", label: "All statuses" },
   { value: "DRAFT", label: "Draft" },
   { value: "ACTIVE", label: "Active" },
   { value: "PAUSED", label: "Paused" },
@@ -250,127 +246,109 @@ export default function Campaigns() {
     Object.keys(spendByCurrency).length > 1 || Object.keys(revenueByCurrency).length > 1;
 
   return (
-    <div className="min-h-full bg-[#F4F6FA] dark:bg-slate-950">
+    <div className="min-h-full bg-[var(--crm-bg-page,#F4F6FA)] dark:bg-slate-950">
       <div className="max-w-7xl mx-auto px-6 md:px-8 py-6 space-y-5">
-        {/* ── DARK INDIGO HERO CONTAINER & INTEGRATED KPI STRIP ── */}
-        <div className="rounded-2xl bg-[#1E266D] dark:bg-[#141A4B] text-white p-6 shadow-sm space-y-5">
-          <div>
-            <h1 className="text-xl md:text-2xl font-bold text-white tracking-tight">
-              Campaigns & Marketing ROAS
-            </h1>
-            <p className="text-xs text-indigo-100/80 mt-1">
-              Measure full-funnel Marketing-to-Revenue performance, lead acquisition channels, and ROI.
-            </p>
-          </div>
+        {/* ── DEEP FOREST HERO BANNER & INTEGRATED KPI STRIP ── */}
+        <div className="rounded-3xl bg-[#0D231C] text-white p-6 md:p-7 shadow-sm space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3 flex-wrap">
+              <h1 className="text-2xl font-bold text-white tracking-tight">
+                Campaigns
+              </h1>
+              {/* Clean Tab Switcher */}
+              <div className="inline-flex items-center bg-white/10 rounded-full p-0.5 ml-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("campaigns")}
+                  className={`px-3.5 py-1 rounded-full text-xs font-medium transition-all cursor-pointer ${
+                    activeTab === "campaigns"
+                      ? "bg-white text-[#0D231C] font-semibold"
+                      : "text-white/75 hover:text-white"
+                  }`}
+                >
+                  Campaigns
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("sources")}
+                  className={`px-3.5 py-1 rounded-full text-xs font-medium transition-all cursor-pointer ${
+                    activeTab === "sources"
+                      ? "bg-white text-[#0D231C] font-semibold"
+                      : "text-white/75 hover:text-white"
+                  }`}
+                >
+                  Source dimensions
+                </button>
+              </div>
+            </div>
 
-          {/* Action & Tab Controls */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Export CSV Button */}
-            <button
-              onClick={handleExportCsv}
-              disabled={isExporting}
-              className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-900 font-semibold rounded-lg text-xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap disabled:opacity-50 shadow-xs"
-              title="Export filtered campaigns to CSV"
-            >
-              {isExporting ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin text-slate-600" />
-              ) : (
-                <Download className="w-3.5 h-3.5 text-slate-600" />
-              )}
-              <span>{isExporting ? "Exporting..." : "Export CSV"}</span>
-            </button>
+            {/* Action Buttons */}
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <button
+                onClick={handleExportCsv}
+                disabled={isExporting}
+                className="px-4 py-2 bg-transparent hover:bg-white/10 text-white border border-white/25 font-medium rounded-full text-xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap disabled:opacity-50"
+                title="Export filtered campaigns to CSV"
+              >
+                {isExporting ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-white/80" />
+                ) : null}
+                <span>{isExporting ? "Exporting..." : "Export CSV"}</span>
+              </button>
 
-            {/* Create Campaign Button */}
-            <button
-              onClick={() => {
-                setSelectedCampaign(null);
-                setIsFormModalOpen(true);
-              }}
-              className="px-4 py-2 bg-[#2F65F6] hover:bg-[#2554D9] active:scale-[0.98] text-white font-semibold rounded-lg text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Create Campaign</span>
-            </button>
-
-            {/* Tab Buttons */}
-            <button
-              onClick={() => setActiveTab("campaigns")}
-              className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                activeTab === "campaigns"
-                  ? "bg-[#141A4B] text-white border border-white/75 shadow-xs"
-                  : "bg-white hover:bg-slate-100 text-slate-900 border border-transparent"
-              }`}
-            >
-              Campaigns
-            </button>
-            <button
-              onClick={() => setActiveTab("sources")}
-              className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                activeTab === "sources"
-                  ? "bg-[#141A4B] text-white border border-white/75 shadow-xs"
-                  : "bg-white hover:bg-slate-100 text-slate-900 border border-transparent"
-              }`}
-            >
-              Source Dimensions
-            </button>
+              <button
+                onClick={() => {
+                  setSelectedCampaign(null);
+                  setIsFormModalOpen(true);
+                }}
+                className="px-4 py-2 bg-[#C4F075] hover:bg-[#B4E460] active:scale-[0.98] text-[#0D231C] font-semibold rounded-full text-xs transition-all cursor-pointer whitespace-nowrap"
+              >
+                Create campaign
+              </button>
+            </div>
           </div>
 
           {/* 4-Column KPI Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-y-4 lg:gap-y-0 lg:divide-x lg:divide-white/15 pt-2">
-            <div className="pr-4 lg:pr-6">
-              <div className="text-[11px] font-medium text-indigo-100/80">
-                Total inbound leads
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 pt-1">
+            <div>
+              <div className="text-xs font-medium text-white/75">
+                Inbound leads
               </div>
-              <div className="text-2xl font-bold text-white mt-0.5 tabular-nums">
+              <div className="text-2xl font-bold text-[#C4F075] mt-1 tabular-nums">
                 {totalLeads}
               </div>
-              <div className="text-[11px] text-indigo-100/75 mt-0.5">
-                {hasActiveFilters ? "Filtered volume" : "+18.2% vs target"}
-              </div>
             </div>
 
-            <div className="lg:px-6">
-              <div className="text-[11px] font-medium text-indigo-100/80">
-                Total marketing spend
+            <div>
+              <div className="text-xs font-medium text-white/75">
+                Spend
               </div>
-              <div className="text-2xl font-bold text-white mt-0.5 tabular-nums">
+              <div className="text-2xl font-bold text-white mt-1 tabular-nums">
                 {formatMultiCurrencyTotals(spendByCurrency)}
               </div>
-              <div className="text-[11px] mt-0.5">
-                {Object.keys(spendByCurrency).length > 1 ? (
-                  <span className="text-amber-300 font-medium">Mixed currencies</span>
-                ) : (
-                  <span className="text-indigo-100/75">Actual media & campaign costs</span>
-                )}
-              </div>
             </div>
 
-            <div className="pr-4 lg:px-6">
-              <div className="text-[11px] font-medium text-indigo-100/80">
-                Won revenue attributed
+            <div>
+              <div className="text-xs font-medium text-white/75">
+                Won revenue
               </div>
-              <div className="text-2xl font-bold text-white mt-0.5 tabular-nums">
+              <div className="text-2xl font-bold text-white mt-1 tabular-nums">
                 {formatMultiCurrencyTotals(revenueByCurrency)}
               </div>
-              <div className="text-[11px] text-indigo-100/75 mt-0.5">
-                Closed orders from campaign leads
-              </div>
             </div>
 
-            <div className="lg:pl-6">
-              <div className="text-[11px] font-medium text-indigo-100/80">
-                Overall ROAS / return
+            <div>
+              <div className="text-xs font-medium text-white/75">
+                Return on ad spend
               </div>
-              <div className="text-2xl font-bold text-white mt-0.5 tabular-nums">
-                {overallRoas ? overallRoas : "—"}
+              <div className="text-2xl font-bold text-white mt-1 tabular-nums">
+                {overallRoas ? overallRoas : "Not available"}
               </div>
-              <div className="text-[11px] mt-0.5">
-                {isMultiCurrency ? (
-                  <span className="text-amber-300 font-medium">Multi-currency</span>
-                ) : (
-                  <span className="text-indigo-100/75">Revenue / Actual Spend</span>
-                )}
-              </div>
+              {isMultiCurrency && (
+                <div className="text-[11px] text-amber-300 mt-0.5 font-medium">
+                  Mixed currencies
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -393,23 +371,22 @@ export default function Campaigns() {
           </div>
         )}
 
-        {/* Inline Filter & Search Bar */}
+        {/* Inline Pill Filter & Search Bar */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Search Input */}
-          <div className="relative w-full sm:w-64">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+          {/* Search Pill Input */}
+          <div className="relative flex-1 min-w-[240px]">
             <input
               type="text"
-              placeholder="Search name, code, description"
+              placeholder="Search name, code or description"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-8 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2F65F6]/20 focus:border-[#2F65F6] transition-all shadow-2xs"
+              className="w-full px-4 py-2 pr-8 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 rounded-full focus:outline-none focus:ring-2 focus:ring-[#1E5643]/20 focus:border-[#1E5643] transition-all"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded cursor-pointer"
                 aria-label="Clear search"
               >
                 <X className="w-3.5 h-3.5" />
@@ -423,9 +400,9 @@ export default function Campaigns() {
               value={channelFilter}
               onChange={(e) => setChannelFilter(e.target.value)}
               aria-label="Filter by channel"
-              className="w-full sm:w-auto px-3 py-2 text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2F65F6]/20 focus:border-[#2F65F6] cursor-pointer shadow-2xs"
+              className="w-full sm:w-auto px-4 py-2 text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white rounded-full focus:outline-none focus:ring-2 focus:ring-[#1E5643]/20 focus:border-[#1E5643] cursor-pointer"
             >
-              <option value="">All Channels</option>
+              <option value="">All channels</option>
               {filterChannelOptions.map((ch) => (
                 <option key={ch} value={ch}>
                   {ch}
@@ -440,7 +417,7 @@ export default function Campaigns() {
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               aria-label="Filter by status"
-              className="w-full sm:w-auto px-3 py-2 text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2F65F6]/20 focus:border-[#2F65F6] cursor-pointer shadow-2xs"
+              className="w-full sm:w-auto px-4 py-2 text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white rounded-full focus:outline-none focus:ring-2 focus:ring-[#1E5643]/20 focus:border-[#1E5643] cursor-pointer"
             >
               {STATUS_OPTIONS.map((st) => (
                 <option key={st.value} value={st.value}>
@@ -451,7 +428,7 @@ export default function Campaigns() {
           </div>
 
           <span className="text-xs text-slate-500 dark:text-slate-400 font-medium px-1">
-            Showing <span className="font-semibold text-slate-700 dark:text-slate-200">{campaigns.length}</span> campaign{campaigns.length === 1 ? "" : "s"}
+            {campaigns.length} campaign{campaigns.length === 1 ? "" : "s"}
           </span>
 
           {/* Reset Filters */}
@@ -463,23 +440,23 @@ export default function Campaigns() {
                 setStatusFilter("");
                 setChannelFilter("");
               }}
-              className="px-2.5 py-1.5 text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors flex items-center gap-1 font-semibold cursor-pointer shrink-0"
+              className="px-3 py-1.5 text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-full transition-colors flex items-center gap-1 font-semibold cursor-pointer shrink-0"
             >
               <X className="w-3 h-3" />
-              <span>Reset filters</span>
+              <span>Reset</span>
             </button>
           )}
         </div>
 
-        {/* TAB 1: CAMPAIGNS CARD LIST */}
+        {/* TAB 1: CAMPAIGNS LIST */}
         {activeTab === "campaigns" && (
           <div className="space-y-3">
             {loadingCampaigns ? (
-              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 py-10 text-center text-xs text-slate-400 shadow-2xs">
+              <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 py-10 text-center text-xs text-slate-400">
                 Loading campaign performance data...
               </div>
             ) : campaigns.length === 0 ? (
-              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 py-12 px-6 text-center text-slate-400 shadow-2xs">
+              <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 py-12 px-6 text-center text-slate-400">
                 {hasActiveFilters ? (
                   <div className="space-y-1">
                     <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
@@ -498,7 +475,7 @@ export default function Campaigns() {
                       No active marketing campaigns found
                     </div>
                     <div className="text-xs text-slate-400 mt-1">
-                      Click "Create Campaign" to launch a new campaign and start tracking full-funnel attribution.
+                      Click "Create campaign" to launch a new campaign and start tracking full-funnel attribution.
                     </div>
                   </>
                 )}
@@ -509,177 +486,109 @@ export default function Campaigns() {
                 const m = row.metrics || row;
                 const badges = getCampaignWarningBadges(c, m?.totalLeads ?? m?.leads ?? 0);
                 const statusBadge = getStatusBadge(c.status);
+                const leadCount = Number(m?.totalLeads || 0);
+                const qualifiedCount = Number(m?.qualifiedLeads || 0);
+                const oppCount = Number(m?.totalOpportunities || 0);
+                const wonCount = Number(m?.wonOrdersCount || 0);
 
                 return (
                   <div
                     key={c.id}
                     onClick={() => navigate(`/campaigns/${c.id}`)}
-                    className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 px-5 py-4 shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-xs transition-all cursor-pointer"
+                    className="group bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 px-6 py-4 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-xs transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                   >
-                    {/* Card Top Header */}
-                    <div className="flex items-start justify-between gap-4 pb-3 border-b border-slate-100 dark:border-slate-800">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Link
-                            to={`/campaigns/${c.id}`}
-                            onClick={(e) => e.stopPropagation()}
-                            className="text-sm font-bold text-slate-900 dark:text-white hover:text-[#2F65F6] dark:hover:text-blue-400 hover:underline truncate max-w-full"
-                          >
-                            {c.name}
-                          </Link>
-                          <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${statusBadge.className}`}
-                          >
-                            {statusBadge.label}
-                          </span>
-                        </div>
-
-                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                          code: <span className="font-campaign-code">{c.code}</span> · {c.channel} ·{" "}
-                          {c.platform || "Direct"}
-                        </div>
-
-                        {badges.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-1 text-xs font-semibold">
-                            {badges.map((b, idx) => (
-                              <span
-                                key={b.type}
-                                className={
-                                  b.severity === "rose"
-                                    ? "text-rose-600 dark:text-rose-400"
-                                    : b.severity === "amber"
-                                    ? "text-rose-700 dark:text-amber-400"
-                                    : "text-slate-500 dark:text-slate-400"
-                                }
-                              >
-                                {idx > 0 && <span className="mr-1.5">·</span>}
-                                {b.label}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Card Action Buttons */}
-                      <div
-                        className="flex items-center gap-2 shrink-0"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedCampaign(c);
-                            setIsFormModalOpen(true);
-                          }}
-                          className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:text-[#2F65F6] dark:hover:text-blue-400 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                          title="Edit Campaign"
-                          aria-label={`Edit ${c.name}`}
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDeleteError(null);
-                            setCampaignToDelete(c);
-                          }}
-                          className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-200 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer"
-                          title="Delete Campaign"
-                          aria-label={`Delete ${c.name}`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-
+                    {/* Left: Campaign Title & Meta */}
+                    <div className="min-w-0 sm:w-64 shrink-0">
+                      <div className="flex items-center gap-2">
                         <Link
                           to={`/campaigns/${c.id}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 text-xs font-bold text-[#2F65F6] dark:text-blue-400 hover:text-[#1D4ED8] hover:underline pl-1.5 py-1"
-                          title="View Campaign Details"
+                          className="text-sm font-bold text-slate-900 dark:text-white hover:text-[#1E5643] dark:hover:text-emerald-400 truncate"
                         >
-                          <span>View</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
+                          {c.name}
                         </Link>
                       </div>
+
+                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                        {c.channel || "Direct"}, {statusBadge.label}, budget {formatMoney(c.budget, c.currency)}
+                      </div>
+
+                      {badges.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-1 text-[11px] font-medium">
+                          {badges.map((b, idx) => (
+                            <span
+                              key={b.type}
+                              className={
+                                b.severity === "rose"
+                                  ? "text-rose-600 dark:text-rose-400"
+                                  : b.severity === "amber"
+                                  ? "text-amber-700 dark:text-amber-400"
+                                  : "text-slate-500 dark:text-slate-400"
+                              }
+                            >
+                              {idx > 0 && <span className="mr-1.5">·</span>}
+                              {b.label}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
-                    {/* Card Bottom 8-Column Metrics */}
-                    <div className="pt-3 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-                      <div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                          Budget
-                        </div>
-                        <div className="text-xs font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
-                          {formatMoney(c.budget, c.currency)}
-                        </div>
+                    {/* Middle: Funnel Metrics Summary */}
+                    <div className="flex-1 min-w-0">
+                      <div className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                        {leadCount} {leadCount === 1 ? "lead" : "leads"}, {qualifiedCount} qualified, {oppCount}{" "}
+                        {oppCount === 1 ? "opportunity" : "opportunities"}, {wonCount} won
                       </div>
+                      {(Number(c.actualSpend || 0) > 0 || Number(m?.totalRevenue || 0) > 0) && (
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          Spend {formatMoney(c.actualSpend, c.currency)} · Won revenue {formatMoney(m?.totalRevenue, c.currency)}
+                          {m?.roas !== null && m?.roas !== undefined ? ` · ROAS ${m.roas}x` : ""}
+                        </div>
+                      )}
+                    </div>
 
-                      <div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                          Spend
-                        </div>
-                        <div className="text-xs font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
-                          {c.actualSpend !== null && c.actualSpend !== undefined
-                            ? formatMoney(c.actualSpend, c.currency)
-                            : "—"}
-                        </div>
-                      </div>
+                    {/* Right: Subtle Edit/Delete + View campaign Pill CTA */}
+                    <div
+                      className="flex items-center gap-2 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedCampaign(c);
+                          setIsFormModalOpen(true);
+                        }}
+                        className="w-8 h-8 flex items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-500 dark:text-slate-300 hover:text-[#1E5643] dark:hover:text-emerald-400 hover:border-slate-300 transition-colors cursor-pointer"
+                        title="Edit Campaign"
+                        aria-label={`Edit ${c.name}`}
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
 
-                      <div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                          Leads
-                        </div>
-                        <div className="text-xs font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
-                          {m?.totalLeads || 0}
-                        </div>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteError(null);
+                          setCampaignToDelete(c);
+                        }}
+                        className="w-8 h-8 flex items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-500 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-200 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer"
+                        title="Delete Campaign"
+                        aria-label={`Delete ${c.name}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
 
-                      <div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                          Qualified
-                        </div>
-                        <div className="text-xs font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
-                          {m?.qualifiedLeads || 0}
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                          Opps
-                        </div>
-                        <div className="text-xs font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
-                          {m?.totalOpportunities || 0}
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                          Won orders
-                        </div>
-                        <div className="text-xs font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
-                          {m?.wonOrdersCount || 0}
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                          Won revenue
-                        </div>
-                        <div className="text-xs font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
-                          {formatMoney(m?.totalRevenue, c.currency)}
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                          ROAS
-                        </div>
-                        <div className="text-xs font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
-                          {m?.roas !== null && m?.roas !== undefined ? `${m.roas}x` : "—"}
-                        </div>
-                      </div>
+                      <Link
+                        to={`/campaigns/${c.id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="px-5 py-2 rounded-full bg-[#1E5643] hover:bg-[#164233] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                        title="View Campaign Details"
+                      >
+                        View campaign
+                      </Link>
                     </div>
                   </div>
                 );
@@ -692,9 +601,9 @@ export default function Campaigns() {
         {activeTab === "sources" && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* By Channel */}
-            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-4 space-y-3 shadow-2xs overflow-x-auto">
-              <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-100 dark:border-slate-800 pb-2">
-                <Users className="w-3.5 h-3.5 text-blue-600" /> Performance by Acquisition Channel
+            <div className="crm-table-card p-5 space-y-3 overflow-x-auto">
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
+                <Users className="w-4 h-4 text-[#276A4B]" /> Performance by Acquisition Channel
               </h3>
 
               <table className="enterprise-table [&_th]:dark:bg-slate-800/80 [&_th]:dark:text-slate-400 [&_th]:dark:border-slate-800 [&_td]:dark:text-slate-300 [&_td]:dark:border-slate-800 [&_tr:hover_td]:dark:bg-slate-800/50">
@@ -740,9 +649,9 @@ export default function Campaigns() {
             </div>
 
             {/* By Source Type */}
-            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 p-4 space-y-3 shadow-2xs overflow-x-auto">
-              <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-100 dark:border-slate-800 pb-2">
-                <Target className="w-3.5 h-3.5 text-indigo-600" /> Performance by Source Type
+            <div className="crm-table-card p-5 space-y-3 overflow-x-auto">
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
+                <Target className="w-4 h-4 text-[#276A4B]" /> Performance by Source Type
               </h3>
 
               <table className="enterprise-table [&_th]:dark:bg-slate-800/80 [&_th]:dark:text-slate-400 [&_th]:dark:border-slate-800 [&_td]:dark:text-slate-300 [&_td]:dark:border-slate-800 [&_tr:hover_td]:dark:bg-slate-800/50">

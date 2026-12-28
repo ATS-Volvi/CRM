@@ -61,7 +61,12 @@ const tableMap: Record<string, string> = {
   AttributionEvent: 'AttributionEvents',
   Fulfillment: 'Fulfillments',
   FulfillmentItem: 'FulfillmentItems',
-  QuoteDelivery: 'QuoteDeliveries'
+  QuoteDelivery: 'QuoteDeliveries',
+  TeamBreakPolicy: 'TeamBreakPolicies',
+  WorkOrderFeedback: 'WorkOrderFeedback',
+  DiscountPolicy: 'DiscountPolicies',
+  LeadContactDiscovery: 'LeadContactDiscoveries',
+  SiteFacility: 'SiteFacilities'
 };
 
 const modelsPath = path.resolve(__dirname, '../../database/models/index.ts');

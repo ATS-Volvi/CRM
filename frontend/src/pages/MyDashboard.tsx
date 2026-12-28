@@ -1092,14 +1092,14 @@ export default function MyDashboard() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left">
+            <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-100 dark:border-slate-800 text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">
-                  <th className="pb-3 pl-1 font-semibold">Deal / Action</th>
-                  <th className="pb-3 font-semibold">Stage</th>
-                  <th className="pb-3 font-semibold">Value</th>
-                  <th className="pb-3 font-semibold">Date</th>
-                  <th className="pb-3 pr-1 text-right font-semibold">Quick Action</th>
+                <tr className="crm-table-head-row">
+                  <th className="crm-th py-3 px-4">Deal / Action</th>
+                  <th className="crm-th py-3 px-4">Stage</th>
+                  <th className="crm-th py-3 px-4">Value</th>
+                  <th className="crm-th py-3 px-4">Date</th>
+                  <th className="crm-th py-3 px-4 text-right">Quick Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">

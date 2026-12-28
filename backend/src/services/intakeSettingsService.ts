@@ -121,7 +121,7 @@ export function clearIntakeSettingsCache(): void {
 
 export async function getIntakeSettings(forceRefresh = false): Promise<IntakeSettings> {
   const now = Date.now();
-  if (!forceRefresh && cachedSettings && now < cacheExpiresAt) {
+  if (process.env.NODE_ENV !== "test" && !forceRefresh && cachedSettings && now < cacheExpiresAt) {
     return cachedSettings;
   }
 

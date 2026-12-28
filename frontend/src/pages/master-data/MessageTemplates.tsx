@@ -201,17 +201,17 @@ export default function MessageTemplates() {
         {isLoading ? (
           <div className="text-xs text-on-surface-variant p-6 text-center">Loading templates…</div>
         ) : (
-          <div className="border border-outline-variant rounded-2xl overflow-hidden">
-            <table className="w-full text-xs">
+          <div className="crm-table-card">
+            <table className="w-full text-xs border-collapse">
               <thead>
-                <tr className="bg-surface-container border-b border-outline-variant">
-                  <th className="text-left px-4 py-3 font-bold text-on-surface-variant">Name</th>
-                  <th className="text-left px-4 py-3 font-bold text-on-surface-variant">Channel</th>
-                  <th className="text-left px-4 py-3 font-bold text-on-surface-variant">Language</th>
-                  <th className="text-left px-4 py-3 font-bold text-on-surface-variant">Trigger Event</th>
-                  <th className="text-left px-4 py-3 font-bold text-on-surface-variant">Content SID</th>
-                  <th className="text-left px-4 py-3 font-bold text-on-surface-variant">Status</th>
-                  <th className="px-4 py-3" />
+                <tr className="crm-table-head-row">
+                  <th className="crm-th text-left py-3 px-4">Name</th>
+                  <th className="crm-th text-left py-3 px-4">Channel</th>
+                  <th className="crm-th text-left py-3 px-4">Language</th>
+                  <th className="crm-th text-left py-3 px-4">Trigger Event</th>
+                  <th className="crm-th text-left py-3 px-4">Content SID</th>
+                  <th className="crm-th text-left py-3 px-4">Status</th>
+                  <th className="crm-th py-3 px-4" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant">

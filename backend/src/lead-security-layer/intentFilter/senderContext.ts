@@ -43,6 +43,70 @@ const TERMINAL_LEAD_STATUSES = [
   'ARCHIVED',
 ];
 
+export interface SenderRuleStatus {
+  senderEmail: string;
+  senderDomain: string;
+  isAllowlisted: boolean;
+  isBlocklisted: boolean;
+}
+
+/**
+ * Shared exact case-insensitive SenderRule evaluator.
+ * Rejects SQL LIKE wildcard ambiguity (`_`, `%`) and enforces strict precedence: block overrides allow.
+ */
+export async function checkSenderRuleStatus(email?: string | null): Promise<SenderRuleStatus> {
+  const senderEmail = (email || '').trim().toLowerCase();
+  const senderDomain = senderEmail.includes('@') ? senderEmail.split('@')[1] : '';
+  const { SenderRule } = sequelize.models;
+
+  if (!SenderRule || (!senderEmail && !senderDomain)) {
+    return { senderEmail, senderDomain, isAllowlisted: false, isBlocklisted: false };
+  }
+
+  let isAllowlisted = false;
+  let isBlocklisted = false;
+
+  try {
+    const conditions: any[] = [];
+    if (senderEmail) {
+      conditions.push({
+        [Op.and]: [
+          { matchType: 'email' },
+          sequelize.where(sequelize.fn('LOWER', sequelize.col('value')), senderEmail),
+        ],
+      });
+    }
+    if (senderDomain) {
+      conditions.push({
+        [Op.and]: [
+          { matchType: 'domain' },
+          sequelize.where(sequelize.fn('LOWER', sequelize.col('value')), senderDomain),
+        ],
+      });
+    }
+
+    const matchingRules = await (SenderRule as any).findAll({
+      where: { [Op.or]: conditions },
+    });
+
+    for (const rule of matchingRules) {
+      if (rule.type === 'block') {
+        isBlocklisted = true;
+      } else if (rule.type === 'allow') {
+        isAllowlisted = true;
+      }
+    }
+  } catch {
+    // SenderRule table might not be synced in isolated unit contexts
+  }
+
+  if (isBlocklisted) {
+    isAllowlisted = false;
+  }
+
+  return { senderEmail, senderDomain, isAllowlisted, isBlocklisted };
+}
+
 /**
  * Looks up sender in Contact, Lead, FlaggedLeads, and SenderRules.
  */
@@ -50,49 +114,20 @@ export async function getSenderContext(
   email: string,
   rawText?: string
 ): Promise<SenderContextResult> {
-  const senderEmail = (email || '').trim().toLowerCase();
-  const senderDomain = senderEmail.split('@')[1] || '';
+  const { senderEmail, senderDomain, isAllowlisted, isBlocklisted } = await checkSenderRuleStatus(email);
 
-  const { Contact, Lead, SenderRule, FlaggedLead } = sequelize.models;
+  const { Contact, Lead, FlaggedLead } = sequelize.models;
 
   let knownContact: any = null;
   let openLeadId: string | null = null;
   let lastInboundAt: Date | null = null;
-  let isAllowlisted = false;
-  let isBlocklisted = false;
   let pendingClarificationId: string | null = null;
-
-  // 1. Check SenderRules (Allowlist / Blocklist) if table exists
-  if (SenderRule) {
-    try {
-      const matchingRules = await (SenderRule as any).findAll({
-        where: {
-          [Op.or]: [
-            { matchType: 'email', value: { [Op.like]: senderEmail } },
-            { matchType: 'domain', value: { [Op.like]: senderDomain } },
-          ],
-        },
-      });
-
-      for (const rule of matchingRules) {
-        if (rule.type === 'block') {
-          isBlocklisted = true;
-        } else if (rule.type === 'allow') {
-          isAllowlisted = true;
-        }
-      }
-    } catch (e: any) {
-      // SenderRule table might be created in next migration phase
-    }
-  }
 
   // 2. Check Contact
   if (Contact && senderEmail) {
     try {
       knownContact = await Contact.findOne({
-        where: {
-          email: { [Op.like]: senderEmail },
-        },
+        where: sequelize.where(sequelize.fn('LOWER', sequelize.col('email')), senderEmail),
       });
     } catch (e: any) {
       console.warn('[senderContext] Contact lookup error:', e.message);

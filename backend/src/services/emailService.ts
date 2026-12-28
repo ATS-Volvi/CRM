@@ -295,14 +295,62 @@ export const sendCustomEmail = async (to: string, subject: string, bodyContent: 
   return sendEmail(to, subject, html, undefined, replyTo);
 };
 
+export interface EmailSuppressionResult {
+  suppressed: boolean;
+  reason?: string;
+}
+
+/**
+ * Shared guard checking EmailSuppression table (Mailgun bounce/spam/opt-out) and Lead.optedOutEmail.
+ */
+export async function isEmailSuppressed(
+  email?: string | null,
+  leadId?: string | null
+): Promise<EmailSuppressionResult> {
+  const cleanEmail = (email || "").trim().toLowerCase();
+
+  try {
+    if (cleanEmail && sequelize.models.EmailSuppression) {
+      const row = (await sequelize.models.EmailSuppression.findOne({
+        where: sequelize.where(sequelize.fn("LOWER", sequelize.col("email")), cleanEmail)
+      }).catch(() => null)) as any;
+      if (row) {
+        return { suppressed: true, reason: row.reason || "email_suppressed" };
+      }
+    }
+
+    if (sequelize.models.Lead) {
+      if (leadId) {
+        const leadById = (await sequelize.models.Lead.findByPk(leadId).catch(() => null)) as any;
+        if (leadById?.optedOutEmail) {
+          return { suppressed: true, reason: "lead_opted_out" };
+        }
+      }
+      if (cleanEmail) {
+        const leadByEmail = (await sequelize.models.Lead.findOne({
+          where: {
+            optedOutEmail: true,
+            email: sequelize.where(sequelize.fn("LOWER", sequelize.col("email")), cleanEmail) as any
+          }
+        }).catch(() => null)) as any;
+        if (leadByEmail) {
+          return { suppressed: true, reason: "lead_opted_out" };
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("[emailService] Suppression check warning:", err);
+  }
+
+  return { suppressed: false };
+}
+
 export const triggerTemplatedEmail = async (templateName: string, to: string, dataObj: Record<string, string>, leadId?: string) => {
   try {
-    if (leadId) {
-      const lead = await sequelize.models.Lead.findByPk(leadId);
-      if (lead && (lead as any).optedOutEmail) {
-        console.warn(`[COMPLIANCE] Aborting email send. Lead ${leadId} has opted out of emails.`);
-        return;
-      }
+    const suppression = await isEmailSuppressed(to, leadId);
+    if (suppression.suppressed) {
+      console.warn(`[COMPLIANCE] Aborting templated email send (${suppression.reason}): to=${to}, leadId=${leadId || "none"}`);
+      return;
     }
 
     const template = await sequelize.models.MessageTemplate.findOne({ where: { name: templateName, channel: 'email' } });
@@ -392,6 +440,37 @@ export const processScheduledEmails = async () => {
         // Mark as sent anyway so it doesn't get stuck in a retry loop if there's no email
         emailRecord.sentAt = new Date();
         await emailRecord.save();
+      }
+    }
+
+    // Also process scheduled 1:1 EmailMessage records whose scheduledAt time has arrived
+    if (sequelize.models.EmailMessage) {
+      const scheduledMsgs = await sequelize.models.EmailMessage.findAll({
+        where: {
+          status: "Scheduled",
+          scheduledAt: { [Op.lte]: now }
+        }
+      });
+
+      for (const msg of scheduledMsgs) {
+        const em = msg as any;
+        if (!em.toEmail) {
+          await em.update({ status: "Failed" }).catch(() => {});
+          continue;
+        }
+        const sup = await isEmailSuppressed(em.toEmail, em.leadId);
+        if (sup.suppressed) {
+          await em.update({ status: "Suppressed" }).catch(() => {});
+          continue;
+        }
+        try {
+          const html = getBaseHtmlTemplate(String(em.body || "").replace(/\n/g, "<br/>"), em.leadId || undefined);
+          await sendEmail(em.toEmail, em.subject || "Message from Nexus CRM", html);
+          await em.update({ status: "Sent" });
+        } catch (sendErr) {
+          console.error(`Scheduled EmailMessage ${em.id} dispatch failed:`, sendErr);
+          await em.update({ status: "Failed" }).catch(() => {});
+        }
       }
     }
   } catch (error) {

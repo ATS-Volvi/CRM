@@ -32,6 +32,16 @@ export const sendEmailMessage = async (req: Request, res: Response) => {
       }
     }
 
+    if (toEmail) {
+      const { isEmailSuppressed } = require("../services/emailService");
+      const suppression = await isEmailSuppressed(toEmail, leadId || null);
+      if (suppression.suppressed) {
+        return res.status(422).json({
+          error: `Email blocked: recipient has unsubscribed or is suppressed (${suppression.reason || "suppressed"}).`
+        });
+      }
+    }
+
     const initialStatus = scheduledAt ? "Scheduled" : "Sent";
     const senderId = (req as any).user?.id || null;
 
