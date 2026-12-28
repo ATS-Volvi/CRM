@@ -10,6 +10,7 @@ import {
   getInspectionCoords,
   LatLng,
 } from "./inspectorMapUtils";
+import { MiniGlobe } from "./MiniGlobe";
 
 const ROUTE_DEFAULT_COLOR = "#DAF1DE";
 const ROUTE_OPTIMIZED_COLOR = "#F59E0B";
@@ -424,20 +425,26 @@ export const InspectorMapHome: React.FC<InspectorMapHomeProps> = ({
           </div>
         </div>
       ) : (
-        <div className="px-4 pt-4 pb-6 bg-[#163832] text-white space-y-2.5 shrink-0">
-          <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white text-[#0B2B26] text-xs font-bold shadow-sm min-h-[44px]">
+        <div className="relative flex-1 min-h-[240px] w-full bg-[#040A18] overflow-hidden">
+          <MiniGlobe
+            targetLon={travel.originCoords?.lng ?? 45.08}
+            targetLat={travel.originCoords?.lat ?? 23.89}
+            label={isOnline ? "Saudi Arabia" : "Offline View"}
+            radiusScale={0.34}
+          />
+          <div className="absolute top-3 left-4 right-4 z-20 flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white text-[#0B2B26] text-xs font-bold shadow-md min-h-[44px]">
               <span className="w-2.5 h-2.5 rounded-full bg-[#163832]" />
               <span>On duty</span>
             </div>
 
             {!isOnline ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#235347] text-[#DAF1DE] text-xs font-bold min-h-[44px]">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#235347]/95 text-[#DAF1DE] text-xs font-bold shadow-md min-h-[44px]">
                 <WifiOff className="w-3.5 h-3.5" />
                 <span>Offline Mode</span>
               </span>
             ) : destination && !travel.coords ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#235347] text-[#DAF1DE] text-xs font-bold min-h-[44px]">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#235347]/95 text-[#DAF1DE] text-xs font-bold shadow-md min-h-[44px]">
                 <MapPinOff className="w-3.5 h-3.5" />
                 <span>GPS Coords Needed</span>
               </span>
@@ -451,7 +458,7 @@ export const InspectorMapHome: React.FC<InspectorMapHomeProps> = ({
         className={`bg-white px-5 pt-5 pb-4 flex flex-col gap-3.5 relative z-20 ${
           hasRealMap
             ? "rounded-t-[28px] -mt-5 shadow-[0_-10px_28px_rgba(11,43,38,0.16)]"
-            : "rounded-t-[28px] -mt-3 flex-1 justify-between shadow-[0_-10px_28px_rgba(11,43,38,0.16)]"
+            : "rounded-t-[28px] -mt-5 shadow-[0_-10px_28px_rgba(11,43,38,0.2)]"
         }`}
       >
         <div className="space-y-1">

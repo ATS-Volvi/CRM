@@ -1,10 +1,12 @@
 import React from "react";
 import { LogOut, Monitor, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
+import { MiniGlobe } from "./MiniGlobe";
 
 interface InspectorProfileViewProps {
   user?: { name?: string; email?: string; role?: string } | null;
   baseName: string;
+  baseCoords?: { lat: number; lng: number } | null;
   inspectorOnlyMode: boolean;
   onSwitchToDesktop: () => void;
   onSignOut: () => void;
@@ -13,36 +15,51 @@ interface InspectorProfileViewProps {
 export const InspectorProfileView: React.FC<InspectorProfileViewProps> = ({
   user,
   baseName,
+  baseCoords,
   inspectorOnlyMode,
   onSwitchToDesktop,
   onSignOut,
 }) => {
   return (
     <main className="flex-1 overflow-y-auto px-4 py-5 space-y-4 bg-[#F6FAF7]">
-      <div className="bg-white border border-[#235347]/20 rounded-3xl p-5 shadow-xs space-y-4">
-        <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-[#163832] flex items-center justify-center text-white font-extrabold text-lg shrink-0">
-            {user?.name?.slice(0, 2).toUpperCase() || "FI"}
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-base font-extrabold text-[#0B2B26] truncate">
-              {user?.name || "Field Inspector"}
-            </h2>
-            <p className="text-xs font-medium text-[#235347] truncate">{user?.email}</p>
-            <span className="inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[#DAF1DE] text-[#163832]">
-              Field Site Inspector
-            </span>
-          </div>
+      <div className="bg-white border border-[#235347]/20 rounded-3xl overflow-hidden shadow-xs">
+        <div className="relative h-40 w-full bg-[#040A18]">
+          <MiniGlobe
+            targetLon={baseCoords?.lng ?? 45.08}
+            targetLat={baseCoords?.lat ?? 23.89}
+            label={baseName}
+            radiusScale={0.4}
+          />
+          <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-white/95 text-[#163832] shadow-sm">
+            Active On Duty
+          </span>
         </div>
 
-        <div className="pt-3 border-t border-[#235347]/15 grid grid-cols-2 gap-2.5 text-xs">
-          <div className="bg-[#F6FAF7] p-3 rounded-2xl border border-[#235347]/10">
-            <span className="text-[10px] uppercase font-bold text-[#235347] block">Status</span>
-            <span className="font-extrabold text-[#163832] block mt-0.5">Active On Duty</span>
+        <div className="p-5 space-y-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-[#163832] flex items-center justify-center text-white font-extrabold text-lg shrink-0">
+              {user?.name?.slice(0, 2).toUpperCase() || "FI"}
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base font-extrabold text-[#0B2B26] truncate">
+                {user?.name || "Field Inspector"}
+              </h2>
+              <p className="text-xs font-medium text-[#235347] truncate">{user?.email}</p>
+              <span className="inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[#DAF1DE] text-[#163832]">
+                Field Site Inspector
+              </span>
+            </div>
           </div>
-          <div className="bg-[#F6FAF7] p-3 rounded-2xl border border-[#235347]/10">
-            <span className="text-[10px] uppercase font-bold text-[#235347] block">Base Depot</span>
-            <span className="font-extrabold text-[#0B2B26] block mt-0.5 truncate">{baseName}</span>
+
+          <div className="pt-3 border-t border-[#235347]/15 grid grid-cols-2 gap-2.5 text-xs">
+            <div className="bg-[#F6FAF7] p-3 rounded-2xl border border-[#235347]/10">
+              <span className="text-[10px] uppercase font-bold text-[#235347] block">Status</span>
+              <span className="font-extrabold text-[#163832] block mt-0.5">Active On Duty</span>
+            </div>
+            <div className="bg-[#F6FAF7] p-3 rounded-2xl border border-[#235347]/10">
+              <span className="text-[10px] uppercase font-bold text-[#235347] block">Base Depot</span>
+              <span className="font-extrabold text-[#0B2B26] block mt-0.5 truncate">{baseName}</span>
+            </div>
           </div>
         </div>
       </div>

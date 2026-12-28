@@ -1042,6 +1042,11 @@ export default function FieldInspectorMobile() {
           <InspectorProfileView
             user={user}
             baseName={bases[0]?.name || "Operations Base"}
+            baseCoords={
+              bases[0]?.latitude != null && bases[0]?.longitude != null
+                ? { lat: Number(bases[0].latitude), lng: Number(bases[0].longitude) }
+                : null
+            }
             inspectorOnlyMode={inspectorOnlyMode}
             onSwitchToDesktop={() => navigate("/site-inspections")}
             onSignOut={() => {
