@@ -90,6 +90,109 @@ export async function getNativeCoordinates(timeoutMs = 15000): Promise<NativePos
   });
 }
 
+export type PermissionStateLabel = "granted" | "denied" | "prompt";
+
+export interface InspectorPermissionStatus {
+  location: PermissionStateLabel;
+  camera: PermissionStateLabel;
+  coords?: NativePosition | null;
+}
+
+/**
+ * Checks current GPS & Camera permission state without triggering any OS prompt.
+ */
+export async function checkInspectorPermissions(): Promise<InspectorPermissionStatus> {
+  if (isCapacitorNative()) {
+    let location: PermissionStateLabel = "prompt";
+    let camera: PermissionStateLabel = "prompt";
+    try {
+      const { Geolocation } = await import("@capacitor/geolocation");
+      const gp = await Geolocation.checkPermissions();
+      if (gp.location === "granted" || gp.coarseLocation === "granted") location = "granted";
+      else if (gp.location === "denied" && gp.coarseLocation === "denied") location = "denied";
+    } catch {}
+    try {
+      const { Camera } = await import("@capacitor/camera");
+      const cp = await Camera.checkPermissions();
+      if (cp.camera === "granted") camera = "granted";
+      else if (cp.camera === "denied") camera = "denied";
+    } catch {}
+    return { location, camera };
+  }
+
+  let location: PermissionStateLabel = "prompt";
+  let camera: PermissionStateLabel = "prompt";
+  if (typeof navigator !== "undefined" && navigator.permissions?.query) {
+    try {
+      const geo = await navigator.permissions.query({ name: "geolocation" as PermissionName });
+      location = geo.state;
+    } catch {}
+    try {
+      const cam = await navigator.permissions.query({ name: "camera" as PermissionName });
+      camera = cam.state;
+    } catch {}
+  }
+  return { location, camera };
+}
+
+/**
+ * Requests GPS and Camera permissions sequentially (safe for Android native dialogs & web).
+ * On web, camera stream tracks are stopped immediately after grant so the camera LED turns off.
+ */
+export async function requestAllInspectorPermissions(): Promise<InspectorPermissionStatus> {
+  let location: PermissionStateLabel = "prompt";
+  let camera: PermissionStateLabel = "prompt";
+  let coords: NativePosition | null = null;
+
+  if (isCapacitorNative()) {
+    try {
+      const { Geolocation } = await import("@capacitor/geolocation");
+      const gp = await Geolocation.requestPermissions();
+      if (gp.location === "granted" || gp.coarseLocation === "granted") {
+        location = "granted";
+        coords = await getNativeCoordinates(6000).catch(() => null);
+      } else if (gp.location === "denied") {
+        location = "denied";
+      }
+    } catch {
+      location = "denied";
+    }
+
+    try {
+      const { Camera } = await import("@capacitor/camera");
+      const cp = await Camera.requestPermissions({ permissions: ["camera", "photos"] });
+      camera = cp.camera === "granted" ? "granted" : cp.camera === "denied" ? "denied" : "prompt";
+    } catch {
+      camera = "denied";
+    }
+
+    return { location, camera, coords };
+  }
+
+  // Web / PWA: trigger browser Geolocation prompt & resolve initial fix
+  try {
+    coords = await getNativeCoordinates(7000);
+    location = "granted";
+  } catch (err: any) {
+    location = err?.code === 1 ? "denied" : "prompt";
+  }
+
+  // Web / PWA: request camera access once then immediately release stream tracks
+  if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      stream.getTracks().forEach((t) => t.stop());
+      camera = "granted";
+    } catch (err: any) {
+      camera = err?.name === "NotAllowedError" ? "denied" : "prompt";
+    }
+  } else {
+    camera = "granted";
+  }
+
+  return { location, camera, coords };
+}
+
 /**
  * Subscribes to the Android hardware back button inside Capacitor shells.
  * Returns an unsubscribe cleanup function.

@@ -6,8 +6,11 @@ import { useAuth } from "../../context/AuthContext";
 import { isCapacitorNative, isDemoToolsEnabled, isInspectorAppMode } from "../../lib/appConfig";
 import {
   captureNativePhoto,
+  checkInspectorPermissions,
   getNativeCoordinates,
+  InspectorPermissionStatus,
   registerHardwareBackButton,
+  requestAllInspectorPermissions,
 } from "../../lib/nativeBridge";
 import {
   getOfflinePhotosForInspection,
@@ -30,6 +33,7 @@ import { InspectorBottomNav } from "../../components/inspector-mobile/InspectorB
 import { InspectorDutiesList, TabFilter } from "../../components/inspector-mobile/InspectorDutiesList";
 import { InspectorMapHome } from "../../components/inspector-mobile/InspectorMapHome";
 import { InspectorModals } from "../../components/inspector-mobile/InspectorModals";
+import { InspectorPermissionsSheet } from "../../components/inspector-mobile/InspectorPermissionsSheet";
 import { InspectorProfileView } from "../../components/inspector-mobile/InspectorProfileView";
 import { InspectorSurveyCockpit } from "../../components/inspector-mobile/InspectorSurveyCockpit";
 import { MobilePreviewPhoto } from "../../components/inspector-mobile/MobileAttachmentThumbnail";
@@ -178,18 +182,76 @@ export default function FieldInspectorMobile() {
     };
   }, []);
 
-  // Capture non-blocking live inspector GPS for Map Home origin pin & real drive-time estimates
+  const [permissionStatus, setPermissionStatus] = useState<InspectorPermissionStatus>({
+    location: "prompt",
+    camera: "prompt",
+  });
+  const [showPermissionsSheet, setShowPermissionsSheet] = useState(false);
+  const [isRequestingPermissions, setIsRequestingPermissions] = useState(false);
+
+  // Check permissions silently on mount without auto-popping OS dialogs over the globe intro.
+  // Fetch live GPS immediately if already granted; otherwise show our clean onboarding sheet after login.
   useEffect(() => {
     let active = true;
-    getNativeCoordinates(5000)
-      .then((pos) => {
-        if (active) setDriverCoords({ lat: pos.latitude, lng: pos.longitude });
+    const doneKey = `nexus_inspector_permissions_done_${user?.id || "anon"}`;
+    const alreadyPrompted = (() => {
+      try {
+        return localStorage.getItem(doneKey) === "1";
+      } catch {
+        return false;
+      }
+    })();
+
+    checkInspectorPermissions()
+      .then((status) => {
+        if (!active) return;
+        setPermissionStatus(status);
+        if (status.location === "granted") {
+          getNativeCoordinates(5000)
+            .then((pos) => {
+              if (active) setDriverCoords({ lat: pos.latitude, lng: pos.longitude });
+            })
+            .catch(() => {});
+        }
+        const needsAny = status.location !== "granted" || status.camera !== "granted";
+        if (needsAny && !alreadyPrompted) {
+          setShowPermissionsSheet(true);
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active && !alreadyPrompted) setShowPermissionsSheet(true);
+      });
+
     return () => {
       active = false;
     };
-  }, []);
+  }, [user?.id]);
+
+  const markPermissionsPromptDone = () => {
+    try {
+      localStorage.setItem(`nexus_inspector_permissions_done_${user?.id || "anon"}`, "1");
+    } catch {}
+  };
+
+  const handleAllowAllPermissions = async () => {
+    setIsRequestingPermissions(true);
+    try {
+      const result = await requestAllInspectorPermissions();
+      setPermissionStatus({ location: result.location, camera: result.camera });
+      if (result.coords) {
+        setDriverCoords({ lat: result.coords.latitude, lng: result.coords.longitude });
+      }
+      markPermissionsPromptDone();
+      window.setTimeout(() => setShowPermissionsSheet(false), 650);
+    } finally {
+      setIsRequestingPermissions(false);
+    }
+  };
+
+  const handleSkipPermissions = () => {
+    markPermissionsPromptDone();
+    setShowPermissionsSheet(false);
+  };
 
   const [offlinePhotos, setOfflinePhotos] = useState<OfflinePhotoRecord[]>([]);
   const [isSyncingPhotos, setIsSyncingPhotos] = useState(false);
@@ -981,6 +1043,16 @@ export default function FieldInspectorMobile() {
             activeVisitExists={Boolean(currentlyOnSiteInspection)}
             todoCount={stats.activeCount}
             onComplete={() => setShowGlobeIntro(false)}
+          />
+        )}
+
+        {/* One-time post-login Permissions Sheet (GPS + Camera) shown cleanly after globe intro */}
+        {!showGlobeIntro && showPermissionsSheet && (
+          <InspectorPermissionsSheet
+            status={permissionStatus}
+            isRequesting={isRequestingPermissions}
+            onAllowAll={handleAllowAllPermissions}
+            onSkip={handleSkipPermissions}
           />
         )}
 
