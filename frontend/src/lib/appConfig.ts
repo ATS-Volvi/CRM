@@ -13,7 +13,7 @@ declare global {
 }
 
 export function getApiBaseUrl(): string {
-  const raw = typeof process !== "undefined" ? process.env?.VITE_API_BASE_URL : "";
+  const raw = process.env.VITE_API_BASE_URL;
   return String(raw || "").trim().replace(/\/+$/, "");
 }
 
@@ -48,7 +48,7 @@ export function isStandalonePwa(): boolean {
 }
 
 export function isInspectorAppMode(): boolean {
-  const mode = typeof process !== "undefined" ? String(process.env?.VITE_APP_MODE || "").trim().toLowerCase() : "";
+  const mode = String(process.env.VITE_APP_MODE || "").trim().toLowerCase();
   return mode === "inspector" || isCapacitorNative();
 }
 
