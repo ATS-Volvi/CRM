@@ -6,6 +6,7 @@ import { SalesLayout } from "./components/SalesLayout";
 import { BrandProvider } from "./context/BrandContext";
 import { VolviAssistProvider } from "./context/VolviAssistContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
+import { isInspectorAppMode } from "./lib/appConfig";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import Login from "./pages/Login";
 
@@ -94,7 +95,7 @@ const RoleBasedLayout = () => {
 /** Redirect / to initial landing dashboard (My Work / Operational Dashboard) */
 const RoleBasedHome = () => {
   const { user } = useAuth();
-  if (user?.role === "site_manager") {
+  if (isInspectorAppMode() || user?.role === "site_manager") {
     return <Navigate to="/inspector/mobile" replace />;
   }
   if (user?.role === "ops_manager") {
@@ -118,6 +119,8 @@ const NonInspectionGuard = () => {
 const queryClient = new QueryClient();
 
 function App() {
+  const inspectorOnlyMode = isInspectorAppMode();
+
   return (
     <BrowserRouter>
       <BrandProvider>
@@ -125,6 +128,18 @@ function App() {
           <VolviAssistProvider>
             <Suspense fallback={<PageLoader />}>
             <Routes>
+          {inspectorOnlyMode ? (
+            <>
+              <Route path="/login" element={<Login />} />
+              <Route element={<ProtectedRoute />}>
+                <Route path="/inspector/mobile" element={<FieldInspectorMobile />} />
+                <Route path="/field-inspector" element={<FieldInspectorMobile />} />
+                <Route path="/" element={<Navigate to="/inspector/mobile" replace />} />
+                <Route path="*" element={<Navigate to="/inspector/mobile" replace />} />
+              </Route>
+            </>
+          ) : (
+            <>
           <Route path="/quote" element={<PublicQuoteRequest />} />
           <Route path="/catalog" element={<PublicOfferConfirm />} />
           <Route path="/c/:code" element={<PublicOfferConfirm />} />
@@ -240,6 +255,8 @@ function App() {
               </Route>
             </Route>
           </Route>
+            </>
+          )}
         </Routes>
             </Suspense>
           </VolviAssistProvider>

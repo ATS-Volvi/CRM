@@ -1,3 +1,5 @@
+import { resolveApiUrl } from "./appConfig";
+
 let logoutCallback: (() => void) | null = null;
 
 export const setLogoutCallback = (cb: () => void) => {
@@ -9,7 +11,7 @@ export interface ApiOptions extends RequestInit {
 }
 
 export async function apiClient(path: string, options: ApiOptions = {}): Promise<Response> {
-  const token = sessionStorage.getItem("nexus_token");
+  const token = sessionStorage.getItem("nexus_token") || localStorage.getItem("nexus_token");
   
   const headers = new Headers(options.headers || {});
   
@@ -22,7 +24,7 @@ export async function apiClient(path: string, options: ApiOptions = {}): Promise
     headers.set("Authorization", `Bearer ${token}`);
   }
   
-  const res = await fetch(path, {
+  const res = await fetch(resolveApiUrl(path), {
     ...options,
     headers,
   });
@@ -44,6 +46,8 @@ export async function apiClient(path: string, options: ApiOptions = {}): Promise
       if (logoutCallback) {
         logoutCallback();
       } else {
+        sessionStorage.removeItem("nexus_token");
+        sessionStorage.removeItem("nexus_user");
         localStorage.removeItem("nexus_token");
         localStorage.removeItem("nexus_user");
       }

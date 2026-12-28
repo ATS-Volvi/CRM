@@ -36,6 +36,10 @@ import {
   WifiOff,
   Zap,
   Route,
+  LogOut,
+  PauseCircle,
+  PlayCircle,
+  Timer,
 } from "lucide-react";
 import { siteInspectionApi, MasterDataResponse } from "../../api/siteInspection";
 import { clientOptimizeDailyRoute, ClientRouteResult } from "../../utils/routeOptimizer";
@@ -57,6 +61,8 @@ import { FacilitySelect } from "../../components/FacilitySelect";
 import { sortAndGroupFacilities, estimateRoadHaulageKm } from "../../utils/facilityProximity";
 import { useAuth } from "../../context/AuthContext";
 import { apiClient } from "../../lib/apiClient";
+import { isDemoToolsEnabled, isInspectorAppMode } from "../../lib/appConfig";
+import { uploadInspectionPhoto } from "../../lib/siteInspectionUpload";
 
 type TabFilter = "today" | "pending" | "in_review" | "approved" | "all";
 
@@ -273,7 +279,9 @@ function MobileAttachmentThumbnail({
 export default function FieldInspectorMobile() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const inspectorOnlyMode = isInspectorAppMode();
+  const demoToolsEnabled = isDemoToolsEnabled();
 
   const [activeTab, setActiveTab] = useState<TabFilter>("today");
   const [searchQuery, setSearchQuery] = useState("");
@@ -311,6 +319,9 @@ export default function FieldInspectorMobile() {
   const [isCapturingGps, setIsCapturingGps] = useState(false);
   const [completenessErrors, setCompletenessErrors] = useState<string[]>([]);
   const [previewPhoto, setPreviewPhoto] = useState<MobilePreviewPhoto | null>(null);
+  const [slaActionMode, setSlaActionMode] = useState<"waiting" | "more_time" | null>(null);
+  const [slaActionReason, setSlaActionReason] = useState("");
+  const [slaRequestedHours, setSlaRequestedHours] = useState(4);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Network Online / Offline Detection
@@ -357,18 +368,14 @@ export default function FieldInspectorMobile() {
 
     try {
       const result = await syncOfflinePhotos(activeSurveyInspection.id, async (record) => {
-        const formData = new FormData();
-        formData.append("files", record.blob, record.fileName);
-        const uploadedArr = await siteInspectionApi.uploadAttachments(activeSurveyInspection.id, formData);
-        if (uploadedArr && uploadedArr.length > 0 && record.tag) {
-          const newAtt = uploadedArr[0];
-          try {
-            await siteInspectionApi.updateAttachment(activeSurveyInspection.id, newAtt.id, {
-              tag: record.tag,
-              caption: `${record.tag} - Synced from offline queue`,
-            });
-          } catch {}
-        }
+        await uploadInspectionPhoto({
+          inspectionId: activeSurveyInspection.id,
+          file: record.blob,
+          fileName: record.fileName,
+          storageDriver: masterData?.storageDriver,
+          tag: record.tag,
+          caption: `${record.tag} - Synced from offline queue`,
+        });
       });
 
       setIsSyncingPhotos(false);
@@ -662,6 +669,51 @@ export default function FieldInspectorMobile() {
     },
   });
 
+  const waitingOnClientMutation = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      siteInspectionApi.markWaitingOnClient(id, reason),
+    onSuccess: (updated) => {
+      queryClient.invalidateQueries({ queryKey: ["site-inspections"] });
+      if (updated) setActiveSurveyInspection(updated);
+      setSlaActionMode(null);
+      setSlaActionReason("");
+      setSurveyFeedback({ text: "SLA clock paused (Waiting on Client).", type: "success" });
+      setTimeout(() => setSurveyFeedback(null), 3000);
+    },
+    onError: (err: any) => {
+      setSurveyFeedback({ text: err.message || "Failed to pause SLA clock.", type: "error" });
+    },
+  });
+
+  const resumeSlaMutation = useMutation({
+    mutationFn: (id: string) => siteInspectionApi.resumeFromWaitingOnClient(id),
+    onSuccess: (updated) => {
+      queryClient.invalidateQueries({ queryKey: ["site-inspections"] });
+      if (updated) setActiveSurveyInspection(updated);
+      setSurveyFeedback({ text: "SLA clock resumed.", type: "success" });
+      setTimeout(() => setSurveyFeedback(null), 3000);
+    },
+    onError: (err: any) => {
+      setSurveyFeedback({ text: err.message || "Failed to resume SLA clock.", type: "error" });
+    },
+  });
+
+  const requestMoreTimeMutation = useMutation({
+    mutationFn: ({ id, hours, reason }: { id: string; hours: number; reason: string }) =>
+      siteInspectionApi.requestMoreTime(id, hours, reason),
+    onSuccess: (updated) => {
+      queryClient.invalidateQueries({ queryKey: ["site-inspections"] });
+      if (updated) setActiveSurveyInspection(updated);
+      setSlaActionMode(null);
+      setSlaActionReason("");
+      setSurveyFeedback({ text: "More-time request submitted for approval.", type: "success" });
+      setTimeout(() => setSurveyFeedback(null), 3000);
+    },
+    onError: (err: any) => {
+      setSurveyFeedback({ text: err.message || "Failed to submit extension request.", type: "error" });
+    },
+  });
+
   // Scroll Spy for Single-Screen Portal Phases
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const container = e.currentTarget;
@@ -718,20 +770,20 @@ export default function FieldInspectorMobile() {
       ...inspection,
       baseId: inspection.baseId || defaultBase?.id || "11111111-1111-4111-a111-111111111111",
       baseName: inspection.baseName || defaultBase?.name || "Jafurah Operations Base",
-      baseToSiteStraightKm: inspection.baseToSiteStraightKm || 24,
-      totalCycleKm: inspection.totalCycleKm || 48,
-      estFuelLitres: inspection.estFuelLitres || 18,
-      mobilizationKm: inspection.mobilizationKm || 24,
-      latitude: inspection.latitude || 25.08,
-      longitude: inspection.longitude || 48.02,
-      siteAreaName: inspection.siteAreaName || "Eastern Province - Khurais Industrial Zone",
-      siteAddress: inspection.siteAddress || "Khurais Main Gate 3, Eastern Province",
-      clientOrganization: inspection.clientOrganization || inspection.lead?.company || "Aramco Khurais PKG-4 & Utilities",
-      clientRepName: inspection.clientRepName || "Eng. Mansoor Al-Ghamdi",
-      clientRepPhone: inspection.clientRepPhone || "+966551234567",
+      baseToSiteStraightKm: inspection.baseToSiteStraightKm ?? (demoToolsEnabled ? 24 : 0),
+      totalCycleKm: inspection.totalCycleKm ?? (demoToolsEnabled ? 48 : 0),
+      estFuelLitres: inspection.estFuelLitres ?? (demoToolsEnabled ? 18 : 0),
+      mobilizationKm: inspection.mobilizationKm ?? (demoToolsEnabled ? 24 : 0),
+      latitude: inspection.latitude ?? (demoToolsEnabled ? 25.08 : undefined),
+      longitude: inspection.longitude ?? (demoToolsEnabled ? 48.02 : undefined),
+      siteAreaName: inspection.siteAreaName || (demoToolsEnabled ? "Eastern Province - Khurais Industrial Zone" : ""),
+      siteAddress: inspection.siteAddress || (demoToolsEnabled ? "Khurais Main Gate 3, Eastern Province" : ""),
+      clientOrganization: inspection.clientOrganization || inspection.lead?.company || (demoToolsEnabled ? "Aramco Khurais PKG-4 & Utilities" : ""),
+      clientRepName: inspection.clientRepName || (demoToolsEnabled ? "Eng. Mansoor Al-Ghamdi" : ""),
+      clientRepPhone: inspection.clientRepPhone || (demoToolsEnabled ? "+966551234567" : ""),
       speedLimitKmh: inspection.speedLimitKmh || 80,
       auditAt: inspection.auditAt ? inspection.auditAt.slice(0, 16) : new Date().toISOString().slice(0, 16),
-      accepted: true,
+      accepted: Boolean(inspection.accepted || demoToolsEnabled),
     };
     let loadedServices: SiteInspectionServiceItem[] | null = null;
 
@@ -821,24 +873,20 @@ export default function FieldInspectorMobile() {
       canvas.toBlob(async (blob) => {
         if (!blob) return;
         const file = new File([blob], `evidence_${selectedPhotoTag.toLowerCase()}_${Date.now()}.jpg`, { type: "image/jpeg" });
-        const formData = new FormData();
-        formData.append("files", file);
 
         try {
-          const uploadedArr = await siteInspectionApi.uploadAttachments(activeSurveyInspection.id, formData);
-          if (uploadedArr && uploadedArr.length > 0) {
-            const newAtt = uploadedArr[0];
-            try {
-              await siteInspectionApi.updateAttachment(activeSurveyInspection.id, newAtt.id, {
-                tag: selectedPhotoTag,
-                caption: `${selectedPhotoTag} evidence verified on site`,
-              });
-            } catch {}
-            const fresh = await siteInspectionApi.getInspection(activeSurveyInspection.id);
-            setActiveSurveyInspection(fresh);
-            setSurveyFeedback({ text: "✓ Site evidence photo attached successfully!", type: "success" });
-            setTimeout(() => setSurveyFeedback(null), 2500);
-          }
+          await uploadInspectionPhoto({
+            inspectionId: activeSurveyInspection.id,
+            file,
+            fileName: file.name,
+            storageDriver: masterData?.storageDriver,
+            tag: selectedPhotoTag,
+            caption: `${selectedPhotoTag} evidence verified on site`,
+          });
+          const fresh = await siteInspectionApi.getInspection(activeSurveyInspection.id);
+          setActiveSurveyInspection(fresh);
+          setSurveyFeedback({ text: "✓ Site evidence photo attached successfully!", type: "success" });
+          setTimeout(() => setSurveyFeedback(null), 2500);
         } catch {
           await saveOfflinePhoto(activeSurveyInspection.id, file, file.name, selectedPhotoTag);
           await loadOfflinePhotos(activeSurveyInspection.id);
@@ -898,30 +946,21 @@ export default function FieldInspectorMobile() {
         return;
       }
 
-      // If online, try upload
+      // If online, try upload via shared local/S3 uploader
       try {
-        const formData = new FormData();
-        formData.append("files", compressed);
-
         setSurveyFeedback({ text: "Uploading photo...", type: "success" });
-        const uploadedArr = await siteInspectionApi.uploadAttachments(activeSurveyInspection.id, formData);
-        if (uploadedArr && uploadedArr.length > 0) {
-          // Update tag if possible
-          const newAtt = uploadedArr[0];
-          if (newAtt.id && selectedPhotoTag) {
-            try {
-              await siteInspectionApi.updateAttachment(activeSurveyInspection.id, newAtt.id, {
-                tag: selectedPhotoTag,
-                caption: `${selectedPhotoTag} - Captured on site`,
-              });
-            } catch {}
-          }
-          // Refetch inspection to update preview list
-          const fresh = await siteInspectionApi.getInspection(activeSurveyInspection.id);
-          setActiveSurveyInspection(fresh);
-          setSurveyFeedback({ text: "Photo uploaded & tagged successfully!", type: "success" });
-          setTimeout(() => setSurveyFeedback(null), 2500);
-        }
+        await uploadInspectionPhoto({
+          inspectionId: activeSurveyInspection.id,
+          file: compressed,
+          fileName: compressed.name,
+          storageDriver: masterData?.storageDriver,
+          tag: selectedPhotoTag,
+          caption: `${selectedPhotoTag} - Captured on site`,
+        });
+        const fresh = await siteInspectionApi.getInspection(activeSurveyInspection.id);
+        setActiveSurveyInspection(fresh);
+        setSurveyFeedback({ text: "Photo uploaded & tagged successfully!", type: "success" });
+        setTimeout(() => setSurveyFeedback(null), 2500);
       } catch {
         // Fallback to offline store if network fails mid-upload
         await saveOfflinePhoto(activeSurveyInspection.id, compressed, compressed.name, selectedPhotoTag);
@@ -977,14 +1016,34 @@ export default function FieldInspectorMobile() {
       setSurveyServices(updated);
     }
 
-    if (!surveyFormData.latitude || !surveyFormData.longitude) {
-      surveyFormData.latitude = 25.08;
-      surveyFormData.longitude = 48.02;
+    let nextLat = surveyFormData.latitude;
+    let nextLng = surveyFormData.longitude;
+    if ((nextLat == null || nextLng == null) && demoToolsEnabled) {
+      nextLat = 25.08;
+      nextLng = 48.02;
+      surveyFormData.latitude = nextLat;
+      surveyFormData.longitude = nextLng;
+    }
+
+    if (nextLat == null || nextLng == null) {
+      errors.push("Please capture or enter Site GPS coordinates.");
+    }
+    if (!demoToolsEnabled) {
+      if (!String(surveyFormData.clientOrganization || "").trim()) {
+        errors.push("Client organization name is required.");
+      }
+      if (!String(surveyFormData.clientRepName || "").trim()) {
+        errors.push("Client representative name is required.");
+      }
     }
 
     const totalPhotos = (activeSurveyInspection.attachments?.length || 0) + offlinePhotos.length;
     if (totalPhotos === 0) {
-      errors.push("At least one on-site photo must be captured (tap 'Add Sample Photo' or 'Take Photo').");
+      errors.push(
+        demoToolsEnabled
+          ? "At least one on-site photo must be captured (tap 'Add Sample Photo' or 'Take Photo')."
+          : "At least one on-site photo must be captured (tap 'Take Photo')."
+      );
     }
 
     if (errors.length > 0) {
@@ -1008,14 +1067,19 @@ export default function FieldInspectorMobile() {
   };
 
   return (
-    <div className="mobile-min-dvh bg-slate-100/90 flex justify-center sm:py-6">
-      <div className="w-full max-w-md mobile-min-dvh sm:min-h-[880px] sm:h-[880px] bg-[#F8FAFC] text-slate-900 flex flex-col font-sans select-none sm:rounded-[44px] shadow-2xl sm:shadow-[0_25px_70px_-15px_rgba(0,0,0,0.25),0_0_0_10px_#0F172A] border-x sm:border border-slate-200/90 relative overflow-hidden">
+    <div className={inspectorOnlyMode ? "mobile-min-dvh bg-[#F8FAFC] flex justify-center" : "mobile-min-dvh bg-slate-100/90 flex justify-center sm:py-6"}>
+      <div className={inspectorOnlyMode
+        ? "w-full max-w-lg mobile-min-dvh bg-[#F8FAFC] text-slate-900 flex flex-col font-sans select-none relative overflow-hidden"
+        : "w-full max-w-md mobile-min-dvh sm:min-h-[880px] sm:h-[880px] bg-[#F8FAFC] text-slate-900 flex flex-col font-sans select-none sm:rounded-[44px] shadow-2xl sm:shadow-[0_25px_70px_-15px_rgba(0,0,0,0.25),0_0_0_10px_#0F172A] border-x sm:border border-slate-200/90 relative overflow-hidden"
+      }>
         {/* Dynamic Island Notch for Desktop Preview */}
-        <div className="hidden sm:flex justify-center pt-2.5 pb-1 bg-white shrink-0">
-          <div className="w-24 h-4 bg-slate-950 rounded-full flex items-center justify-end pr-2.5 shadow-inner">
-            <div className="w-2 h-2 rounded-full bg-slate-800 border border-slate-700/60" />
+        {!inspectorOnlyMode && (
+          <div className="hidden sm:flex justify-center pt-2.5 pb-1 bg-white shrink-0">
+            <div className="w-24 h-4 bg-slate-950 rounded-full flex items-center justify-end pr-2.5 shadow-inner">
+              <div className="w-2 h-2 rounded-full bg-slate-800 border border-slate-700/60" />
+            </div>
           </div>
-        </div>
+        )}
 
         {/* ─── Top Mobile App Bar ──────────────────────────────────────────────── */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 safe-top pb-3 shadow-xs">
@@ -1058,14 +1122,16 @@ export default function FieldInspectorMobile() {
             >
               <RefreshCw className={`w-4 h-4 ${isRefetching ? "animate-spin text-emerald-600" : ""}`} />
             </button>
-            <Link
-              to="/site-inspections"
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition-colors"
-              title="Switch to Desktop CRM"
-            >
-              <Monitor className="w-3.5 h-3.5" />
-              <span className="hidden xs:inline">Desktop</span>
-            </Link>
+            {!inspectorOnlyMode && (
+              <Link
+                to="/site-inspections"
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition-colors"
+                title="Switch to Desktop CRM"
+              >
+                <Monitor className="w-3.5 h-3.5" />
+                <span className="hidden xs:inline">Desktop</span>
+              </Link>
+            )}
           </div>
         </div>
 
@@ -1665,12 +1731,25 @@ export default function FieldInspectorMobile() {
             </div>
           </div>
 
+          {!inspectorOnlyMode && (
+            <button
+              onClick={() => navigate("/site-inspections")}
+              className="w-full py-3 bg-face-field hover:bg-face-line text-face-ink text-xs font-bold rounded-2xl flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <Monitor className="w-4 h-4" />
+              <span>Switch to Desktop CRM Workspace</span>
+            </button>
+          )}
+
           <button
-            onClick={() => navigate("/site-inspections")}
-            className="w-full py-3 bg-face-field hover:bg-face-line text-face-ink text-xs font-bold rounded-2xl flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            onClick={() => {
+              logout();
+              navigate("/login");
+            }}
+            className="w-full py-3 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold rounded-2xl flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
-            <Monitor className="w-4 h-4" />
-            <span>Switch to Desktop CRM Workspace</span>
+            <LogOut className="w-4 h-4" />
+            <span>Sign Out</span>
           </button>
         </main>
       )}
@@ -1955,6 +2034,112 @@ export default function FieldInspectorMobile() {
                 );
               })}
             </div>
+
+            {/* Stage B SLA Controls (Pause / Resume / Extension Request) */}
+            {!["APPROVED", "CANCELLED", "SUBMITTED"].includes(activeSurveyInspection.status) && (
+              <div className="mt-2 pt-2 border-t border-slate-100 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  {activeSurveyInspection.status === "WAITING_ON_CLIENT" ? (
+                    <button
+                      type="button"
+                      onClick={() => resumeSlaMutation.mutate(activeSurveyInspection.id)}
+                      disabled={resumeSlaMutation.isPending}
+                      className="flex-1 py-1.5 px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <PlayCircle className="w-3.5 h-3.5" />
+                      <span>{resumeSlaMutation.isPending ? "Resuming..." : "Resume Inspection (SLA Paused)"}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setSlaActionMode(slaActionMode === "waiting" ? null : "waiting")}
+                      className="flex-1 py-1.5 px-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <PauseCircle className="w-3.5 h-3.5" />
+                      <span>Waiting on Client</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSlaActionMode(slaActionMode === "more_time" ? null : "more_time")}
+                    disabled={activeSurveyInspection.moreTimeStatus === "PENDING"}
+                    className="flex-1 py-1.5 px-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
+                  >
+                    <Timer className="w-3.5 h-3.5" />
+                    <span>
+                      {activeSurveyInspection.moreTimeStatus === "PENDING" ? "Extension Pending" : "Request More Time"}
+                    </span>
+                  </button>
+                </div>
+
+                {slaActionMode && (
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    {slaActionMode === "more_time" && (
+                      <div className="flex items-center gap-2 text-[11px]">
+                        <span className="font-bold text-slate-600">Extra Hours:</span>
+                        {[2, 4, 8, 24].map((hrs) => (
+                          <button
+                            key={hrs}
+                            type="button"
+                            onClick={() => setSlaRequestedHours(hrs)}
+                            className={`px-2 py-0.5 rounded-lg font-bold border cursor-pointer ${
+                              slaRequestedHours === hrs
+                                ? "bg-[#17614A] text-white border-[#17614A]"
+                                : "bg-white text-slate-700 border-slate-200"
+                            }`}
+                          >
+                            +{hrs}h
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <input
+                      type="text"
+                      value={slaActionReason}
+                      onChange={(e) => setSlaActionReason(e.target.value)}
+                      placeholder={
+                        slaActionMode === "waiting"
+                          ? "Reason (e.g., Waiting for site gate permit)"
+                          : "Reason for SLA time extension..."
+                      }
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
+                    />
+                    <div className="flex justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSlaActionMode(null);
+                          setSlaActionReason("");
+                        }}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-500 hover:bg-slate-200 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!slaActionReason.trim() || waitingOnClientMutation.isPending || requestMoreTimeMutation.isPending}
+                        onClick={() => {
+                          const trimmed = slaActionReason.trim();
+                          if (!trimmed) return;
+                          if (slaActionMode === "waiting") {
+                            waitingOnClientMutation.mutate({ id: activeSurveyInspection.id, reason: trimmed });
+                          } else {
+                            requestMoreTimeMutation.mutate({
+                              id: activeSurveyInspection.id,
+                              hours: slaRequestedHours,
+                              reason: trimmed,
+                            });
+                          }
+                        }}
+                        className="px-3 py-1 rounded-lg bg-[#17614A] text-white text-[11px] font-bold disabled:opacity-50 cursor-pointer"
+                      >
+                        Confirm
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
             {/* Alert feedback pill */}
@@ -2064,26 +2249,38 @@ export default function FieldInspectorMobile() {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="space-y-2.5">
                       <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Representative Name</label>
+                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Client Organization</label>
                         <input
                           type="text"
-                          value={surveyFormData.clientRepName ?? ""}
-                          onChange={(e) => setSurveyFormData((p) => ({ ...p, clientRepName: e.target.value }))}
-                          placeholder="Eng. Mansoor Al-Ghamdi"
+                          value={surveyFormData.clientOrganization ?? ""}
+                          onChange={(e) => setSurveyFormData((p) => ({ ...p, clientOrganization: e.target.value }))}
+                          placeholder={demoToolsEnabled ? "Aramco Khurais PKG-4 & Utilities" : "Client Company / Organization"}
                           className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#17614A]/20 focus:border-[#17614A] shadow-2xs"
                         />
                       </div>
-                      <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">WhatsApp Phone</label>
-                        <input
-                          type="text"
-                          value={surveyFormData.clientRepPhone ?? ""}
-                          onChange={(e) => setSurveyFormData((p) => ({ ...p, clientRepPhone: e.target.value }))}
-                          placeholder="+966551234567"
-                          className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#17614A]/20 focus:border-[#17614A] shadow-2xs"
-                        />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Representative Name</label>
+                          <input
+                            type="text"
+                            value={surveyFormData.clientRepName ?? ""}
+                            onChange={(e) => setSurveyFormData((p) => ({ ...p, clientRepName: e.target.value }))}
+                            placeholder={demoToolsEnabled ? "Eng. Mansoor Al-Ghamdi" : "Contact Person Name"}
+                            className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#17614A]/20 focus:border-[#17614A] shadow-2xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">WhatsApp Phone</label>
+                          <input
+                            type="text"
+                            value={surveyFormData.clientRepPhone ?? ""}
+                            onChange={(e) => setSurveyFormData((p) => ({ ...p, clientRepPhone: e.target.value }))}
+                            placeholder="+966551234567"
+                            className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#17614A]/20 focus:border-[#17614A] shadow-2xs"
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -2181,6 +2378,7 @@ export default function FieldInspectorMobile() {
                               setSurveyFormData((p) => ({
                                 ...p,
                                 baseToSiteStraightKm: Number(e.target.value),
+                                mobilizationKm: Number(e.target.value),
                                 totalCycleKm: Number(e.target.value) * 2,
                                 estFuelLitres: Math.round(Number(e.target.value) * 2 * 0.35),
                               }))
@@ -2595,8 +2793,8 @@ export default function FieldInspectorMobile() {
                       className="hidden"
                     />
 
-                    {/* Trigger Photo Snap & Demo Photo */}
-                    <div className="grid grid-cols-2 gap-2">
+                    {/* Trigger Photo Snap & Optional Demo Photo */}
+                    <div className={demoToolsEnabled ? "grid grid-cols-2 gap-2" : "grid grid-cols-1 gap-2"}>
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
@@ -2605,13 +2803,15 @@ export default function FieldInspectorMobile() {
                         <Camera className="w-4 h-4" />
                         <span>Take Photo</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={handleAddDemoPhoto}
-                        className="py-3 px-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition-all active:scale-95"
-                      >
-                        <span>📸 Add Sample Photo</span>
-                      </button>
+                      {demoToolsEnabled && (
+                        <button
+                          type="button"
+                          onClick={handleAddDemoPhoto}
+                          className="py-3 px-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition-all active:scale-95"
+                        >
+                          <span>📸 Add Sample Photo</span>
+                        </button>
+                      )}
                     </div>
 
                     {/* Offline Queue Sync Indicator */}
@@ -2712,7 +2912,11 @@ export default function FieldInspectorMobile() {
                       <div className="text-center py-4 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50/60 mt-2">
                         <Camera className="w-6 h-6 text-slate-300 mx-auto mb-1" />
                         <p className="text-[11px] font-medium text-slate-500">
-                          No photos attached yet. Tap <span className="font-bold text-slate-700">Take Photo</span> or <span className="font-bold text-emerald-700">Add Sample Photo</span> above.
+                          {demoToolsEnabled ? (
+                            <>No photos attached yet. Tap <span className="font-bold text-slate-700">Take Photo</span> or <span className="font-bold text-emerald-700">Add Sample Photo</span> above.</>
+                          ) : (
+                            <>No photos attached yet. Tap <span className="font-bold text-slate-700">Take Photo</span> above.</>
+                          )}
                         </p>
                       </div>
                     )}

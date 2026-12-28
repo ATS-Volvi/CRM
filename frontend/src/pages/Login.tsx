@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { isInspectorAppMode, resolveApiUrl } from "../lib/appConfig";
 import { Sparkles, ArrowRight, Lock, Mail } from "lucide-react";
 
 export default function Login() {
@@ -17,7 +18,7 @@ export default function Login() {
     setLoading(true);
 
     try {
-      const res = await fetch("/api/v1/auth/login", {
+      const res = await fetch(resolveApiUrl("/api/v1/auth/login"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -42,9 +43,9 @@ export default function Login() {
       const queryParams = new URLSearchParams(window.location.search);
       const redirectQuery = queryParams.get("redirect");
       const redirectSession = sessionStorage.getItem("redirect_to");
-      let targetPath = redirectQuery || redirectSession || "/";
+      let targetPath = redirectQuery || redirectSession || (isInspectorAppMode() ? "/inspector/mobile" : "/");
       if (!targetPath.startsWith("/")) {
-        targetPath = "/";
+        targetPath = isInspectorAppMode() ? "/inspector/mobile" : "/";
       }
       
       sessionStorage.removeItem("redirect_to");
@@ -72,7 +73,7 @@ export default function Login() {
             <Sparkles className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            Nexus CRM
+            {isInspectorAppMode() ? "Nexus Field Inspector" : "Nexus CRM"}
           </h1>
         </div>
 

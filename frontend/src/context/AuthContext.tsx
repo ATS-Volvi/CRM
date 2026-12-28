@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { setLogoutCallback } from "../lib/apiClient";
+import { shouldPersistAuthSession } from "../lib/appConfig";
 
 interface User {
   id: string;
@@ -29,9 +30,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // Check sessionStorage on mount (new browser window/tab forces login)
-    const storedToken = sessionStorage.getItem("nexus_token");
-    const storedUser = sessionStorage.getItem("nexus_user");
+    // Check sessionStorage first, then fall back to localStorage for persistent mobile/PWA inspector sessions
+    const storedToken = sessionStorage.getItem("nexus_token") || localStorage.getItem("nexus_token");
+    const storedUser = sessionStorage.getItem("nexus_user") || localStorage.getItem("nexus_user");
 
     if (storedToken && storedUser) {
       try {
@@ -50,14 +51,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           console.warn("[AUTH] Stored token has expired. Clearing session.");
           sessionStorage.removeItem("nexus_token");
           sessionStorage.removeItem("nexus_user");
+          localStorage.removeItem("nexus_token");
+          localStorage.removeItem("nexus_user");
         } else {
+          const parsedUser = JSON.parse(storedUser);
           setToken(storedToken);
-          setUser(JSON.parse(storedUser));
+          setUser(parsedUser);
+          // Re-hydrate sessionStorage when restored from persistent mobile storage
+          sessionStorage.setItem("nexus_token", storedToken);
+          sessionStorage.setItem("nexus_user", storedUser);
         }
       } catch (e) {
         console.error("[AUTH] Error decoding stored token. Clearing session:", e);
         sessionStorage.removeItem("nexus_token");
         sessionStorage.removeItem("nexus_user");
+        localStorage.removeItem("nexus_token");
+        localStorage.removeItem("nexus_user");
       }
     }
     setIsLoading(false);
@@ -69,8 +78,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     queryClient.clear();
     setToken(newToken);
     setUser(newUser);
+    const serializedUser = JSON.stringify(newUser);
     sessionStorage.setItem("nexus_token", newToken);
-    sessionStorage.setItem("nexus_user", JSON.stringify(newUser));
+    sessionStorage.setItem("nexus_user", serializedUser);
+    if (shouldPersistAuthSession(newUser?.role)) {
+      localStorage.setItem("nexus_token", newToken);
+      localStorage.setItem("nexus_user", serializedUser);
+    } else {
+      localStorage.removeItem("nexus_token");
+      localStorage.removeItem("nexus_user");
+    }
   };
 
   const logout = () => {
@@ -79,11 +96,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     sessionStorage.removeItem("nexus_token");
     sessionStorage.removeItem("nexus_user");
+    localStorage.removeItem("nexus_token");
+    localStorage.removeItem("nexus_user");
   };
 
-  // Session inactivity timeout timer (10 minutes of inactivity)
+  // Session inactivity timeout timer (10 minutes on desktop web; disabled for mobile field inspectors/PWA)
   useEffect(() => {
-    if (!token) return;
+    if (!token || shouldPersistAuthSession(user?.role)) return;
 
     const INACTIVITY_TIMEOUT_MS = 10 * 60 * 1000;
     let timer: ReturnType<typeof setTimeout>;

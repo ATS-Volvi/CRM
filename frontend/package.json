@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build && node -e \"try { const fs = require('fs'); fs.cpSync('dist', '../dist', { recursive: true }); } catch (e) {}\"",
+    "build:mobile": "VITE_APP_MODE=inspector tsc -b && VITE_APP_MODE=inspector vite build --outDir dist-mobile",
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "jest --config jest.config.cjs"
