@@ -1119,6 +1119,13 @@ export default function FieldInspectorMobile() {
                 ? { lat: Number(bases[0].latitude), lng: Number(bases[0].longitude) }
                 : null
             }
+            permissionStatus={permissionStatus}
+            onReviewPermissions={() => {
+              checkInspectorPermissions()
+                .then((s) => setPermissionStatus(s))
+                .catch(() => {});
+              setShowPermissionsSheet(true);
+            }}
             inspectorOnlyMode={inspectorOnlyMode}
             onSwitchToDesktop={() => navigate("/site-inspections")}
             onSignOut={() => {

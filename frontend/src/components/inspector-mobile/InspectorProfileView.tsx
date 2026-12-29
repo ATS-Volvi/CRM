@@ -1,25 +1,40 @@
 import React from "react";
-import { LogOut, Monitor, ShieldCheck } from "lucide-react";
+import { LogOut, Monitor, ShieldCheck, MapPin, Camera, Trash2, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
+import { InspectorPermissionStatus } from "../../lib/nativeBridge";
 import { MiniGlobe } from "./MiniGlobe";
 
 interface InspectorProfileViewProps {
   user?: { name?: string; email?: string; role?: string } | null;
   baseName: string;
   baseCoords?: { lat: number; lng: number } | null;
+  permissionStatus?: InspectorPermissionStatus;
+  onReviewPermissions?: () => void;
   inspectorOnlyMode: boolean;
   onSwitchToDesktop: () => void;
   onSignOut: () => void;
+}
+
+const APP_VERSION_LABEL = "v1.0.3 (Build 4)";
+
+function formatPermLabel(state?: "granted" | "denied" | "prompt"): { text: string; tone: string } {
+  if (state === "granted") return { text: "Allowed", tone: "text-[#163832]" };
+  if (state === "denied") return { text: "Blocked", tone: "text-red-700" };
+  return { text: "Needed", tone: "text-amber-700" };
 }
 
 export const InspectorProfileView: React.FC<InspectorProfileViewProps> = ({
   user,
   baseName,
   baseCoords,
+  permissionStatus,
+  onReviewPermissions,
   inspectorOnlyMode,
   onSwitchToDesktop,
   onSignOut,
 }) => {
+  const gpsMeta = formatPermLabel(permissionStatus?.location);
+  const camMeta = formatPermLabel(permissionStatus?.camera);
   return (
     <main className="flex-1 overflow-y-auto px-4 py-5 space-y-4 bg-[#F6FAF7]">
       <div className="bg-white border border-[#235347]/20 rounded-3xl overflow-hidden shadow-xs">
@@ -65,6 +80,38 @@ export const InspectorProfileView: React.FC<InspectorProfileViewProps> = ({
       </div>
 
       <div className="bg-white border border-[#235347]/20 rounded-3xl p-4 shadow-xs space-y-2 text-xs">
+        <div className="flex items-center justify-between px-1">
+          <h3 className="font-extrabold text-[#0B2B26] uppercase tracking-wider text-[11px]">
+            Device Permissions
+          </h3>
+          {onReviewPermissions && (
+            <button
+              type="button"
+              onClick={onReviewPermissions}
+              className="min-h-[36px] px-2.5 py-1 rounded-xl bg-[#DAF1DE] hover:bg-[#DAF1DE]/80 text-[#163832] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span>Review</span>
+            </button>
+          )}
+        </div>
+        <div className="flex items-center justify-between p-3 rounded-2xl bg-[#F6FAF7]">
+          <span className="font-bold text-[#235347] inline-flex items-center gap-2">
+            <MapPin className="w-3.5 h-3.5 text-[#163832]" />
+            <span>GPS Location</span>
+          </span>
+          <span className={`font-mono font-extrabold ${gpsMeta.tone}`}>{gpsMeta.text}</span>
+        </div>
+        <div className="flex items-center justify-between p-3 rounded-2xl bg-[#F6FAF7]">
+          <span className="font-bold text-[#235347] inline-flex items-center gap-2">
+            <Camera className="w-3.5 h-3.5 text-[#163832]" />
+            <span>Camera &amp; Photos</span>
+          </span>
+          <span className={`font-mono font-extrabold ${camMeta.tone}`}>{camMeta.text}</span>
+        </div>
+      </div>
+
+      <div className="bg-white border border-[#235347]/20 rounded-3xl p-4 shadow-xs space-y-2 text-xs">
         <h3 className="font-extrabold text-[#0B2B26] uppercase tracking-wider text-[11px] px-1">
           Offline Field Capabilities
         </h3>
@@ -101,6 +148,14 @@ export const InspectorProfileView: React.FC<InspectorProfileViewProps> = ({
         <span>Privacy Policy</span>
       </Link>
 
+      <Link
+        to="/privacy"
+        className="w-full min-h-[44px] py-2.5 px-4 bg-white border border-[#235347]/20 hover:bg-[#DAF1DE]/40 text-[#235347] text-xs font-bold rounded-2xl flex items-center justify-center gap-2 transition-colors"
+      >
+        <Trash2 className="w-4 h-4 text-[#163832]" />
+        <span>Account &amp; Data Deletion Request</span>
+      </Link>
+
       <button
         type="button"
         onClick={onSignOut}
@@ -109,6 +164,10 @@ export const InspectorProfileView: React.FC<InspectorProfileViewProps> = ({
         <LogOut className="w-4 h-4 text-[#163832]" />
         <span>Sign Out</span>
       </button>
+
+      <p className="text-center text-[11px] font-semibold text-[#235347]/70 pb-2">
+        Nexus Inspect · {APP_VERSION_LABEL}
+      </p>
     </main>
   );
 };
