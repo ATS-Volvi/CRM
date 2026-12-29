@@ -214,7 +214,8 @@ export function VolviAssistProvider({ children }: { children: ReactNode }) {
     location.pathname.includes("/mobile") ||
     (user?.role || "").toLowerCase() === "site_manager";
 
-  const shouldShowGuide = Boolean(isAuthenticated && token && !isPublicRoute && !isMobileOrInspectorView);
+  // Floating Volvi Guide pill disabled — users interact solely through Volvi Copilot drawer
+  const shouldShowGuide = false;
 
   const [isAssistOpen, setIsAssistOpen] = useState(false);
   const [activeAssistTab, setActiveAssistTab] = useState<VolviTab>("copilot");
