@@ -53,16 +53,16 @@ export function AiCopilotDrawer({ isOpen, onClose }: { isOpen: boolean; onClose:
   const [messages, setMessages] = useState<CopilotMessage[]>([
     {
       sender: "ai",
-      text: `Hello ${user?.name || "Sophia"}! I am **Volvi Copilot**, your FACE / FFHAT / FTC commercial intelligence assistant and notification center. Grounded in all 11 FACE service divisions, MWAN/NCEC compliance, ZATCA 15% VAT rules, and KSA site mobilization standards. Ask me commercial questions or inspect your active operational alerts.`
+      text: `Hello ${user?.name || "Sophia"}! I am **Volvi Copilot**, your live CRM analytics & RAG assistant. Ask me anything — **sales or revenue for a specific employee, today, yesterday, a month, or a full year** — plus pipeline health, leads, quotes, and FACE/MWAN/ZATCA rules.`
     }
   ]);
 
   const quickPrompts = [
-    "Draft a portable cabin & toilet rental scope for Jubail Industrial City",
-    "Check MWAN hazardous vs general waste skip requirements",
-    "Explain Jafurah camp accommodation 2-meal vs 3-meal catering rates",
-    "Verify ZATCA 15% VAT & Wathq CR compliance rules",
-    "Summarize mob/demob rules for Aramco & SABIC project sites"
+    "Show total sales and closed revenue for 2026",
+    "What are today's sales and new leads?",
+    "Show sales performance by employee",
+    "Compare open pipeline vs closed won deals",
+    "Verify ZATCA 15% VAT & Wathq CR compliance rules"
   ];
 
   // Fetch Live Notifications
@@ -348,7 +348,7 @@ export function AiCopilotDrawer({ isOpen, onClose }: { isOpen: boolean; onClose:
                 value={query}
                 onChange={e => setQuery(e.target.value)}
                 disabled={isPending}
-                placeholder="Ask Volvi Copilot (e.g. 'Recommend generator for 260 kW with 3x DOL motor inrush')..."
+                placeholder="Ask anything: e.g. 'Sales of Sophia in 2026', 'Revenue today', 'Top employee'..."
                 className="flex-1 px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#ED1A53] disabled:opacity-50 text-slate-900 dark:text-white"
               />
               <button 

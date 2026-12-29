@@ -474,7 +474,7 @@ export function VolviAssistProvider({ children }: { children: ReactNode }) {
           /* Sleek Minimized Floating Pill */
         <aside
           aria-label="Volvi Guide Minimized Step"
-          className="fixed bottom-6 right-6 z-50 pointer-events-auto animate-fade-in"
+          className="fixed top-4 right-5 z-50 pointer-events-auto animate-fade-in"
         >
           <button
             type="button"
@@ -506,7 +506,7 @@ export function VolviAssistProvider({ children }: { children: ReactNode }) {
         /* Full Floating Step Box Pop-up (Permanently Docked) */
         <aside
           aria-label="Volvi Guide Next Step Guidance"
-          className="fixed bottom-6 right-6 z-50 max-w-sm sm:max-w-md w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl text-[var(--crm-text-body)] rounded-3xl shadow-[0_16px_48px_-8px_rgba(0,0,0,0.18)] border border-slate-200/80 dark:border-slate-700/80 p-5 animate-fade-in transition-all pointer-events-auto"
+          className="fixed top-16 right-5 z-50 max-w-sm sm:max-w-md w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl text-[var(--crm-text-body)] rounded-3xl shadow-[0_16px_48px_-8px_rgba(0,0,0,0.18)] border border-slate-200/80 dark:border-slate-700/80 p-5 animate-fade-in transition-all pointer-events-auto"
         >
           {/* Header */}
           <div className="flex items-center justify-between pb-3 border-b border-[var(--crm-row-divider)]">

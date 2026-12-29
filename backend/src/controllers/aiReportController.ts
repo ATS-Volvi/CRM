@@ -404,6 +404,16 @@ ${JSON.stringify(ctx, null, 2)}
 
 Respond ONLY with a valid JSON object matching the schema inside a \`\`\`json markdown block.`;
 
+    // 0. Exact Live Employee / Day / Month / Year Query Engine (zero-hallucination SAR totals)
+    const exactReport = await tryAnswerSpecificSalesQuery(lastUserMessage, scopedUserIds);
+    if (exactReport) {
+      exactReport.charts = validateAndSanitizeChartSpecs(exactReport.charts);
+      return res.json({
+        report: exactReport,
+        text: exactReport.summary
+      });
+    }
+
     // 1. Try OpenRouter LLM API (Fast & highly capable)
     if (openRouterKey && !openRouterKey.startsWith("your_")) {
       try {
@@ -1049,6 +1059,255 @@ Your scoped workspace currently commands **${formatCur(ctx.totalPipelineValue ||
       "What are our primary deal loss reasons?",
       "Show me lead conversion rates by marketing source.",
       "Show me the sales representative quota leaderboard."
+    ]
+  };
+}
+
+const MONTH_NAMES = [
+  "january", "february", "march", "april", "may", "june",
+  "july", "august", "september", "october", "november", "december"
+];
+
+function parseDateWindow(queryLower: string): { start: Date; end: Date; label: string } | null {
+  const now = new Date();
+
+  if (/\btoday\b/.test(queryLower)) {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    return { start, end, label: `Today (${start.toISOString().slice(0, 10)})` };
+  }
+
+  if (/\byesterday\b/.test(queryLower)) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    const start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
+    const end = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+    return { start, end, label: `Yesterday (${start.toISOString().slice(0, 10)})` };
+  }
+
+  const isoMatch = queryLower.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
+  if (isoMatch) {
+    const y = Number(isoMatch[1]);
+    const m = Number(isoMatch[2]) - 1;
+    const day = Number(isoMatch[3]);
+    const start = new Date(y, m, day, 0, 0, 0, 0);
+    const end = new Date(y, m, day, 23, 59, 59, 999);
+    return { start, end, label: isoMatch[0] };
+  }
+
+  if (/\bthis month\b/.test(queryLower)) {
+    const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+    return { start, end, label: `${MONTH_NAMES[now.getMonth()][0].toUpperCase()}${MONTH_NAMES[now.getMonth()].slice(1)} ${now.getFullYear()}` };
+  }
+
+  if (/\blast month\b/.test(queryLower)) {
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const start = new Date(prev.getFullYear(), prev.getMonth(), 1, 0, 0, 0, 0);
+    const end = new Date(prev.getFullYear(), prev.getMonth() + 1, 0, 23, 59, 59, 999);
+    return { start, end, label: `${MONTH_NAMES[prev.getMonth()][0].toUpperCase()}${MONTH_NAMES[prev.getMonth()].slice(1)} ${prev.getFullYear()}` };
+  }
+
+  for (let idx = 0; idx < MONTH_NAMES.length; idx++) {
+    const name = MONTH_NAMES[idx];
+    const re = new RegExp(`\\b${name}(?:\\s+(20\\d{2}))?\\b`);
+    const m = queryLower.match(re);
+    if (m) {
+      const y = m[1] ? Number(m[1]) : now.getFullYear();
+      const start = new Date(y, idx, 1, 0, 0, 0, 0);
+      const end = new Date(y, idx + 1, 0, 23, 59, 59, 999);
+      return { start, end, label: `${name[0].toUpperCase()}${name.slice(1)} ${y}` };
+    }
+  }
+
+  if (/\bthis year\b|\bytd\b/.test(queryLower)) {
+    const y = now.getFullYear();
+    return {
+      start: new Date(y, 0, 1, 0, 0, 0, 0),
+      end: new Date(y, 11, 31, 23, 59, 59, 999),
+      label: `Year ${y}`
+    };
+  }
+
+  if (/\blast year\b/.test(queryLower)) {
+    const y = now.getFullYear() - 1;
+    return {
+      start: new Date(y, 0, 1, 0, 0, 0, 0),
+      end: new Date(y, 11, 31, 23, 59, 59, 999),
+      label: `Year ${y}`
+    };
+  }
+
+  const yearMatch = queryLower.match(/\b(20\d{2})\b/);
+  if (yearMatch) {
+    const y = Number(yearMatch[1]);
+    return {
+      start: new Date(y, 0, 1, 0, 0, 0, 0),
+      end: new Date(y, 11, 31, 23, 59, 59, 999),
+      label: `Year ${y}`
+    };
+  }
+
+  return null;
+}
+
+function formatSar(num: number): string {
+  return `SAR ${Math.round(num || 0).toLocaleString("en-US")}`;
+}
+
+async function tryAnswerSpecificSalesQuery(
+  rawQuery: string,
+  scopedUserIds: string[]
+): Promise<AIReportPayload | null> {
+  const q = String(rawQuery || "").toLowerCase().trim();
+  if (!q || !scopedUserIds.length) return null;
+
+  const isDataIntent =
+    /\b(sale|sales|revenue|closed|won|deal|deals|pipeline|lead|leads|quote|quotes|target|performance|sold|earned|earnings)\b/.test(q);
+  if (!isDataIntent) return null;
+
+  const window = parseDateWindow(q);
+
+  const scopedUsers = (await sequelize.models.User.findAll({
+    where: { id: { [Op.in]: scopedUserIds } },
+    attributes: ["id", "name", "email", "role", "targetRevenue"]
+  }).catch(() => [])) as any[];
+
+  // Match specific employee by full name or distinctive first/last name token (>= 3 chars)
+  const matchedUsers = scopedUsers.filter((u) => {
+    const fullName = String(u.name || "").toLowerCase().trim();
+    const emailLocal = String(u.email || "").toLowerCase().split("@")[0];
+    if (fullName && q.includes(fullName)) return true;
+    if (emailLocal && emailLocal.length >= 4 && q.includes(emailLocal)) return true;
+    const parts = fullName.split(/\s+/).filter((p) => p.length >= 3);
+    return parts.some((part) => new RegExp(`\\b${part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(q));
+  });
+
+  // Trigger only when user asked about a specific employee OR a specific day/month/year window
+  if (matchedUsers.length === 0 && !window) {
+    return null;
+  }
+
+  const targetUserIds = matchedUsers.length > 0 ? matchedUsers.map((u) => u.id) : scopedUserIds;
+  const userNameMap = new Map<string, string>(scopedUsers.map((u) => [u.id, u.name || u.email || "Unknown"]));
+
+  const dealWhere: any = { ownerId: { [Op.in]: targetUserIds } };
+  const leadWhere: any = { assignedToId: { [Op.in]: targetUserIds } };
+  const quoteWhere: any = { ownerId: { [Op.in]: targetUserIds } };
+
+  if (window) {
+    dealWhere.updatedAt = { [Op.between]: [window.start, window.end] };
+    leadWhere.createdAt = { [Op.between]: [window.start, window.end] };
+    quoteWhere.createdAt = { [Op.between]: [window.start, window.end] };
+  }
+
+  const [dealsRaw, leadsCount, quotesCount] = await Promise.all([
+    sequelize.models.Deal.findAll({
+      where: dealWhere,
+      attributes: ["id", "title", "amount", "value", "status", "ownerId", "updatedAt", "createdAt"]
+    }).catch(() => []),
+    sequelize.models.Lead.count({ where: leadWhere }).catch(() => 0),
+    sequelize.models.Quote.count({ where: quoteWhere }).catch(() => 0)
+  ]);
+
+  const deals = dealsRaw as any[];
+  let wonRevenue = 0;
+  let openPipeline = 0;
+  let wonCount = 0;
+  let openCount = 0;
+  let lostCount = 0;
+
+  const byOwner = new Map<string, { name: string; won: number; open: number; deals: number }>();
+
+  for (const d of deals) {
+    const st = String(d.status || "OPEN").toUpperCase();
+    const amt = Number(d.amount ?? d.value ?? 0);
+    const ownerName = userNameMap.get(d.ownerId) || "Unassigned";
+    const entry = byOwner.get(d.ownerId) || { name: ownerName, won: 0, open: 0, deals: 0 };
+    entry.deals += 1;
+
+    if (st.includes("WON")) {
+      wonRevenue += amt;
+      wonCount += 1;
+      entry.won += amt;
+    } else if (st.includes("LOST")) {
+      lostCount += 1;
+    } else {
+      openPipeline += amt;
+      openCount += 1;
+      entry.open += amt;
+    }
+    byOwner.set(d.ownerId, entry);
+  }
+
+  const closedTotal = wonCount + lostCount;
+  const winRate = closedTotal > 0 ? Math.round((wonCount / closedTotal) * 100) : 0;
+
+  const subjectLabel =
+    matchedUsers.length > 0
+      ? matchedUsers.map((u) => u.name || u.email).join(", ")
+      : "Your Scoped Team";
+  const periodLabel = window ? window.label : "All Time";
+
+  const chartData =
+    byOwner.size > 0
+      ? Array.from(byOwner.values()).map((o) => ({
+          name: o.name,
+          closedRevenue: Math.round(o.won),
+          openPipeline: Math.round(o.open)
+        }))
+      : [
+          { name: "Closed Won", closedRevenue: Math.round(wonRevenue), openPipeline: 0 },
+          { name: "Open Pipeline", closedRevenue: 0, openPipeline: Math.round(openPipeline) }
+        ];
+
+  return {
+    summary: `**${subjectLabel} (${periodLabel})**: **${formatSar(wonRevenue)}** in closed-won revenue across **${wonCount} won** deal(s), **${formatSar(openPipeline)}** in open pipeline (**${openCount} open**), **${leadsCount} new lead(s)**, and **${quotesCount} quote(s)**.`,
+    kpis: [
+      { label: "Closed Revenue", value: formatSar(wonRevenue), status: wonRevenue > 0 ? "positive" : "neutral", subtext: `${wonCount} won deal(s)` },
+      { label: "Open Pipeline", value: formatSar(openPipeline), status: "neutral", subtext: `${openCount} active deal(s)` },
+      { label: "Win Rate", value: `${winRate}%`, status: winRate >= 50 ? "positive" : "warning", subtext: `${wonCount} won / ${lostCount} lost` },
+      { label: "New Leads / Quotes", value: `${leadsCount} / ${quotesCount}`, status: "neutral", subtext: periodLabel }
+    ],
+    charts: [
+      {
+        id: "exact-sales-breakdown",
+        type: "bar",
+        title: `Sales & Pipeline — ${subjectLabel}`,
+        subtitle: periodLabel,
+        data: chartData,
+        dataKey: "closedRevenue",
+        secondaryKey: "openPipeline",
+        categoryKey: "name",
+        xLabel: matchedUsers.length === 1 ? "Category" : "Employee",
+        yLabel: "SAR",
+        unit: "SAR",
+        color: "#163832",
+        secondaryColor: "#F59E0B",
+        description: `Exact scoped database totals for ${periodLabel}.`
+      }
+    ],
+    table: {
+      title: `Deals Breakdown (${periodLabel})`,
+      headers: ["Deal", "Owner", "Status", "Value"],
+      rows:
+        deals.length > 0
+          ? deals.slice(0, 12).map((d) => [
+              d.title || "Untitled Deal",
+              userNameMap.get(d.ownerId) || "—",
+              String(d.status || "OPEN"),
+              formatSar(Number(d.amount ?? d.value ?? 0))
+            ])
+          : [["No deals matched this filter", subjectLabel, "—", "SAR 0"]]
+    },
+    recommendations: [
+      wonCount === 0 && openCount > 0
+        ? `Focus on moving ${openCount} open deal(s) (${formatSar(openPipeline)}) toward PO confirmation.`
+        : `Track conversion from ${leadsCount} lead(s) and ${quotesCount} quote(s) in ${periodLabel}.`
+    ],
+    followUps: [
+      "What are today's sales and new leads?",
+      "Show total sales and closed revenue for 2026",
+      "Show sales performance by employee"
     ]
   };
 }
