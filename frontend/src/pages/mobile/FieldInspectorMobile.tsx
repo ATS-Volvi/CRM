@@ -19,6 +19,13 @@ import {
   syncOfflinePhotos,
 } from "../../lib/offlinePhotoQueue";
 import {
+  clearFailedOrConflictActions,
+  enqueueOfflineAction,
+  getOfflineActions,
+  isLikelyNetworkError,
+  syncOfflineActions,
+} from "../../lib/offlineActionQueue";
+import {
   computeMetrics,
   haversineKm,
   SiteFacility,
@@ -255,6 +262,68 @@ export default function FieldInspectorMobile() {
 
   const [offlinePhotos, setOfflinePhotos] = useState<OfflinePhotoRecord[]>([]);
   const [isSyncingPhotos, setIsSyncingPhotos] = useState(false);
+  const [pendingOfflineActions, setPendingOfflineActions] = useState(0);
+  const [offlineConflictCount, setOfflineConflictCount] = useState(0);
+  const [isSyncingActions, setIsSyncingActions] = useState(false);
+
+  const refreshPendingActions = async () => {
+    const list = await getOfflineActions();
+    setPendingOfflineActions(list.filter((a) => a.status === "pending").length);
+    setOfflineConflictCount(list.filter((a) => a.status === "conflict" || a.status === "failed").length);
+  };
+
+  const runOfflineActionSync = async () => {
+    if (isSyncingActions) return;
+    setIsSyncingActions(true);
+    try {
+      const res = await syncOfflineActions({
+        getInspection: (id) => siteInspectionApi.getInspection(id),
+        syncPhotosForInspection: (id) =>
+          syncOfflinePhotos(id, async (photo) => {
+            const file = new File([photo.blob], photo.fileName, { type: photo.mimeType });
+            await uploadInspectionPhoto({
+              inspectionId: id,
+              file,
+              fileName: photo.fileName,
+              storageDriver: masterData?.storageDriver,
+              tag: photo.tag,
+              caption: `${photo.tag} - Synced from offline queue`,
+            });
+          }),
+        accept: (id) => siteInspectionApi.acceptInspection(id),
+        startVisit: (id) => siteInspectionApi.startVisit(id),
+        saveDraft: (id, data) => siteInspectionApi.saveDraft(id, data),
+        submit: (id, data) => siteInspectionApi.submitInspection(id, data),
+      });
+      await refreshPendingActions();
+      if (res.syncedCount > 0) {
+        queryClient.invalidateQueries({ queryKey: ["site-inspections"] });
+        queryClient.invalidateQueries({ queryKey: ["lead-site-inspection"] });
+        setSurveyFeedback({
+          text: `Synced ${res.syncedCount} offline action${res.syncedCount > 1 ? "s" : ""}!`,
+          type: "success",
+        });
+        setTimeout(() => setSurveyFeedback(null), 3500);
+      } else if (res.conflictCount > 0 || res.failedCount > 0) {
+        setSurveyFeedback({
+          text: res.errors[0] || "Some offline actions need review.",
+          type: "error",
+        });
+      }
+    } finally {
+      setIsSyncingActions(false);
+    }
+  };
+
+  useEffect(() => {
+    refreshPendingActions();
+  }, []);
+
+  useEffect(() => {
+    if (isOnline && pendingOfflineActions > 0 && !isSyncingActions) {
+      runOfflineActionSync();
+    }
+  }, [isOnline]);
 
   const loadOfflinePhotos = async (id: string) => {
     try {
@@ -457,8 +526,30 @@ export default function FieldInspectorMobile() {
 
   // Mutations
   const acceptMutation = useMutation({
-    mutationFn: (id: string) => siteInspectionApi.acceptInspection(id),
-    onSuccess: (updated) => {
+    mutationFn: async (id: string) => {
+      if (!navigator.onLine) {
+        await enqueueOfflineAction({ inspectionId: id, type: "accept" });
+        await refreshPendingActions();
+        return { queued: true as const };
+      }
+      try {
+        return await siteInspectionApi.acceptInspection(id);
+      } catch (err: any) {
+        if (isLikelyNetworkError(err)) {
+          await enqueueOfflineAction({ inspectionId: id, type: "accept" });
+          await refreshPendingActions();
+          return { queued: true as const };
+        }
+        throw err;
+      }
+    },
+    onSuccess: (updated: any) => {
+      if (updated?.queued) {
+        setSurveyFeedback({ text: "Offline: Accept queued and will sync when online.", type: "success" });
+        setTimeout(() => setSurveyFeedback(null), 3500);
+        setActiveTab("today");
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: ["site-inspections"] });
       queryClient.invalidateQueries({ queryKey: ["lead-site-inspection"] });
       setDutyAcceptedToast({
@@ -504,16 +595,64 @@ export default function FieldInspectorMobile() {
   });
 
   const startVisitMutation = useMutation({
-    mutationFn: (id: string) => siteInspectionApi.startVisit(id),
-    onSuccess: (updated) => {
+    mutationFn: async (id: string) => {
+      if (!navigator.onLine) {
+        await enqueueOfflineAction({ inspectionId: id, type: "start_visit" });
+        await refreshPendingActions();
+        const local = inspections.find((i) => i.id === id);
+        return { queued: true as const, local };
+      }
+      try {
+        return await siteInspectionApi.startVisit(id);
+      } catch (err: any) {
+        if (isLikelyNetworkError(err)) {
+          await enqueueOfflineAction({ inspectionId: id, type: "start_visit" });
+          await refreshPendingActions();
+          const local = inspections.find((i) => i.id === id);
+          return { queued: true as const, local };
+        }
+        throw err;
+      }
+    },
+    onSuccess: (updated: any) => {
+      if (updated?.queued) {
+        if (updated.local) {
+          openSurveyForm({ ...updated.local, startedAt: new Date().toISOString() });
+        }
+        setSurveyFeedback({ text: "Offline: Check-in queued for auto-sync.", type: "success" });
+        setTimeout(() => setSurveyFeedback(null), 3500);
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: ["site-inspections"] });
       openSurveyForm(updated);
     },
   });
 
   const saveDraftMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: any }) => siteInspectionApi.saveDraft(id, data),
-    onSuccess: () => {
+    mutationFn: async ({ id, data }: { id: string; data: any }) => {
+      const baseUpdatedAt = activeSurveyInspection?.updatedAt || null;
+      if (!navigator.onLine) {
+        await enqueueOfflineAction({ inspectionId: id, type: "save_draft", payload: data, baseUpdatedAt });
+        await refreshPendingActions();
+        return { queued: true as const };
+      }
+      try {
+        return await siteInspectionApi.saveDraft(id, data);
+      } catch (err: any) {
+        if (isLikelyNetworkError(err)) {
+          await enqueueOfflineAction({ inspectionId: id, type: "save_draft", payload: data, baseUpdatedAt });
+          await refreshPendingActions();
+          return { queued: true as const };
+        }
+        throw err;
+      }
+    },
+    onSuccess: (res: any) => {
+      if (res?.queued) {
+        setSurveyFeedback({ text: "Offline: Draft queued & will sync when online.", type: "success" });
+        setTimeout(() => setSurveyFeedback(null), 3000);
+        return;
+      }
       setSurveyFeedback({ text: "Draft saved locally & synced to server!", type: "success" });
       queryClient.invalidateQueries({ queryKey: ["site-inspections"] });
       setTimeout(() => setSurveyFeedback(null), 3000);
@@ -524,9 +663,34 @@ export default function FieldInspectorMobile() {
   });
 
   const submitSurveyMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: any }) =>
-      siteInspectionApi.submitInspection(id, data),
-    onSuccess: () => {
+    mutationFn: async ({ id, data }: { id: string; data: any }) => {
+      const baseUpdatedAt = activeSurveyInspection?.updatedAt || null;
+      if (!navigator.onLine) {
+        await enqueueOfflineAction({ inspectionId: id, type: "submit", payload: data, baseUpdatedAt });
+        await refreshPendingActions();
+        return { queued: true as const };
+      }
+      try {
+        return await siteInspectionApi.submitInspection(id, data);
+      } catch (err: any) {
+        if (isLikelyNetworkError(err)) {
+          await enqueueOfflineAction({ inspectionId: id, type: "submit", payload: data, baseUpdatedAt });
+          await refreshPendingActions();
+          return { queued: true as const };
+        }
+        throw err;
+      }
+    },
+    onSuccess: (res: any) => {
+      if (res?.queued) {
+        setActiveSurveyInspection(null);
+        setSurveyFeedback({
+          text: "Offline: Submission queued. Photos & survey will sync on reconnect.",
+          type: "success",
+        });
+        setTimeout(() => setSurveyFeedback(null), 4000);
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: ["site-inspections"] });
       const current = activeSurveyInspection;
       setActiveSurveyInspection(null);
@@ -1054,6 +1218,42 @@ export default function FieldInspectorMobile() {
             onAllowAll={handleAllowAllPermissions}
             onSkip={handleSkipPermissions}
           />
+        )}
+
+        {/* Offline Sync Queue Indicator (only shown when queued actions or conflicts exist) */}
+        {(pendingOfflineActions > 0 || offlineConflictCount > 0) && (
+          <div className="px-3 py-1.5 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-2 text-[11px] font-semibold text-amber-900 shrink-0 z-30">
+            <span>
+              {pendingOfflineActions > 0
+                ? `${pendingOfflineActions} offline action${pendingOfflineActions > 1 ? "s" : ""} queued`
+                : `${offlineConflictCount} offline sync issue${offlineConflictCount > 1 ? "s" : ""}`}
+              {offlineConflictCount > 0 && pendingOfflineActions > 0 ? ` · ${offlineConflictCount} need review` : ""}
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {isOnline && pendingOfflineActions > 0 && (
+                <button
+                  type="button"
+                  disabled={isSyncingActions}
+                  onClick={runOfflineActionSync}
+                  className="px-2 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-bold disabled:opacity-50 cursor-pointer"
+                >
+                  {isSyncingActions ? "Syncing..." : "Sync Now"}
+                </button>
+              )}
+              {offlineConflictCount > 0 && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await clearFailedOrConflictActions();
+                    await refreshPendingActions();
+                  }}
+                  className="px-2 py-0.5 rounded-full border border-amber-400 bg-white text-amber-800 text-[10px] font-bold cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              )}
+            </div>
+          </div>
         )}
 
         {/* Active View Area */}

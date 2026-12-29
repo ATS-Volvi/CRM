@@ -47,6 +47,7 @@ import {
   canApproveInspection,
 } from "../lib/siteInspection";
 import { FacilitySelect } from "../components/FacilitySelect";
+import { SiteInspectionSlaPanel } from "../components/SiteInspectionSlaPanel";
 import { estimateRoadHaulageKm } from "../utils/facilityProximity";
 import { useAuth } from "../context/AuthContext";
 import { apiClient } from "../lib/apiClient";
@@ -1111,6 +1112,21 @@ export default function SiteInspectionForm() {
           </div>
         </div>
       )}
+
+      {/* Stage B SLA Controls Panel (Waiting on Client, Resume, Review More Time, Override Due Date) */}
+      <SiteInspectionSlaPanel
+        inspection={inspection}
+        userRole={user?.role}
+        isInspector={isInspector}
+        onSuccess={(msg) => {
+          setFormError(null);
+          setSaveSuccessMsg(msg);
+          setTimeout(() => setSaveSuccessMsg(null), 3500);
+        }}
+        onError={(msg) => {
+          setFormError(msg);
+        }}
+      />
 
       {/* On-Site Visit Check-In Action Banner for Assigned Inspector */}
       {isInspector && !inspection.startedAt && ["REQUESTED", "DRAFT", "CHANGES_REQUESTED"].includes(inspection.status) && (

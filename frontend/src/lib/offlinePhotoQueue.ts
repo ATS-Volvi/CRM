@@ -4,6 +4,8 @@
  * Zero external dependencies, compatible with all mobile browsers (iOS Safari, Android Chrome).
  */
 
+import { OFFLINE_PHOTOS_STORE as STORE_NAME, openInspectorDB as openDB } from "./inspectorIndexedDb";
+
 export interface OfflinePhotoRecord {
   id: string;
   inspectionId: string;
@@ -13,38 +15,6 @@ export interface OfflinePhotoRecord {
   blob: Blob;
   createdAt: string;
   synced: boolean;
-}
-
-const DB_NAME = "NexusFieldInspectorDB";
-const DB_VERSION = 1;
-const STORE_NAME = "offline_photos";
-
-function openDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === "undefined") {
-      reject(new Error("IndexedDB is not supported on this device."));
-      return;
-    }
-
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-
-    request.onupgradeneeded = (event: any) => {
-      const db = event.target.result as IDBDatabase;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        const store = db.createObjectStore(STORE_NAME, { keyPath: "id" });
-        store.createIndex("inspectionId", "inspectionId", { unique: false });
-        store.createIndex("synced", "synced", { unique: false });
-      }
-    };
-
-    request.onsuccess = (event: any) => {
-      resolve(event.target.result);
-    };
-
-    request.onerror = (event: any) => {
-      reject(event.target.error);
-    };
-  });
 }
 
 /**

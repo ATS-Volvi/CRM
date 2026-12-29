@@ -3,7 +3,7 @@
 ## 1. App Identity
 - **App Name**: `Nexus Inspect`
 - **Package ID**: `com.nexus.fieldinspector`
-- **Version**: `1.0.1` (`versionCode 2`)
+- **Version**: `1.0.3` (`versionCode 4`)
 - **Signed Release Bundle (`.aab`)**: `frontend/android/app/build/outputs/bundle/release/app-release.aab`
 - **Phone Test APK**: `frontend/android/app/build/outputs/apk/debug/app-debug.apk`
 - **Privacy Policy URL**: `https://crm-k8g4.onrender.com/privacy`

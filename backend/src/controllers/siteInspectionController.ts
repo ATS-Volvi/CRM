@@ -432,15 +432,18 @@ export const listSiteInspections = async (req: Request, res: Response) => {
     const { status, q, mine, assignmentState, priority } = req.query;
 
     const where: any = {};
+    const andConditions: any[] = [];
 
     // Site Managers see their assigned inspections + unassigned / requested orders so new CRM requests instantly reflect on mobile app
     if (user?.role === "site_manager") {
-      where[Op.or] = [
-        { assignedToId: user?.id },
-        { assignedToId: null },
-        { status: "REQUESTED" },
-        { assignmentState: "PENDING_CONFIRMATION" }
-      ];
+      andConditions.push({
+        [Op.or]: [
+          { assignedToId: user?.id },
+          { assignedToId: null },
+          { status: "REQUESTED" },
+          { assignmentState: "PENDING_CONFIRMATION" },
+        ],
+      });
     } else if (mine === "true") {
       where.assignedToId = user?.id;
     }
@@ -459,12 +462,18 @@ export const listSiteInspections = async (req: Request, res: Response) => {
 
     if (q) {
       const queryStr = `%${String(q).trim()}%`;
-      where[Op.or] = [
-        { inspectionNumber: { [Op.like]: queryStr } },
-        { clientOrganization: { [Op.like]: queryStr } },
-        { siteName: { [Op.like]: queryStr } },
-        { rfqNumber: { [Op.like]: queryStr } },
-      ];
+      andConditions.push({
+        [Op.or]: [
+          { inspectionNumber: { [Op.like]: queryStr } },
+          { clientOrganization: { [Op.like]: queryStr } },
+          { siteName: { [Op.like]: queryStr } },
+          { rfqNumber: { [Op.like]: queryStr } },
+        ],
+      });
+    }
+
+    if (andConditions.length > 0) {
+      where[Op.and] = andConditions;
     }
 
     const inspections = await SiteInspection.findAll({
