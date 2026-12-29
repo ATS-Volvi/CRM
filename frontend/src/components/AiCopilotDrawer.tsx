@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Sparkles, X, Send, Bot, User, ArrowRight, CheckCircle2, AlertTriangle,
@@ -36,9 +36,23 @@ interface NotificationItem {
 
 export function AiCopilotDrawer({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const { user, token } = useAuth();
   const { currentPrompt, setCurrentPrompt, activeAssistTab, setActiveAssistTab, setUnreadCount } = useVolviAssist();
+
+  const pageContext = useMemo(() => {
+    const p = location.pathname || "";
+    const leadMatch = p.match(/^\/leads\/([^/]+)$/);
+    if (leadMatch && leadMatch[1] !== "new") return { path: p, entityType: "lead", entityId: leadMatch[1], label: "Lead" };
+    const oppMatch = p.match(/^\/opportunities\/([^/]+)$/);
+    if (oppMatch) return { path: p, entityType: "deal", entityId: oppMatch[1], label: "Opportunity" };
+    const accMatch = p.match(/^\/accounts\/([^/]+)$/);
+    if (accMatch) return { path: p, entityType: "account", entityId: accMatch[1], label: "Account" };
+    const quoteMatch = p.match(/^\/quotes\/([^/]+)$/);
+    if (quoteMatch) return { path: p, entityType: "quote", entityId: quoteMatch[1], label: "Quote" };
+    return { path: p, entityType: null, entityId: null, label: null };
+  }, [location.pathname]);
 
   // Copilot Chat State
   const [query, setQuery] = useState("");
@@ -58,6 +72,7 @@ export function AiCopilotDrawer({ isOpen, onClose }: { isOpen: boolean; onClose:
   ]);
 
   const quickPrompts = [
+    ...(pageContext.label ? [`Summarize this ${pageContext.label.toLowerCase()} and recent notes`] : []),
     "Show total sales and closed revenue for 2026",
     "What are today's sales and new leads?",
     "Show sales performance by employee",
@@ -165,6 +180,7 @@ export function AiCopilotDrawer({ isOpen, onClose }: { isOpen: boolean; onClose:
       const res = await apiClient("/api/v1/ai-reports/query", {
         method: "POST",
         body: JSON.stringify({
+          pageContext: pageContext.entityType ? { path: pageContext.path, entityType: pageContext.entityType, entityId: pageContext.entityId } : null,
           messages: [...messages, userMsg].map(m => ({
             role: m.sender === "user" ? "user" : "assistant",
             content: m.text || m.report?.summary || ""

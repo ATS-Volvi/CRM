@@ -366,7 +366,7 @@ export const queryAiReport = async (req: Request, res: Response) => {
       return res.status(401).json({ error: "Unauthorized" });
     }
 
-    const { messages } = req.body;
+    const { messages, pageContext } = req.body;
     if (!messages || !Array.isArray(messages)) {
       return res.status(400).json({ error: "Messages array is required" });
     }
@@ -375,6 +375,19 @@ export const queryAiReport = async (req: Request, res: Response) => {
     
     // MANDATORY SECURITY SCOPING: Broadened data-fetch ALWAYS calls getScopedUserIds(user)
     const scopedUserIds = await getScopedUserIds(user);
+
+    // 0a. Page-Aware Record Context RAG (e.g. "summarize this lead / deal / account / quote")
+    if (pageContext?.entityType && pageContext?.entityId) {
+      const contextReport = await tryAnswerPageContextRagQuery(lastUserMessage, pageContext, scopedUserIds);
+      if (contextReport) {
+        contextReport.charts = validateAndSanitizeChartSpecs(contextReport.charts);
+        return res.json({
+          report: contextReport,
+          text: contextReport.summary
+        });
+      }
+    }
+
     const ctx = await getScopedAnalyticsContext(scopedUserIds);
 
     const openRouterKey = process.env.OPENROUTER_API_KEY;
@@ -1308,6 +1321,150 @@ async function tryAnswerSpecificSalesQuery(
       "What are today's sales and new leads?",
       "Show total sales and closed revenue for 2026",
       "Show sales performance by employee"
+    ]
+  };
+}
+
+async function tryAnswerPageContextRagQuery(
+  rawQuery: string,
+  pageContext: { entityType?: string; entityId?: string; path?: string },
+  scopedUserIds: string[]
+): Promise<AIReportPayload | null> {
+  const q = String(rawQuery || "").toLowerCase();
+  const isContextIntent =
+    /\b(this lead|this deal|this opportunity|this account|this quote|summarize|summary|notes|history|status|next step|recent activity|emails)\b/.test(q);
+  if (!isContextIntent) return null;
+
+  const entityType = String(pageContext.entityType || "").toLowerCase();
+  const entityId = String(pageContext.entityId || "").trim();
+  if (!entityId || !scopedUserIds.length) return null;
+
+  let title = "Record Summary";
+  let summary = "";
+  let kpis: AIReportPayload["kpis"] = [];
+  let activities: any[] = [];
+
+  if (entityType === "lead") {
+    const lead = (await sequelize.models.Lead.findOne({
+      where: { id: entityId, assignedToId: { [Op.in]: scopedUserIds } }
+    }).catch(() => null)) as any;
+    if (!lead) return null;
+    title = lead.name || lead.company || "Lead";
+    activities = (await sequelize.models.Activity.findAll({
+      where: { leadId: lead.id },
+      order: [["createdAt", "DESC"]],
+      limit: 10
+    }).catch(() => [])) as any[];
+    kpis = [
+      { label: "Status", value: String(lead.status || "NEW"), status: "neutral" },
+      { label: "Source", value: String(lead.source || "Direct"), status: "neutral" },
+      { label: "Est. Budget", value: formatSar(Number(lead.budget || lead.expectedValue || 0)), status: "neutral" },
+      { label: "Activities", value: String(activities.length), status: "positive" }
+    ];
+    summary = `**Lead Summary — ${title}** (${lead.company || "No company"}): Status **${lead.status || "NEW"}**, source **${lead.source || "Direct"}**, with **${activities.length} recent activity record(s)**.`;
+  } else if (entityType === "deal") {
+    const deal = (await sequelize.models.Deal.findOne({
+      where: { id: entityId, ownerId: { [Op.in]: scopedUserIds } }
+    }).catch(() => null)) as any;
+    if (!deal) return null;
+    title = deal.title || "Opportunity";
+    activities = (await sequelize.models.Activity.findAll({
+      where: { dealId: deal.id },
+      order: [["createdAt", "DESC"]],
+      limit: 10
+    }).catch(() => [])) as any[];
+    const amt = Number(deal.amount ?? deal.value ?? 0);
+    kpis = [
+      { label: "Deal Value", value: formatSar(amt), status: "positive" },
+      { label: "Status", value: String(deal.status || "OPEN"), status: "neutral" },
+      { label: "Activities", value: String(activities.length), status: "neutral" },
+      { label: "Last Updated", value: deal.updatedAt ? new Date(deal.updatedAt).toISOString().slice(0, 10) : "—", status: "neutral" }
+    ];
+    summary = `**Opportunity Summary — ${title}**: Value **${formatSar(amt)}**, status **${deal.status || "OPEN"}**, with **${activities.length} recent logged activity record(s)**.`;
+  } else if (entityType === "account") {
+    const account = (await sequelize.models.Account.findOne({
+      where: { id: entityId, ownerId: { [Op.in]: scopedUserIds } }
+    }).catch(() => null)) as any;
+    if (!account) return null;
+    title = account.name || "Account";
+    activities = (await sequelize.models.Activity.findAll({
+      where: { accountId: account.id },
+      order: [["createdAt", "DESC"]],
+      limit: 10
+    }).catch(() => [])) as any[];
+    kpis = [
+      { label: "Industry", value: String(account.industry || "—"), status: "neutral" },
+      { label: "City / Region", value: String(account.city || account.region || "—"), status: "neutral" },
+      { label: "Activities", value: String(activities.length), status: "positive" },
+      { label: "Status", value: String(account.status || "Active"), status: "neutral" }
+    ];
+    summary = `**Account Summary — ${title}**: Industry **${account.industry || "—"}**, location **${account.city || account.region || "—"}**, with **${activities.length} recent activity record(s)**.`;
+  } else if (entityType === "quote") {
+    const quote = (await sequelize.models.Quote.findOne({
+      where: { id: entityId, ownerId: { [Op.in]: scopedUserIds } }
+    }).catch(() => null)) as any;
+    if (!quote) return null;
+    title = quote.quoteNumber || "Quote";
+    const total = Number(quote.totalAmount ?? quote.grandTotal ?? quote.total ?? 0);
+    kpis = [
+      { label: "Quote Total", value: formatSar(total), status: "positive" },
+      { label: "Status", value: String(quote.status || "DRAFT"), status: "neutral" },
+      { label: "Valid Until", value: quote.validUntil ? new Date(quote.validUntil).toISOString().slice(0, 10) : "—", status: "neutral" },
+      { label: "Created", value: quote.createdAt ? new Date(quote.createdAt).toISOString().slice(0, 10) : "—", status: "neutral" }
+    ];
+    summary = `**Quote Summary — ${title}**: Total **${formatSar(total)}**, status **${quote.status || "DRAFT"}**.`;
+  } else {
+    return null;
+  }
+
+  return {
+    summary,
+    kpis,
+    charts: [
+      {
+        id: "record-activity-count",
+        type: "bar",
+        title: `Activity Breakdown — ${title}`,
+        subtitle: "Grounded live CRM timeline",
+        data:
+          activities.length > 0
+            ? Object.entries(
+                activities.reduce<Record<string, number>>((acc, a) => {
+                  const t = String(a.type || a.activityType || "NOTE").toUpperCase();
+                  acc[t] = (acc[t] || 0) + 1;
+                  return acc;
+                }, {})
+              ).map(([name, count]) => ({ name, count }))
+            : [{ name: "Logged Activities", count: 0 }],
+        dataKey: "count",
+        categoryKey: "name",
+        xLabel: "Type",
+        yLabel: "Count",
+        unit: "count",
+        color: "#163832",
+        description: `Grounded strictly in your scoped CRM record (${entityType}).`
+      }
+    ],
+    table: {
+      title: `Recent Notes & Activities (${title})`,
+      headers: ["Date", "Type", "Summary"],
+      rows:
+        activities.length > 0
+          ? activities.map((a) => [
+              a.createdAt ? new Date(a.createdAt).toISOString().slice(0, 10) : "—",
+              String(a.type || a.activityType || "NOTE").toUpperCase(),
+              String(a.subject || a.title || a.notes || a.description || "Logged activity").slice(0, 90)
+            ])
+          : [["—", "INFO", "No activities logged yet for this record."]]
+    },
+    recommendations: [
+      activities.length === 0
+        ? "Log your next call, email, or site visit note so Volvi Copilot can track full history."
+        : "Review the latest activity note above and confirm your next follow-up date."
+    ],
+    followUps: [
+      "What are today's sales and new leads?",
+      "Show total sales and closed revenue for 2026"
     ]
   };
 }
