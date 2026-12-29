@@ -49,6 +49,7 @@ export const InspectorMapHome: React.FC<InspectorMapHomeProps> = ({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const [osrmSummary, setOsrmSummary] = useState<{ distanceKm?: number; minutes?: number } | null>(null);
+  const [showComparison, setShowComparison] = useState(true);
 
   const travel = computeDestinationTravel(destination, driverCoords, bases, osrmSummary);
   const navUrl = buildNavigationUrl(destination);
@@ -245,6 +246,43 @@ export const InspectorMapHome: React.FC<InspectorMapHomeProps> = ({
     let fallbackLine: L.Polyline | null = null;
 
     if (isOptimizedActive) {
+      // Draw faint dashed GREEN original (unoptimized) route underneath for visual comparison
+      if (showComparison && todoStopsWithCoords.length >= 2) {
+        const originalPts: LatLng[] = [
+          ...(orig ? [orig] : []),
+          ...todoStopsWithCoords.map((s) => s.coords),
+        ];
+        const origFallback = L.polyline(
+          originalPts.map((pt) => [pt.lat, pt.lng] as L.LatLngExpression),
+          {
+            color: "#22C55E",
+            weight: 3.5,
+            opacity: 0.72,
+            dashArray: "6 8",
+          }
+        ).addTo(map);
+
+        const origParam = originalPts.map((pt) => `${pt.lng},${pt.lat}`).join(";");
+        fetch(`https://router.project-osrm.org/route/v1/driving/${origParam}?overview=full&geometries=geojson`, {
+          signal: controller.signal,
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            if (controller.signal.aborted || !mapInstanceRef.current) return;
+            const coords: Array<[number, number]> = data?.routes?.[0]?.geometry?.coordinates || [];
+            if (coords.length >= 2) {
+              mapInstanceRef.current.removeLayer(origFallback);
+              L.polyline(
+                coords.map(([lng, lat]) => [lat, lng] as L.LatLngExpression),
+                { color: "#22C55E", weight: 3.8, opacity: 0.78, dashArray: "7 7" }
+              ).addTo(mapInstanceRef.current);
+            }
+          })
+          .catch(() => {
+            // Dashed green straight-line comparison remains visible
+          });
+      }
+
       const sequencePts: LatLng[] = [
         ...(orig ? [orig] : []),
         ...optimizedStops.map((s) => s.coords),
@@ -355,6 +393,7 @@ export const InspectorMapHome: React.FC<InspectorMapHomeProps> = ({
     travel.originCoords?.lng,
     Boolean(driverCoords),
     isOptimizedActive,
+    showComparison,
     stopKey,
     optimizedKey,
   ]);
@@ -388,9 +427,28 @@ export const InspectorMapHome: React.FC<InspectorMapHomeProps> = ({
             </div>
 
             {isOptimizedActive ? (
-              <div className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-[#0B2B26]/90 border border-[#F59E0B] text-white text-xs font-bold shadow-md min-h-[44px]">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#F59E0B]" />
-                <span>Optimized ({optimizedStops.length})</span>
+              <div className="pointer-events-auto flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowComparison((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white hover:bg-[#DAF1DE] text-[#0B2B26] text-[11px] font-bold shadow-md min-h-[44px] cursor-pointer transition-colors"
+                  title="Toggle green original route comparison"
+                >
+                  <span
+                    className={`w-2.5 h-2.5 rounded-full ${
+                      showComparison ? "bg-[#22C55E]" : "bg-[#0B2B26]/25"
+                    }`}
+                  />
+                  <span>{showComparison ? "Compare" : "Yellow only"}</span>
+                </button>
+                <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-[#0B2B26]/90 border border-[#F59E0B] text-white text-xs font-bold shadow-md min-h-[44px]">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#F59E0B]" />
+                  <span>
+                    {routeResult && routeResult.distanceSavedKm > 0
+                      ? `Saved ${routeResult.distanceSavedKm} km`
+                      : `Optimized (${optimizedStops.length})`}
+                  </span>
+                </div>
               </div>
             ) : canOptimize ? (
               <button
@@ -422,6 +480,12 @@ export const InspectorMapHome: React.FC<InspectorMapHomeProps> = ({
             {todoCount > todoStopsWithCoords.length && (
               <span className="text-[#DAF1DE]/80">
                 {todoCount - todoStopsWithCoords.length} no GPS
+              </span>
+            )}
+            {isOptimizedActive && showComparison && (
+              <span className="inline-flex items-center gap-1.5 text-[#86EFAC]">
+                <span className="w-3.5 h-0.5 border-t-2 border-dashed border-[#22C55E]" />
+                <span>Original</span>
               </span>
             )}
             {isOptimizedActive && (
