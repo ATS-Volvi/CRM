@@ -99,7 +99,8 @@ const RoleBasedLayout = () => {
 const RoleBasedHome = () => {
   const { user } = useAuth();
   if (user?.role === "technician") {
-    return <Navigate to={isInspectorAppMode() ? "/technician/mobile" : "/work-orders"} replace />;
+    const isSmallScreen = typeof window !== "undefined" && window.innerWidth < 768;
+    return <Navigate to={isInspectorAppMode() || isSmallScreen ? "/technician/mobile" : "/work-orders"} replace />;
   }
   if (isInspectorAppMode() || user?.role === "site_manager") {
     return <Navigate to="/inspector/mobile" replace />;
