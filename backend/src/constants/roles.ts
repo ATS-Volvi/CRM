@@ -7,6 +7,7 @@ export const ALLOWED_USER_ROLES = [
   "admin",
   "site_manager",
   "ops_manager",
+  "hse_officer",
   "technician"
 ] as const;
 
@@ -18,6 +19,7 @@ export const ROLE_HIERARCHY: Record<UserRole, number> = {
   manager: 60,
   sales_manager: 60,
   ops_manager: 50,
+  hse_officer: 50,
   site_manager: 30,
   senior_ae: 20,
   sales_rep: 10,
@@ -56,12 +58,12 @@ export function validateRoleAssignment(callerRole: string, targetRole: string): 
     };
   }
 
-  // only admin or director can create or assign ops_manager
-  if (targetRole === "ops_manager" && !["admin", "director"].includes(callerRole)) {
+  // only admin or director can create or assign ops_manager or hse_officer
+  if (["ops_manager", "hse_officer"].includes(targetRole) && !["admin", "director"].includes(callerRole)) {
     return {
       allowed: false,
       status: 403,
-      error: "Forbidden: only admin or director can create or assign ops_manager",
+      error: `Forbidden: only admin or director can create or assign ${targetRole}`,
     };
   }
 

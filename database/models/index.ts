@@ -10,7 +10,9 @@ export const ALLOWED_USER_ROLES = [
   "director",
   "admin",
   "site_manager",
-  "ops_manager"
+  "ops_manager",
+  "hse_officer",
+  "technician"
 ] as const;
 
 export type UserRole = (typeof ALLOWED_USER_ROLES)[number];
@@ -51,6 +53,8 @@ export class User extends Model {
   public phone!: string | null;
   public teamType!: string | null; // "PRESALES" | "SALES" | null
   public tier!: string | null;
+  public additionalRoles!: string[] | null;
+  public roleDelegationExpiresAt!: Date | null;
 }
 
 User.init(
@@ -60,6 +64,8 @@ User.init(
     email: { type: DataTypes.STRING, allowNull: false, unique: true },
     password: { type: DataTypes.STRING, allowNull: false },
     role: { type: DataTypes.STRING, defaultValue: "sales_rep" },
+    additionalRoles: { type: DataTypes.JSON, allowNull: true, defaultValue: [] },
+    roleDelegationExpiresAt: { type: DataTypes.DATE, allowNull: true },
     tier: { type: DataTypes.STRING, allowNull: true },
     maxOpenLeads: { type: DataTypes.INTEGER, defaultValue: 20 },
     maxActiveOpportunities: { type: DataTypes.INTEGER, defaultValue: 10 },
@@ -2010,6 +2016,7 @@ export class ServiceResource extends Model {
   public description!: string | null;
   public isActive!: boolean;
   public location!: string | null;
+  public coverageLocations!: string[];
   public skills!: string[];
   public experienceYearsWithCompany!: number;
   public previousExperience!: string | null;
@@ -2030,6 +2037,7 @@ ServiceResource.init(
     description: { type: DataTypes.TEXT, allowNull: true },
     isActive: { type: DataTypes.BOOLEAN, defaultValue: true },
     location: { type: DataTypes.STRING, allowNull: true },
+    coverageLocations: { type: DataTypes.JSON, allowNull: true, defaultValue: [] },
     skills: { type: DataTypes.JSON, allowNull: true, defaultValue: [] },
     experienceYearsWithCompany: { type: DataTypes.FLOAT, allowNull: true, defaultValue: 0 },
     previousExperience: { type: DataTypes.TEXT, allowNull: true },
@@ -2177,6 +2185,15 @@ export class ServiceAppointment extends Model {
   public country!: string | null;
   public latitude!: number | null;
   public longitude!: number | null;
+  public completionNotes!: string | null;
+  public completionPhotos!: Array<{ dataUrl: string; fileName: string; takenAt: string }> | null;
+  public customerSignature!: string | null;
+  public signedByName!: string | null;
+  public checkInLat!: number | null;
+  public checkInLng!: number | null;
+  public checkOutLat!: number | null;
+  public checkOutLng!: number | null;
+  public statusReason!: string | null;
   public createdAt!: Date;
   public updatedAt!: Date;
 }
@@ -2210,6 +2227,15 @@ ServiceAppointment.init(
     country: { type: DataTypes.STRING, allowNull: true },
     latitude: { type: DataTypes.DECIMAL(9, 6), allowNull: true },
     longitude: { type: DataTypes.DECIMAL(9, 6), allowNull: true },
+    completionNotes: { type: DataTypes.TEXT, allowNull: true },
+    completionPhotos: { type: DataTypes.JSON, allowNull: true, defaultValue: [] },
+    customerSignature: { type: DataTypes.TEXT, allowNull: true },
+    signedByName: { type: DataTypes.STRING, allowNull: true },
+    checkInLat: { type: DataTypes.DECIMAL(9, 6), allowNull: true },
+    checkInLng: { type: DataTypes.DECIMAL(9, 6), allowNull: true },
+    checkOutLat: { type: DataTypes.DECIMAL(9, 6), allowNull: true },
+    checkOutLng: { type: DataTypes.DECIMAL(9, 6), allowNull: true },
+    statusReason: { type: DataTypes.TEXT, allowNull: true },
   },
   { sequelize, modelName: "ServiceAppointment", tableName: "ServiceAppointments" }
 );
@@ -3324,6 +3350,11 @@ export class SiteInspection extends Model {
   public moreTimeApprovedAt!: Date | null;
   public escalatedToOpsAt!: Date | null;
   public escalatedToDirectorAt!: Date | null;
+  public hseChecklist!: Record<string, boolean> | null;
+  public hseRiskLevel!: string | null;
+  public hseNotes!: string | null;
+  public hseReviewedById!: string | null;
+  public hseReviewedAt!: Date | null;
   public createdAt!: Date;
   public updatedAt!: Date;
 
@@ -3408,6 +3439,11 @@ SiteInspection.init(
     moreTimeApprovedAt: { type: DataTypes.DATE, allowNull: true },
     escalatedToOpsAt: { type: DataTypes.DATE, allowNull: true },
     escalatedToDirectorAt: { type: DataTypes.DATE, allowNull: true },
+    hseChecklist: { type: DataTypes.JSON, allowNull: true, defaultValue: {} },
+    hseRiskLevel: { type: DataTypes.STRING, allowNull: true },
+    hseNotes: { type: DataTypes.TEXT, allowNull: true },
+    hseReviewedById: { type: DataTypes.UUID, allowNull: true },
+    hseReviewedAt: { type: DataTypes.DATE, allowNull: true },
   },
   { sequelize, modelName: "SiteInspection", tableName: "SiteInspections" }
 );
@@ -3935,6 +3971,27 @@ ProjectSiteLocation.init(
     sequelize,
     modelName: "ProjectSiteLocation",
     tableName: "ProjectSiteLocations",
+  }
+);
+
+export class SystemConfig extends Model {
+  public key!: string;
+  public value!: any;
+  public updatedById!: string | null;
+  public createdAt!: Date;
+  public updatedAt!: Date;
+}
+
+SystemConfig.init(
+  {
+    key: { type: DataTypes.STRING, primaryKey: true, allowNull: false },
+    value: { type: DataTypes.JSON, allowNull: false, defaultValue: {} },
+    updatedById: { type: DataTypes.UUID, allowNull: true },
+  },
+  {
+    sequelize,
+    modelName: "SystemConfig",
+    tableName: "SystemConfigs",
   }
 );
 

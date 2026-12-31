@@ -96,7 +96,16 @@ export function Sidebar({
 
   const opsManagerNavItems: NavItem[] = [
     { label: "Site Inspections", path: "/site-inspections", icon: ClipboardCheck },
-    { label: "Work Orders", path: "/purchase-orders", icon: Layers },
+    { label: "Work Orders", path: "/work-orders", icon: Wrench },
+  ];
+
+  const hseOfficerNavItems: NavItem[] = [
+    { label: "Site Inspections", path: "/site-inspections", icon: ClipboardCheck },
+    { label: "Work Orders", path: "/work-orders", icon: Wrench },
+  ];
+
+  const technicianNavItems: NavItem[] = [
+    { label: "My Work Orders", path: "/work-orders", icon: Wrench },
   ];
 
   const standardNavItems: NavItem[] = [
@@ -134,7 +143,9 @@ export function Sidebar({
         { label: "Work Orders", path: "/work-orders", icon: Wrench },
       ],
     },
-    { label: "Master Data", path: "/master-data/catalog", icon: Database },
+    ...(isFilterRoleAllowed
+      ? [{ label: "Master Data", path: "/master-data/catalog", icon: Database }]
+      : []),
   ];
 
   const primaryNavItems =
@@ -142,6 +153,10 @@ export function Sidebar({
       ? siteManagerNavItems
       : userRole === "ops_manager"
       ? opsManagerNavItems
+      : userRole === "hse_officer"
+      ? hseOfficerNavItems
+      : userRole === "technician"
+      ? technicianNavItems
       : standardNavItems;
 
   const [openDropdowns, setOpenDropdowns] = useState<Record<string, boolean>>({
@@ -300,7 +315,7 @@ export function Sidebar({
                         style={{ backgroundColor: pillFill, color: pillText }}
                         className="px-2 py-0.5 rounded-full text-xs font-bold leading-none"
                       >
-                        {unreadCount}
+                        {unreadCount > 99 ? "99+" : unreadCount}
                       </span>
                     )}
                   </button>

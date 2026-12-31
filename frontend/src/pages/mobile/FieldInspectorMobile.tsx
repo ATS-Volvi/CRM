@@ -764,7 +764,11 @@ export default function FieldInspectorMobile() {
       .catch(() => {});
 
     const draftKey = `si_local_draft_${inspection.id}`;
-    const defaultBase = bases.find((b) => b.id === inspection.baseId) || bases[0];
+    const inspectorHomeBaseId = (user as any)?.inspectorProfile?.homeBaseId || (user as any)?.homeBaseId;
+    const defaultBase =
+      bases.find((b) => b.id === inspection.baseId) ||
+      (inspectorHomeBaseId ? bases.find((b) => b.id === inspectorHomeBaseId) : undefined) ||
+      bases[0];
     const lat = inspection.latitude ?? (demoToolsEnabled ? 25.08 : undefined);
     const lng = inspection.longitude ?? (demoToolsEnabled ? 48.02 : undefined);
     const calculatedStraight =

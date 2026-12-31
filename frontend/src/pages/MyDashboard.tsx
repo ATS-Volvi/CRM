@@ -381,10 +381,13 @@ export default function MyDashboard() {
       });
     });
 
-  // Top High-Value Opportunities for the Left Card
+  // Top High-Value ACTIVE Opportunities for the Left Card (excludes Won & Lost)
   const topOpportunities = useMemo(() => {
     return [...opportunities]
-      .filter((o) => o.amount || o.estimatedValue)
+      .filter((o) => {
+        const s = getStageName(o);
+        return s !== "Won" && s !== "Lost" && Boolean(o.amount || o.estimatedValue);
+      })
       .sort((a, b) => Number(b.amount || b.estimatedValue || 0) - Number(a.amount || a.estimatedValue || 0))
       .slice(0, 4);
   }, [opportunities]);
@@ -920,6 +923,7 @@ export default function MyDashboard() {
                   dy={10}
                 />
                 <YAxis
+                  width={chartMetric === "revenue" ? 72 : 36}
                   axisLine={false}
                   tickLine={false}
                   tick={{ fontSize: 11, fill: "#94A3B8" }}

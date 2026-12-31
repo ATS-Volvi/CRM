@@ -35,6 +35,7 @@ export const ALLOWED_USER_ROLES = [
   "admin",
   "site_manager",
   "ops_manager",
+  "hse_officer",
   "technician"
 ] as const;
 
@@ -64,6 +65,14 @@ export const ROLE_PERMISSIONS: Record<UserRole, RolePermissions> = {
     canEditDiscount: true,
     canManageSettings: false,
     canReassignLeads: true,
+    canViewAllAccounts: true,
+  },
+  hse_officer: {
+    canViewInternalCost: false,
+    canApproveQuotes: false,
+    canEditDiscount: false,
+    canManageSettings: false,
+    canReassignLeads: false,
     canViewAllAccounts: true,
   },
   site_manager: {

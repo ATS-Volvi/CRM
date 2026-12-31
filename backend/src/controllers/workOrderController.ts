@@ -81,6 +81,8 @@ async function enrichWorkOrderPhone(workOrderRecord: any) {
 export const getWorkOrders = async (req: Request, res: Response) => {
   try {
     const { status, priority, accountId, search } = req.query;
+    const authUser = (req as any).user;
+    const userRole = normalizeRole(authUser?.role);
 
     const where: any = {};
     if (status && status !== "ALL") {
@@ -99,6 +101,30 @@ export const getWorkOrders = async (req: Request, res: Response) => {
         { workOrderNumber: { [Op.like]: q } },
         { description: { [Op.like]: q } }
       ];
+    }
+
+    // Scope technicians strictly to work orders with appointments assigned to their ServiceResource
+    let technicianWoIds: string[] | null = null;
+    if (userRole === "technician" && authUser?.id) {
+      const resources = await ServiceResource.findAll({
+        where: { userId: authUser.id },
+        attributes: ["id"],
+      });
+      const resourceIds = resources.map((r: any) => r.id);
+      if (resourceIds.length === 0) {
+        return res.status(200).json([]);
+      }
+      const appointments = await ServiceAppointment.findAll({
+        where: { serviceResourceId: { [Op.in]: resourceIds } },
+        attributes: ["workOrderId"],
+      });
+      technicianWoIds = Array.from(
+        new Set(appointments.map((a: any) => a.workOrderId).filter(Boolean))
+      );
+      if (technicianWoIds.length === 0) {
+        return res.status(200).json([]);
+      }
+      where.id = { [Op.in]: technicianWoIds };
     }
 
     const workOrders = await WorkOrder.findAll({
@@ -276,6 +302,20 @@ export const getWorkOrderById = async (req: Request, res: Response) => {
       return res.status(404).json({ message: "Work Order not found" });
     }
 
+    const authUser = (req as any).user;
+    if (normalizeRole(authUser?.role) === "technician" && authUser?.id) {
+      const resources = await ServiceResource.findAll({
+        where: { userId: authUser.id },
+        attributes: ["id"],
+      });
+      const resourceIds = new Set(resources.map((r: any) => r.id));
+      const appointments = ((workOrder as any).serviceAppointments || []) as any[];
+      const isAssigned = appointments.some((a) => resourceIds.has(a.serviceResourceId));
+      if (!isAssigned) {
+        return res.status(403).json({ error: "Forbidden: you are not assigned to this work order" });
+      }
+    }
+
     const enriched = await enrichWorkOrderPhone(workOrder);
     return res.status(200).json(enriched);
   } catch (error: any) {
@@ -339,6 +379,18 @@ export const updateWorkOrder = async (req: Request, res: Response) => {
 
     if (status && status !== previousStatus) {
       await handleWorkOrderStatusChange(id, status);
+
+      // Auto-resolve linked SupportTicket when Work Order completes or closes
+      if (["Completed", "Closed"].includes(status) && workOrder.supportTicketId) {
+        try {
+          const ticket = await SupportTicket.findByPk(workOrder.supportTicketId);
+          if (ticket && !["Resolved", "Closed"].includes(String((ticket as any).status))) {
+            await ticket.update({ status: "Resolved" });
+          }
+        } catch (ticketErr: any) {
+          console.warn("[updateWorkOrder] Could not auto-resolve linked SupportTicket:", ticketErr?.message);
+        }
+      }
     }
 
     const updated = await WorkOrder.findByPk(id, {
@@ -435,7 +487,7 @@ export const createWorkOrderAppointment = async (req: Request, res: Response) =>
     // 1. Role check if assigning technician
     if (serviceResourceId) {
       const userRole = normalizeRole((req as any).user?.role);
-      const ALLOWED_ROLES = ["admin", "director", "manager", "sales_manager"];
+      const ALLOWED_ROLES = ["admin", "director", "manager", "sales_manager", "ops_manager"];
       if (!ALLOWED_ROLES.includes(userRole)) {
         return res.status(403).json({ error: "Forbidden: admin or manager role required" });
       }
@@ -586,13 +638,48 @@ export const updateWorkOrderAppointment = async (req: Request, res: Response) =>
       description,
       subject,
       action,
-      notifyCustomer
+      notifyCustomer,
+      completionNotes,
+      completionPhotos,
+      customerSignature,
+      signedByName,
+      checkInLat,
+      checkInLng,
+      checkOutLat,
+      checkOutLng,
+      statusReason
     } = req.body;
+
+    const authUser = (req as any).user;
+    const userRole = normalizeRole(authUser?.role);
+
+    // 0. Technician ownership & scope guard — technicians may only check in / out / add proof on their own appointment
+    if (userRole === "technician") {
+      if (!authUser?.id || !appointment.serviceResourceId) {
+        return res.status(403).json({ error: "Forbidden: you are not assigned to this appointment" });
+      }
+      const ownResources = await ServiceResource.findAll({
+        where: { userId: authUser.id },
+        attributes: ["id"],
+      });
+      const ownIds = new Set(ownResources.map((r: any) => r.id));
+      if (!ownIds.has(appointment.serviceResourceId)) {
+        return res.status(403).json({ error: "Forbidden: you are not assigned to this appointment" });
+      }
+      if (
+        serviceResourceId !== undefined ||
+        scheduledStartTime !== undefined ||
+        scheduledEndTime !== undefined ||
+        subject !== undefined ||
+        description !== undefined
+      ) {
+        return res.status(403).json({ error: "Forbidden: technicians can only check in, check out, and submit completion proof" });
+      }
+    }
 
     // 1. Role check if assigning / reassigning technician
     if (serviceResourceId !== undefined) {
-      const userRole = normalizeRole((req as any).user?.role);
-      const ALLOWED_ROLES = ["admin", "director", "manager", "sales_manager"];
+      const ALLOWED_ROLES = ["admin", "director", "manager", "sales_manager", "ops_manager"];
       if (!ALLOWED_ROLES.includes(userRole)) {
         return res.status(403).json({ error: "Forbidden: admin or manager role required" });
       }
@@ -699,6 +786,39 @@ export const updateWorkOrderAppointment = async (req: Request, res: Response) =>
       appointment.status = "Completed";
     }
 
+    // Optional completion proof (safe partial updates — preserve existing if omitted)
+    if (completionNotes !== undefined) {
+      appointment.completionNotes = completionNotes ? String(completionNotes).trim() : null;
+    }
+    if (Array.isArray(completionPhotos)) {
+      appointment.completionPhotos = completionPhotos.slice(0, 6).map((p: any) => ({
+        dataUrl: String(p?.dataUrl || ""),
+        fileName: String(p?.fileName || "photo.jpg").slice(0, 120),
+        takenAt: String(p?.takenAt || now.toISOString()),
+      })).filter((p) => p.dataUrl.startsWith("data:image/"));
+    }
+    if (customerSignature !== undefined) {
+      const sig = customerSignature ? String(customerSignature) : null;
+      appointment.customerSignature = sig && sig.startsWith("data:image/") ? sig : null;
+    }
+    if (signedByName !== undefined) {
+      appointment.signedByName = signedByName ? String(signedByName).trim().slice(0, 120) : null;
+    }
+
+    // Optional field GPS coordinates & status reason (captured on explicit check-in/check-out/hold)
+    const parseCoord = (v: any): number | null => {
+      if (v === null || v === undefined || v === "") return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? Number(n.toFixed(6)) : null;
+    };
+    if (checkInLat !== undefined) appointment.checkInLat = parseCoord(checkInLat);
+    if (checkInLng !== undefined) appointment.checkInLng = parseCoord(checkInLng);
+    if (checkOutLat !== undefined) appointment.checkOutLat = parseCoord(checkOutLat);
+    if (checkOutLng !== undefined) appointment.checkOutLng = parseCoord(checkOutLng);
+    if (statusReason !== undefined) {
+      appointment.statusReason = statusReason ? String(statusReason).trim().slice(0, 500) : null;
+    }
+
     // Compute duration if both start and end exist
     if (appointment.actualStartTime && appointment.actualEndTime) {
       const diffMs = new Date(appointment.actualEndTime).getTime() - new Date(appointment.actualStartTime).getTime();
@@ -743,7 +863,22 @@ export const updateWorkOrderAppointment = async (req: Request, res: Response) =>
       ]
     });
 
-    return res.status(200).json(formatAppointment(reloaded || appointment));
+    // Check whether all non-canceled appointments on the parent Work Order are now Completed
+    let allAppointmentsCompleted = false;
+    if (appointment.status === "Completed") {
+      const siblingAppointments = await ServiceAppointment.findAll({
+        where: { workOrderId: id },
+        attributes: ["status"],
+      });
+      const activeSiblings = siblingAppointments.filter((s: any) => s.status !== "Canceled");
+      allAppointmentsCompleted =
+        activeSiblings.length > 0 && activeSiblings.every((s: any) => s.status === "Completed");
+    }
+
+    return res.status(200).json({
+      ...formatAppointment(reloaded || appointment),
+      allAppointmentsCompleted,
+    });
   } catch (error: any) {
     console.error("Error updating service appointment:", error);
     return res.status(500).json({ message: "Internal server error", error: error.message });
@@ -923,7 +1058,7 @@ export const getWorkOrderNotifications = async (req: Request, res: Response) => 
 export const resendWorkOrderNotificationEndpoint = async (req: Request, res: Response) => {
   try {
     const userRole = normalizeRole((req as any).user?.role);
-    const ALLOWED_ROLES = ["admin", "director", "manager", "sales_manager"];
+    const ALLOWED_ROLES = ["admin", "director", "manager", "sales_manager", "ops_manager"];
     if (!ALLOWED_ROLES.includes(userRole)) {
       return res.status(403).json({ error: "Forbidden: admin or manager role required" });
     }
@@ -955,5 +1090,55 @@ export const getWorkOrderFeedbacks = async (req: Request, res: Response) => {
     return res.status(500).json({ message: "Internal server error", error: error.message });
   }
 };
+
+/**
+ * POST /api/v1/work-orders/:id/create-invoice
+ * Creates a Draft Invoice from a Work Order's line items and total.
+ * Guarded by requireWorkOrderManager (admin, director, manager, ops_manager).
+ */
+export const createDraftInvoiceFromWorkOrder = async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    const workOrder: any = await WorkOrder.findByPk(id, {
+      include: [{ model: WorkOrderLineItem, as: "lineItems" }],
+    });
+    if (!workOrder) {
+      return res.status(404).json({ message: "Work Order not found" });
+    }
+
+    const InvoiceModel = sequelize.models.Invoice;
+    if (!InvoiceModel) {
+      return res.status(500).json({ message: "Invoice model not available" });
+    }
+
+    const items = Array.isArray(workOrder.lineItems) ? workOrder.lineItems : [];
+    const linesSummary = items
+      .map((li: any) => `${li.description || "Service"} (x${li.quantity || 1} @ ${li.unitPrice || 0})`)
+      .join("; ");
+
+    const total = Number(workOrder.grandTotal || workOrder.totalPrice || workOrder.subtotal || 0);
+    const dueDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+    const invoice: any = await InvoiceModel.create({
+      id: crypto.randomUUID(),
+      status: "Draft",
+      totalAmount: total,
+      dueDate,
+      paymentStatus: "unpaid",
+      amountPaid: 0,
+      notes: `Generated from Work Order ${workOrder.workOrderNumber}: ${workOrder.subject}${linesSummary ? ` | Items: ${linesSummary}` : ""}`,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: `Draft invoice created for ${workOrder.workOrderNumber}.`,
+      invoice,
+    });
+  } catch (error: any) {
+    console.error("[createDraftInvoiceFromWorkOrder] Error:", error);
+    return res.status(500).json({ message: "Failed to create draft invoice", error: error.message });
+  }
+};
+
 
 

@@ -72,14 +72,30 @@ export const requireAdmin = (req: Request, res: Response, next: NextFunction) =>
 
 /**
  * requireInspectionApprover — must be used AFTER authMiddleware.
- * Permits access to users authorized to manage inspection bases/facilities and view site managers:
- * roles: admin | director | manager | sales_manager | ops_manager.
+ * Permits access to users authorized to approve site inspections and manage bases/facilities:
+ * roles: admin | director | ops_manager | hse_officer.
+ * Strict separation: Sales Managers (`manager` / `sales_manager`) cannot approve technical/safety gates.
  */
 export const requireInspectionApprover = (req: Request, res: Response, next: NextFunction) => {
-  const role: string = (req as any).user?.role ?? "";
+  const role = normalizeRole((req as any).user?.role);
+  const ALLOWED_ROLES = ["admin", "director", "ops_manager", "hse_officer"];
+  if (!ALLOWED_ROLES.includes(role)) {
+    res.status(403).json({ error: "Forbidden: site inspection approver role required (ops_manager, hse_officer, director, or admin)" });
+    return;
+  }
+  next();
+};
+
+/**
+ * requireWorkOrderManager — must be used AFTER authMiddleware.
+ * Permits Work Order write/management actions to:
+ * admin | director | manager | sales_manager | ops_manager.
+ */
+export const requireWorkOrderManager = (req: Request, res: Response, next: NextFunction) => {
+  const role = normalizeRole((req as any).user?.role);
   const ALLOWED_ROLES = ["admin", "director", "manager", "sales_manager", "ops_manager"];
   if (!ALLOWED_ROLES.includes(role)) {
-    res.status(403).json({ error: "Forbidden: site inspection approver or manager role required" });
+    res.status(403).json({ error: "Forbidden: admin, manager, or ops_manager role required" });
     return;
   }
   next();

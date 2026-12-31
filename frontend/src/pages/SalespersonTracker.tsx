@@ -85,8 +85,9 @@ export const ROLE_LABELS: Record<string, string> = {
   sales_manager: "Sales Manager (Operational)",
   director: "Director",
   admin: "Administrator",
-  site_manager: "Field Inspector / Site Surveyor",
+  site_manager: "Field Inspector",
   ops_manager: "Operations Manager",
+  hse_officer: "HSE Officer (Health, Safety & Environment)",
   technician: "Field Service Technician",
 };
 
@@ -94,7 +95,7 @@ export type DivisionCategory = "all" | "presales" | "sales" | "inspector" | "tec
 
 export function getEmployeeDivisionCategory(e: any): "presales" | "sales" | "inspector" | "tech" | "management" {
   if (!e) return "presales";
-  if (["admin", "director", "manager", "sales_manager", "ops_manager"].includes(e.role)) {
+  if (["admin", "director", "manager", "sales_manager", "ops_manager", "hse_officer"].includes(e.role)) {
     return "management";
   }
   if (e.role === "technician" || Boolean(e.serviceResource)) {

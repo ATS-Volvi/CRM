@@ -2,7 +2,7 @@ import { Router } from "express";
 import cors from "cors";
 import { register, login } from "../controllers/auth";
 import { createPublicLead } from "../controllers/publicLeads";
-import { authMiddleware, requireAdminOrManager, requireAdmin, requireInspectionApprover } from "../middleware/auth";
+import { authMiddleware, requireAdminOrManager, requireAdmin, requireInspectionApprover, requireWorkOrderManager } from "../middleware/auth";
 import {
   getPipeline, moveDealStage, createDeal, getDeals, validateTransition,
   getOpportunities, getOpportunityById, createOpportunity, updateOpportunity, moveOpportunityStage,
@@ -222,7 +222,8 @@ import {
   deleteWorkOrderLineItem,
   getWorkOrderNotifications,
   resendWorkOrderNotificationEndpoint,
-  getWorkOrderFeedbacks
+  getWorkOrderFeedbacks,
+  createDraftInvoiceFromWorkOrder
 } from "../controllers/workOrderController";
 import {
   getPublicFeedbackByToken,
@@ -1116,17 +1117,18 @@ router.put("/support-tickets/:id", authMiddleware, updateSupportTicket);
 // FIELD SERVICE / WORK ORDERS
 // ==========================================
 router.get("/work-orders", authMiddleware, getWorkOrders);
-router.post("/work-orders", authMiddleware, createWorkOrder);
+router.post("/work-orders", authMiddleware, requireWorkOrderManager, createWorkOrder);
 router.get("/work-orders/:id", authMiddleware, getWorkOrderById);
-router.put("/work-orders/:id", authMiddleware, updateWorkOrder);
+router.put("/work-orders/:id", authMiddleware, requireWorkOrderManager, updateWorkOrder);
 router.get("/work-orders/:id/appointments", authMiddleware, getWorkOrderAppointments);
 router.post("/work-orders/:id/appointments", authMiddleware, createWorkOrderAppointment);
 router.put("/work-orders/:id/appointments/:appointmentId", authMiddleware, updateWorkOrderAppointment);
-router.post("/work-orders/:id/line-items", authMiddleware, createWorkOrderLineItem);
-router.delete("/work-orders/:id/line-items/:lineItemId", authMiddleware, deleteWorkOrderLineItem);
+router.post("/work-orders/:id/line-items", authMiddleware, requireWorkOrderManager, createWorkOrderLineItem);
+router.delete("/work-orders/:id/line-items/:lineItemId", authMiddleware, requireWorkOrderManager, deleteWorkOrderLineItem);
 router.get("/work-orders/:id/notifications", authMiddleware, getWorkOrderNotifications);
-router.post("/work-orders/:id/notifications/:notificationId/resend", authMiddleware, requireAdminOrManager, resendWorkOrderNotificationEndpoint);
+router.post("/work-orders/:id/notifications/:notificationId/resend", authMiddleware, requireWorkOrderManager, resendWorkOrderNotificationEndpoint);
 router.get("/work-orders/:id/feedback", authMiddleware, getWorkOrderFeedbacks);
+router.post("/work-orders/:id/create-invoice", authMiddleware, requireWorkOrderManager, createDraftInvoiceFromWorkOrder);
 
 // ==========================================
 // SERVICE RESOURCES
@@ -1169,6 +1171,7 @@ import {
   checkCompleteness,
   submitSiteInspection,
   reviewSiteInspection,
+  saveHseReviewHandler,
   reassignSiteInspection,
   uploadSiteAttachments,
   presignAttachmentUpload,
@@ -1242,6 +1245,7 @@ router.put("/site-inspections/:id", authMiddleware, saveSiteInspectionDraft);
 router.get("/site-inspections/:id/completeness", authMiddleware, checkCompleteness);
 router.post("/site-inspections/:id/submit", authMiddleware, submitSiteInspection);
 router.post("/site-inspections/:id/review", authMiddleware, reviewSiteInspection);
+router.put("/site-inspections/:id/hse-review", authMiddleware, requireInspectionApprover, saveHseReviewHandler);
 router.post("/site-inspections/:id/reassign", authMiddleware, reassignSiteInspection);
 router.post("/site-inspections/:id/cancel", authMiddleware, cancelInspectionEndpoint);
 router.delete("/site-inspections/:id", authMiddleware, cancelInspectionEndpoint);
@@ -1291,6 +1295,22 @@ router.get("/lead-filter/sender-rules", authMiddleware, requireAdminOrManager, g
 router.post("/lead-filter/sender-rules", authMiddleware, requireAdminOrManager, createSenderRule);
 router.delete("/lead-filter/sender-rules/:id", authMiddleware, requireAdminOrManager, deleteSenderRule);
 
+// ==========================================
+// SYSTEM MODULES & MULTI-ROLE / "ACT AS" CONFIG
+// ==========================================
+import {
+  getSystemModules,
+  updateSystemModules,
+  getRolesConfig,
+  updateRolesConfig,
+  updateUserAdditionalRoles,
+} from "../controllers/systemAccessController";
+
+router.get("/system/modules", authMiddleware, getSystemModules);
+router.put("/system/modules", authMiddleware, requireAdmin, updateSystemModules);
+router.get("/system/roles-config", authMiddleware, requireAdmin, getRolesConfig);
+router.put("/system/roles-config", authMiddleware, requireAdmin, updateRolesConfig);
+router.put("/system/users/:userId/additional-roles", authMiddleware, requireAdmin, updateUserAdditionalRoles);
 
 export default router;
 

@@ -22,6 +22,9 @@ export default function SiteInspections() {
 
   const isSiteManager = user?.role === "site_manager";
   const isApprover = Boolean(user?.role && APPROVER_ROLES.includes(user.role.toLowerCase()));
+  const canManageSettings = Boolean(
+    user?.role && ["admin", "director", "ops_manager"].includes(user.role.toLowerCase())
+  );
 
   const [activeTab, setActiveTab] = useState<TabType>("todo");
   const [searchQuery, setSearchQuery] = useState("");
@@ -238,7 +241,7 @@ export default function SiteInspections() {
             Mobile app
           </Link>
 
-          {isApprover && (
+          {canManageSettings && (
             <button
               onClick={() => setIsSettingsOpen(true)}
               className="px-4 py-2 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-semibold rounded-xl transition-colors cursor-pointer"

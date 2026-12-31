@@ -39,6 +39,7 @@ const LineItemCatalog = lazy(() => import("./pages/master-data/LineItemCatalog")
 const ProjectSiteLocations = lazy(() => import("./pages/master-data/ProjectSiteLocations"));
 const DiscountRules = lazy(() => import("./pages/master-data/DiscountRules"));
 const DiscoveryQuestions = lazy(() => import("./pages/master-data/DiscoveryQuestions"));
+const Technicians = lazy(() => import("./pages/master-data/Technicians"));
 const IntakeRules = lazy(() => import("./pages/IntakeRules"));
 const ChannelsIntegrations = lazy(() => import("./pages/ChannelsIntegrations"));
 const Accounts = lazy(() => import("./pages/Accounts"));
@@ -72,6 +73,7 @@ const SiteInspections = lazy(() => import("./pages/SiteInspections"));
 const SiteInspectionForm = lazy(() => import("./pages/SiteInspectionForm"));
 const HeldEmails = lazy(() => import("./pages/HeldEmails"));
 const FieldInspectorMobile = lazy(() => import("./pages/mobile/FieldInspectorMobile"));
+const TechnicianMobile = lazy(() => import("./pages/mobile/TechnicianMobile"));
 const PublicPrivacyPolicy = lazy(() => import("./pages/PublicPrivacyPolicy"));
 
 const PageLoader = () => (
@@ -96,23 +98,38 @@ const RoleBasedLayout = () => {
 /** Redirect / to initial landing dashboard (My Work / Operational Dashboard) */
 const RoleBasedHome = () => {
   const { user } = useAuth();
+  if (user?.role === "technician") {
+    return <Navigate to={isInspectorAppMode() ? "/technician/mobile" : "/work-orders"} replace />;
+  }
   if (isInspectorAppMode() || user?.role === "site_manager") {
     return <Navigate to="/inspector/mobile" replace />;
   }
-  if (user?.role === "ops_manager") {
+  if (user?.role === "ops_manager" || user?.role === "hse_officer") {
     return <Navigate to="/site-inspections" replace />;
   }
   return <MyDashboard />;
 };
 
-/** Restricts sales data, user management, and admin pages from inspection-only roles */
+/** Home redirect inside the Android field APK (supports both site_manager and technician) */
+const FieldAppHome = () => {
+  const { user } = useAuth();
+  if (user?.role === "technician") {
+    return <Navigate to="/technician/mobile" replace />;
+  }
+  return <Navigate to="/inspector/mobile" replace />;
+};
+
+/** Restricts sales data, user management, and admin pages from field/inspection-only roles */
 const NonInspectionGuard = () => {
   const { user } = useAuth();
   if (user?.role === "site_manager") {
     return <Navigate to="/inspector/mobile" replace />;
   }
-  if (user?.role === "ops_manager") {
+  if (user?.role === "ops_manager" || user?.role === "hse_officer") {
     return <Navigate to="/site-inspections" replace />;
+  }
+  if (user?.role === "technician") {
+    return <Navigate to="/work-orders" replace />;
   }
   return <Outlet />;
 };
@@ -137,8 +154,9 @@ function App() {
               <Route element={<ProtectedRoute />}>
                 <Route path="/inspector/mobile" element={<FieldInspectorMobile />} />
                 <Route path="/field-inspector" element={<FieldInspectorMobile />} />
-                <Route path="/" element={<Navigate to="/inspector/mobile" replace />} />
-                <Route path="*" element={<Navigate to="/inspector/mobile" replace />} />
+                <Route path="/technician/mobile" element={<TechnicianMobile />} />
+                <Route path="/" element={<FieldAppHome />} />
+                <Route path="*" element={<FieldAppHome />} />
               </Route>
             </>
           ) : (
@@ -154,9 +172,10 @@ function App() {
           <Route path="/login" element={<Login />} />
           
           <Route element={<ProtectedRoute />}>
-            {/* Dedicated Mobile View for Field Inspectors */}
+            {/* Dedicated Mobile Views for Field Roles */}
             <Route path="/inspector/mobile" element={<FieldInspectorMobile />} />
             <Route path="/field-inspector" element={<FieldInspectorMobile />} />
+            <Route path="/technician/mobile" element={<TechnicianMobile />} />
 
             <Route element={<RoleBasedLayout />}>
               <Route path="/" element={<RoleBasedHome />} />
@@ -255,6 +274,7 @@ function App() {
                 <Route path="/master-data/message-templates" element={<MessageTemplates />} />
                 <Route path="/master-data/discount-rules" element={<DiscountRules />} />
                 <Route path="/master-data/discovery-questions" element={<DiscoveryQuestions />} />
+                <Route path="/master-data/technicians" element={<Technicians />} />
                 <Route path="/master-data/intake-rules" element={<IntakeRules />} />
                 <Route path="/master-data/channels" element={<ChannelsIntegrations />} />
               </Route>

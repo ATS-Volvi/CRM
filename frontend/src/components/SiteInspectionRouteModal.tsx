@@ -73,8 +73,25 @@ export const SiteInspectionRouteModal: React.FC<SiteInspectionRouteModalProps> =
     }
   };
 
-  // Compute Client-Side Route (Instant & 100% Offline Capable)
+  // Compute Client-Side Route (Instant & 100% Offline Capable) — only when modal is open
   const clientResult = useMemo<ClientRouteResult>(() => {
+    if (!isOpen) {
+      return {
+        optimizedOrder: [],
+        legs: [],
+        totalDistanceKm: 0,
+        totalEstimatedMinutes: 0,
+        estimatedFuelLitres: 0,
+        unoptimizedDistanceKm: 0,
+        distanceSavedKm: 0,
+        timeSavedMinutes: 0,
+        fuelSavedLitres: 0,
+        googleMapsUrl: "",
+        unresolvedCount: 0,
+        modeUsed: mode,
+      };
+    }
+
     const startLocation = isUsingLiveGps && liveGpsCoords
       ? { name: "Current GPS Position", latitude: liveGpsCoords.latitude, longitude: liveGpsCoords.longitude }
       : { name: "Jafurah Operations Base", latitude: 25.55, longitude: 49.85 };
@@ -84,7 +101,7 @@ export const SiteInspectionRouteModal: React.FC<SiteInspectionRouteModalProps> =
       returnToBase,
       mode
     });
-  }, [activeInspections, isUsingLiveGps, liveGpsCoords, returnToBase, mode]);
+  }, [isOpen, activeInspections, isUsingLiveGps, liveGpsCoords, returnToBase, mode]);
 
   // Try fetching backend calculation when online; fallback gracefully to clientResult if offline
   useEffect(() => {

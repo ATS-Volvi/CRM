@@ -194,11 +194,11 @@ export const InspectorSurveyCockpit: React.FC<InspectorSurveyCockpitProps> = ({
               <X className="w-5 h-5" />
             </button>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="font-mono text-xs font-extrabold text-[#163832]">
+              <div className="flex items-center gap-1.5 flex-nowrap min-w-0">
+                <span className="font-mono text-xs font-extrabold text-[#163832] whitespace-nowrap">
                   {inspection.inspectionNumber}
                 </span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#DAF1DE] text-[#0B2B26]">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#DAF1DE] text-[#0B2B26] whitespace-nowrap shrink-0">
                   {isReadOnly ? inspection.status : "Feasibility Audit"}
                 </span>
               </div>
@@ -207,17 +207,6 @@ export const InspectorSurveyCockpit: React.FC<InspectorSurveyCockpitProps> = ({
               </p>
             </div>
           </div>
-
-          {!isReadOnly && (
-            <button
-              type="button"
-              onClick={onSaveDraft}
-              disabled={saveDraftPending}
-              className="min-h-[44px] px-3.5 py-1.5 rounded-xl text-xs font-bold bg-[#DAF1DE] hover:bg-[#DAF1DE]/80 text-[#0B2B26] cursor-pointer shrink-0"
-            >
-              {saveDraftPending ? "Saving..." : "Save Draft"}
-            </button>
-          )}
         </div>
 
         {/* Section Jump Pills */}
@@ -374,8 +363,13 @@ export const InspectorSurveyCockpit: React.FC<InspectorSurveyCockpitProps> = ({
                 <MapPin className="w-4 h-4 text-[#163832]" />
                 <span>Site Location &amp; Gate Coordinates</span>
               </h3>
-              <span className="text-[11px] font-mono font-bold text-[#235347]">
-                {formData.latitude != null ? `${formData.latitude}°N, ${formData.longitude}°E` : "GPS Pending"}
+              <span className="text-[11px] font-mono font-bold text-[#235347] whitespace-nowrap shrink-0">
+                {formData.latitude != null &&
+                formData.longitude != null &&
+                Number(formData.latitude) !== 0 &&
+                Number(formData.longitude) !== 0
+                  ? `${Number(formData.latitude).toFixed(4)}°N, ${Number(formData.longitude).toFixed(4)}°E`
+                  : "GPS Pending"}
               </span>
             </div>
 

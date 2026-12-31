@@ -32,12 +32,25 @@ function formatServiceResource(resRecord: any, ratingStats?: { total: number; co
     certifications = [];
   }
 
+  let coverageLocations = json.coverageLocations || [];
+  if (typeof coverageLocations === "string") {
+    try {
+      coverageLocations = JSON.parse(coverageLocations);
+    } catch {
+      coverageLocations = coverageLocations.split(",").map((c: string) => c.trim()).filter(Boolean);
+    }
+  }
+  if (!Array.isArray(coverageLocations)) {
+    coverageLocations = [];
+  }
+
   const count = ratingStats?.count || 0;
   const averageRating = count > 0 ? Number((ratingStats!.total / count).toFixed(1)) : null;
 
   return {
     ...json,
     territory: json.location || null,
+    coverageLocations,
     skills,
     certifications,
     experienceYearsWithCompany: Number(json.experienceYearsWithCompany || 0),
@@ -121,6 +134,7 @@ export const createServiceResource = async (req: Request, res: Response) => {
       name,
       territory,
       location,
+      coverageLocations,
       skills,
       certifications,
       experienceYearsWithCompany,
@@ -176,6 +190,13 @@ export const createServiceResource = async (req: Request, res: Response) => {
       resolvedCertifications = certifications.split(",").map((c) => c.trim()).filter(Boolean);
     }
 
+    let resolvedCoverageLocations: string[] = [];
+    if (Array.isArray(coverageLocations)) {
+      resolvedCoverageLocations = coverageLocations.map((c) => String(c).trim()).filter(Boolean);
+    } else if (typeof coverageLocations === "string" && coverageLocations.trim() !== "") {
+      resolvedCoverageLocations = coverageLocations.split(",").map((c) => c.trim()).filter(Boolean);
+    }
+
     const id = crypto.randomUUID();
     const newResource = await ServiceResource.create({
       id,
@@ -185,6 +206,7 @@ export const createServiceResource = async (req: Request, res: Response) => {
       description: description || null,
       isActive: isActive !== false,
       location: resolvedLocation,
+      coverageLocations: resolvedCoverageLocations,
       skills: resolvedSkills,
       certifications: resolvedCertifications,
       experienceYearsWithCompany: experienceYearsWithCompany !== undefined ? Number(experienceYearsWithCompany) : 0,
@@ -228,6 +250,7 @@ export const updateServiceResource = async (req: Request, res: Response) => {
       name,
       territory,
       location,
+      coverageLocations,
       skills,
       certifications,
       experienceYearsWithCompany,
@@ -243,6 +266,16 @@ export const updateServiceResource = async (req: Request, res: Response) => {
     if (name !== undefined) resource.name = name.trim();
     if (territory !== undefined) resource.location = territory ? territory.trim() : null;
     else if (location !== undefined) resource.location = location ? location.trim() : null;
+
+    if (coverageLocations !== undefined) {
+      if (Array.isArray(coverageLocations)) {
+        (resource as any).coverageLocations = coverageLocations.map((c) => String(c).trim()).filter(Boolean);
+      } else if (typeof coverageLocations === "string") {
+        (resource as any).coverageLocations = coverageLocations.split(",").map((c) => c.trim()).filter(Boolean);
+      } else {
+        (resource as any).coverageLocations = [];
+      }
+    }
 
     if (skills !== undefined) {
       if (Array.isArray(skills)) {
@@ -303,7 +336,7 @@ export const updateServiceResource = async (req: Request, res: Response) => {
  * GET /api/v1/service-resources/available-users
  * List users not yet assigned as a ServiceResource
  */
-export const getAvailableUsersForResource = async (_req: Request, res: Response) => {
+export const getAvailableUsersForResource = async (req: Request, res: Response) => {
   try {
     const existingResources = await ServiceResource.findAll({
       attributes: ["userId"],
@@ -319,9 +352,31 @@ export const getAvailableUsersForResource = async (_req: Request, res: Response)
       where.id = { [Op.notIn]: assignedUserIds };
     }
 
+    // Exclude deactivated/inactive users
+    where[Op.or] = [
+      { status: null },
+      { status: { [Op.ne]: "Inactive" } }
+    ];
+
+    const { territory, role } = req.query;
+    if (territory && String(territory).trim() && String(territory).trim().toLowerCase() !== "all") {
+      where.territory = String(territory).trim();
+    }
+    if (role && String(role).trim() && String(role).trim().toLowerCase() !== "all") {
+      const roles = String(role)
+        .split(",")
+        .map((r) => r.trim())
+        .filter(Boolean);
+      if (roles.length === 1) {
+        where.role = roles[0];
+      } else if (roles.length > 1) {
+        where.role = { [Op.in]: roles };
+      }
+    }
+
     const availableUsers = await User.findAll({
       where,
-      attributes: ["id", "name", "email", "role"],
+      attributes: ["id", "name", "email", "role", "territory", "status"],
       order: [["name", "ASC"]]
     });
 
@@ -579,10 +634,27 @@ export const getRecommendedTechnicians = async (req: Request, res: Response) => 
         matchReasons.push(`Certified skills: ${techSkills.slice(0, 2).join(", ")}`);
       }
 
-      // 5. Territory / Proximity matching
-      if (techLocation && (woCity.includes(techLocation) || woState.includes(techLocation) || techLocation.includes(woCity))) {
+      // 5. Home Base & Coverage Zone proximity matching
+      const coverageList: string[] = Array.isArray(formatted.coverageLocations)
+        ? formatted.coverageLocations.map((c: string) => String(c).toLowerCase().trim()).filter(Boolean)
+        : [];
+      const matchesLoc = (loc: string) =>
+        Boolean(loc) &&
+        ((woCity && (woCity.includes(loc) || loc.includes(woCity))) ||
+          (woState && (woState.includes(loc) || loc.includes(woState))));
+
+      if (matchesLoc(techLocation)) {
         matchScore += 20;
-        matchReasons.push(`Operating territory matches job site (${formatted.territory})`);
+        matchReasons.push(`Home base matches job site (${formatted.territory})`);
+      } else {
+        const matchedZone = coverageList.find((z) => matchesLoc(z));
+        if (matchedZone) {
+          matchScore += 14;
+          const displayZone = (formatted.coverageLocations || []).find(
+            (c: string) => String(c).toLowerCase().trim() === matchedZone
+          ) || matchedZone;
+          matchReasons.push(`Coverage zone includes job site (${displayZone})`);
+        }
       }
 
       // 6. Experience bonus

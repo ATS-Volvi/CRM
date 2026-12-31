@@ -17,32 +17,32 @@ async function seedEssentialUsers() {
       territory: "Global Headquarters"
     },
     {
-      name: "Amelia Rodriguez",
-      email: "salesperson1@nexus.com",
-      role: "salesperson",
-      department: "Direct Sales",
-      territory: "North America - East"
-    },
-    {
-      name: "Liam Carter",
-      email: "salesperson2@nexus.com",
-      role: "salesperson",
-      department: "Direct Sales",
-      territory: "North America - West"
-    },
-    {
-      name: "Sales Representative",
-      email: "salesperson@nexus.com",
-      role: "salesperson",
-      department: "Direct Sales",
-      territory: "General"
+      name: "Executive Director",
+      email: "director@nexus.com",
+      role: "director",
+      department: "Executive Management",
+      territory: "Eastern Province"
     },
     {
       name: "Marcus Vance",
       email: "manager@nexus.com",
-      role: "sales_manager",
+      role: "manager",
       department: "Sales Management",
-      territory: "North America"
+      territory: "Eastern Province"
+    },
+    {
+      name: "Operations Manager",
+      email: "ops_manager@nexus.com",
+      role: "ops_manager",
+      department: "Operations & Dispatch",
+      territory: "Eastern Province"
+    },
+    {
+      name: "HSE Safety Officer",
+      email: "hse_officer@nexus.com",
+      role: "hse_officer",
+      department: "Health, Safety & Environment",
+      territory: "Eastern Province"
     },
     {
       name: "Field Inspector",
@@ -50,6 +50,41 @@ async function seedEssentialUsers() {
       role: "site_manager",
       department: "Field Feasibility & Audit",
       territory: "Eastern Province"
+    },
+    {
+      name: "Field Service Technician",
+      email: "technician@nexus.com",
+      role: "technician",
+      department: "Field Service & Maintenance",
+      territory: "Eastern Province"
+    },
+    {
+      name: "Senior Account Executive",
+      email: "senior_ae@nexus.com",
+      role: "senior_ae",
+      department: "Enterprise Sales",
+      territory: "Eastern Province"
+    },
+    {
+      name: "Amelia Rodriguez",
+      email: "salesperson1@nexus.com",
+      role: "sales_rep",
+      department: "Direct Sales",
+      territory: "North America - East"
+    },
+    {
+      name: "Liam Carter",
+      email: "salesperson2@nexus.com",
+      role: "sales_rep",
+      department: "Direct Sales",
+      territory: "North America - West"
+    },
+    {
+      name: "Sales Representative",
+      email: "salesperson@nexus.com",
+      role: "sales_rep",
+      department: "Direct Sales",
+      territory: "General"
     }
   ];
 

@@ -48,6 +48,7 @@ import {
 } from "../lib/siteInspection";
 import { FacilitySelect } from "../components/FacilitySelect";
 import { SiteInspectionSlaPanel } from "../components/SiteInspectionSlaPanel";
+import { SiteInspectionHsePanel } from "../components/SiteInspectionHsePanel";
 import { estimateRoadHaulageKm } from "../utils/facilityProximity";
 import { useAuth } from "../context/AuthContext";
 import { apiClient } from "../lib/apiClient";
@@ -1118,6 +1119,20 @@ export default function SiteInspectionForm() {
         inspection={inspection}
         userRole={user?.role}
         isInspector={isInspector}
+        onSuccess={(msg) => {
+          setFormError(null);
+          setSaveSuccessMsg(msg);
+          setTimeout(() => setSaveSuccessMsg(null), 3500);
+        }}
+        onError={(msg) => {
+          setFormError(msg);
+        }}
+      />
+
+      {/* HSE & Safety Compliance Review Panel */}
+      <SiteInspectionHsePanel
+        inspection={inspection}
+        userRole={user?.role}
         onSuccess={(msg) => {
           setFormError(null);
           setSaveSuccessMsg(msg);

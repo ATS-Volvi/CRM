@@ -141,6 +141,97 @@ function calculatePathDistance(
   return Math.round(total * 10) / 10;
 }
 
+function nearestNeighborOrder(
+  start: { latitude: number; longitude: number },
+  stops: Waypoint[]
+): Waypoint[] {
+  const remaining = [...stops];
+  const ordered: Waypoint[] = [];
+  let curLat = start.latitude;
+  let curLng = start.longitude;
+
+  while (remaining.length > 0) {
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < remaining.length; i++) {
+      const s = remaining[i];
+      const d = clientHaversineKm(curLat, curLng, s.latitude, s.longitude);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    const [next] = remaining.splice(bestIdx, 1);
+    ordered.push(next);
+    if (next.latitude !== null && next.longitude !== null) {
+      curLat = next.latitude;
+      curLng = next.longitude;
+    }
+  }
+  return ordered;
+}
+
+function twoOptImprove(
+  start: { latitude: number; longitude: number },
+  initial: Waypoint[],
+  returnToBase: boolean,
+  maxPasses = 20
+): Waypoint[] {
+  let route = [...initial];
+  let bestDist = calculatePathDistance(start, route, returnToBase);
+  let improved = true;
+  let pass = 0;
+
+  while (improved && pass < maxPasses) {
+    improved = false;
+    pass++;
+    for (let i = 0; i < route.length - 1; i++) {
+      for (let j = i + 1; j < route.length; j++) {
+        const candidate = [
+          ...route.slice(0, i),
+          ...route.slice(i, j + 1).reverse(),
+          ...route.slice(j + 1),
+        ];
+        const d = calculatePathDistance(start, candidate, returnToBase);
+        if (d + 0.01 < bestDist) {
+          route = candidate;
+          bestDist = d;
+          improved = true;
+        }
+      }
+    }
+  }
+  return route;
+}
+
+/**
+ * Finds the best visit order without factorial blowup:
+ * - n <= 7: exact permutation search (max 5,040 perms)
+ * - n > 7: Nearest-Neighbor + bounded 2-opt (fast even for 200+ stops)
+ */
+function solveBestOrder(
+  start: { latitude: number; longitude: number },
+  stops: Waypoint[],
+  returnToBase: boolean
+): Waypoint[] {
+  if (stops.length <= 1) return [...stops];
+  if (stops.length <= 7) {
+    const perms = getPermutations(stops);
+    let bestDist = Infinity;
+    let best = stops;
+    for (const p of perms) {
+      const d = calculatePathDistance(start, p, returnToBase);
+      if (d < bestDist) {
+        bestDist = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+  const nn = nearestNeighborOrder(start, stops);
+  return twoOptImprove(start, nn, returnToBase);
+}
+
 export function clientOptimizeDailyRoute(
   inspections: any[],
   options: {
@@ -198,16 +289,7 @@ export function clientOptimizeDailyRoute(
     let currentAnchor = startLoc;
     let orderedUrgent: Waypoint[] = [];
     if (urgent.length > 0) {
-      const perms = getPermutations(urgent);
-      let bestU = Infinity;
-      orderedUrgent = urgent;
-      for (const p of perms) {
-        const d = calculatePathDistance(currentAnchor, p, false);
-        if (d < bestU) {
-          bestU = d;
-          orderedUrgent = p;
-        }
-      }
+      orderedUrgent = solveBestOrder(currentAnchor, urgent, false);
       const lastU = orderedUrgent[orderedUrgent.length - 1];
       if (lastU.latitude && lastU.longitude) {
         currentAnchor = { name: lastU.clientName, latitude: lastU.latitude, longitude: lastU.longitude };
@@ -216,31 +298,13 @@ export function clientOptimizeDailyRoute(
 
     let orderedRegular: Waypoint[] = [];
     if (regular.length > 0) {
-      const perms = getPermutations(regular);
-      let bestR = Infinity;
-      orderedRegular = regular;
-      for (const p of perms) {
-        const d = calculatePathDistance(currentAnchor, p, returnToBase);
-        if (d < bestR) {
-          bestR = d;
-          orderedRegular = p;
-        }
-      }
+      orderedRegular = solveBestOrder(currentAnchor, regular, returnToBase);
     }
 
     bestSequence = [...orderedUrgent, ...orderedRegular];
   } else {
-    // SHORTEST_DISTANCE permutation search
-    const perms = getPermutations(resolvable);
-    let bestDist = Infinity;
-    bestSequence = resolvable;
-    for (const p of perms) {
-      const d = calculatePathDistance(startLoc, p, returnToBase);
-      if (d < bestDist) {
-        bestDist = d;
-        bestSequence = p;
-      }
-    }
+    // SHORTEST_DISTANCE optimization (exact for <= 7 stops, NN + 2-opt for > 7)
+    bestSequence = solveBestOrder(startLoc, resolvable, returnToBase);
   }
 
   const legs: RouteLeg[] = [];

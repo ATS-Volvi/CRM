@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import {
   Package, BookOpen, LayoutTemplate, Target, ChevronRight,
   MessageSquare, Database, MapPin, Percent, Wrench, Layers, BarChart2,
-  List, Building2, ShieldCheck, PhoneCall
+  List, Building2, ShieldCheck, PhoneCall, Users
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
@@ -49,6 +49,7 @@ const MASTER_DATA_CATEGORIES: NavCategory[] = [
       { name: "Service Items", path: "/master-data/line-items", icon: Layers },
       { name: "Pricing Grid", path: "/master-data/pricing", icon: BarChart2 },
       { name: "Construction Items", path: "/master-data/construction-items", icon: Building2 },
+      { name: "Technicians", path: "/master-data/technicians", icon: Users, badge: "Field", adminOnly: true },
     ],
   },
   {

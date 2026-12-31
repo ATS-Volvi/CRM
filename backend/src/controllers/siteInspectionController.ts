@@ -601,7 +601,12 @@ export const reassignSiteInspection = async (req: Request, res: Response) => {
     const { assignedToId, reason } = req.body;
 
     const isApprover = APPROVER_ROLES.includes(user?.role);
-    const isAllowed = isApprover || user?.role === "sales_rep" || user?.role === "senior_ae";
+    const isAllowed =
+      isApprover ||
+      user?.role === "sales_rep" ||
+      user?.role === "senior_ae" ||
+      user?.role === "manager" ||
+      user?.role === "sales_manager";
     if (!user || !isAllowed) {
       return res.status(403).json({ error: "Access denied: unauthorized to assign site inspections." });
     }
@@ -1072,7 +1077,6 @@ export const getAttachmentFile = async (req: Request, res: Response) => {
     res.status(500).json({ error: error.message });
   }
 };
-
 
 export const getLeadSiteInspection = async (req: Request, res: Response) => {
   try {
@@ -1701,6 +1705,71 @@ export const updateSiteInspectionLocationHandler = async (req: Request, res: Res
     res.status(500).json({ error: error.message });
   }
 };
+
+const VALID_HSE_RISK_LEVELS = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
+
+/**
+ * PUT /api/v1/site-inspections/:id/hse-review
+ * Saves HSE safety checklist, risk level, and compliance notes.
+ * Guarded by requireInspectionApprover (hse_officer, ops_manager, director, admin).
+ */
+export const saveHseReviewHandler = async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
+    const id = String(req.params.id);
+    const inspection: any = await SiteInspection.findByPk(id);
+    if (!inspection) {
+      return res.status(404).json({ error: "Site inspection not found" });
+    }
+
+    const { hseChecklist, hseRiskLevel, hseNotes } = req.body;
+    const updates: any = {
+      hseReviewedById: user?.id || null,
+      hseReviewedAt: new Date(),
+    };
+
+    if (hseChecklist && typeof hseChecklist === "object") {
+      updates.hseChecklist = {
+        permitVerified: Boolean(hseChecklist.permitVerified),
+        ppeConfirmed: Boolean(hseChecklist.ppeConfirmed),
+        hazmatChecked: Boolean(hseChecklist.hazmatChecked),
+        emergencyAccessOk: Boolean(hseChecklist.emergencyAccessOk),
+      };
+    }
+
+    if (hseRiskLevel !== undefined && hseRiskLevel !== null && hseRiskLevel !== "") {
+      const normalized = String(hseRiskLevel).toUpperCase().trim();
+      if (!VALID_HSE_RISK_LEVELS.includes(normalized)) {
+        return res.status(400).json({
+          error: `hseRiskLevel must be one of: ${VALID_HSE_RISK_LEVELS.join(", ")}`,
+        });
+      }
+      updates.hseRiskLevel = normalized;
+    }
+
+    if (hseNotes !== undefined) {
+      updates.hseNotes = hseNotes ? String(hseNotes).trim() : null;
+    }
+
+    await inspection.update(updates);
+    res.json({
+      success: true,
+      message: "HSE safety review saved.",
+      inspection: {
+        id: inspection.id,
+        hseChecklist: inspection.hseChecklist,
+        hseRiskLevel: inspection.hseRiskLevel,
+        hseNotes: inspection.hseNotes,
+        hseReviewedById: inspection.hseReviewedById,
+        hseReviewedAt: inspection.hseReviewedAt,
+      },
+    });
+  } catch (error: any) {
+    console.error("[saveHseReviewHandler] Error:", error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
 
 
 

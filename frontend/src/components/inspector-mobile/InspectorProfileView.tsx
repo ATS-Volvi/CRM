@@ -15,7 +15,7 @@ interface InspectorProfileViewProps {
   onSignOut: () => void;
 }
 
-const APP_VERSION_LABEL = "v1.0.3 (Build 4)";
+const APP_VERSION_LABEL = "v1.0.4 (Build 5)";
 
 function formatPermLabel(state?: "granted" | "denied" | "prompt"): { text: string; tone: string } {
   if (state === "granted") return { text: "Allowed", tone: "text-[#163832]" };
@@ -121,11 +121,15 @@ export const InspectorProfileView: React.FC<InspectorProfileViewProps> = ({
         </div>
         <div className="flex items-center justify-between p-3 rounded-2xl bg-[#F6FAF7]">
           <span className="font-bold text-[#235347]">Camera Hardware Access</span>
-          <span className="font-mono font-extrabold text-[#163832]">Enabled</span>
+          <span className={`font-mono font-extrabold ${permissionStatus?.camera === "granted" ? "text-[#163832]" : "text-amber-700"}`}>
+            {permissionStatus?.camera === "granted" ? "Enabled" : permissionStatus?.camera === "denied" ? "Blocked" : "Needed"}
+          </span>
         </div>
         <div className="flex items-center justify-between p-3 rounded-2xl bg-[#F6FAF7]">
           <span className="font-bold text-[#235347]">GPS Stamping</span>
-          <span className="font-mono font-extrabold text-[#163832]">Active</span>
+          <span className={`font-mono font-extrabold ${permissionStatus?.location === "granted" ? "text-[#163832]" : "text-red-700"}`}>
+            {permissionStatus?.location === "granted" ? "Active" : permissionStatus?.location === "denied" ? "Paused (Blocked)" : "Pending"}
+          </span>
         </div>
       </div>
 

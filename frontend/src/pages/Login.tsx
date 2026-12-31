@@ -1,30 +1,66 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { isInspectorAppMode, resolveApiUrl } from "../lib/appConfig";
 import { Sparkles, ArrowRight, Lock, Mail } from "lucide-react";
 
+function isNetworkFetchError(err: any): boolean {
+  const msg = String(err?.message || err || "").toLowerCase();
+  return (
+    msg.includes("failed to fetch") ||
+    msg.includes("load failed") ||
+    msg.includes("networkerror") ||
+    msg.includes("network request failed")
+  );
+}
+
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [statusNote, setStatusNote] = useState("");
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
 
+  // Warm up hosted backend (e.g. Render free-tier cold start) as soon as Login opens
+  useEffect(() => {
+    fetch(resolveApiUrl("/api/health"), { method: "GET" }).catch(() => {});
+  }, []);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setStatusNote("");
     setLoading(true);
 
     try {
-      const res = await fetch(resolveApiUrl("/api/v1/auth/login"), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ email, password }),
-      });
+      let res: Response | null = null;
+      const MAX_ATTEMPTS = 3;
+
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        try {
+          res = await fetch(resolveApiUrl("/api/v1/auth/login"), {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ email, password }),
+          });
+          break;
+        } catch (fetchErr: any) {
+          if (isNetworkFetchError(fetchErr) && attempt < MAX_ATTEMPTS) {
+            setStatusNote(`Server is waking up — retrying (${attempt}/${MAX_ATTEMPTS - 1})…`);
+            await new Promise((r) => setTimeout(r, 3000));
+            continue;
+          }
+          throw fetchErr;
+        }
+      }
+
+      if (!res) {
+        throw new Error("Could not reach the server. Please check your internet connection and tap Sign In again.");
+      }
 
       const text = await res.text();
       let data: any = {};
@@ -43,9 +79,14 @@ export default function Login() {
       const queryParams = new URLSearchParams(window.location.search);
       const redirectQuery = queryParams.get("redirect");
       const redirectSession = sessionStorage.getItem("redirect_to");
-      let targetPath = redirectQuery || redirectSession || (isInspectorAppMode() ? "/inspector/mobile" : "/");
+      const defaultTarget = isInspectorAppMode()
+        ? data.user?.role === "technician"
+          ? "/technician/mobile"
+          : "/inspector/mobile"
+        : "/";
+      let targetPath = redirectQuery || redirectSession || defaultTarget;
       if (!targetPath.startsWith("/")) {
-        targetPath = isInspectorAppMode() ? "/inspector/mobile" : "/";
+        targetPath = defaultTarget;
       }
       
       sessionStorage.removeItem("redirect_to");
@@ -55,8 +96,13 @@ export default function Login() {
         navigate("/");
       }
     } catch (err: any) {
-      setError(err.message);
+      if (isNetworkFetchError(err)) {
+        setError("Could not reach the server. Please check your internet connection or wait 30s for the server to wake up, then tap Sign In again.");
+      } else {
+        setError(err.message);
+      }
     } finally {
+      setStatusNote("");
       setLoading(false);
     }
   };
@@ -81,6 +127,12 @@ export default function Login() {
         <p className="text-xs sm:text-sm text-slate-500 text-center mb-4 sm:mb-6">
           Enter your credentials to access your workspace.
         </p>
+
+        {statusNote && !error && (
+          <div className="mb-4 sm:mb-5 p-3 bg-amber-50 text-amber-800 rounded-xl text-xs sm:text-sm font-medium border border-amber-200">
+            {statusNote}
+          </div>
+        )}
 
         {error && (
           <div className="mb-4 sm:mb-5 p-3 bg-red-50 text-red-700 rounded-xl text-xs sm:text-sm font-medium border border-red-200">

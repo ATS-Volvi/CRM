@@ -557,7 +557,7 @@ export const InspectorMapHome: React.FC<InspectorMapHomeProps> = ({
                 href={navUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex-1 min-h-[48px] px-4 py-3 rounded-2xl bg-[#163832] hover:bg-[#235347] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-colors active:scale-[0.99]"
+                className="flex-1 min-h-[48px] px-4 py-3 rounded-2xl bg-[#163832] hover:bg-[#235347] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-colors active:scale-[0.99] whitespace-nowrap"
               >
                 <Navigation className="w-4 h-4 shrink-0" />
                 <span>Start navigation</span>
@@ -566,7 +566,7 @@ export const InspectorMapHome: React.FC<InspectorMapHomeProps> = ({
               <button
                 type="button"
                 disabled
-                className="flex-1 min-h-[48px] px-4 py-3 rounded-2xl bg-[#DAF1DE]/60 text-[#235347] text-sm font-bold flex items-center justify-center gap-2 opacity-70 cursor-not-allowed"
+                className="flex-1 min-h-[48px] px-4 py-3 rounded-2xl bg-[#DAF1DE]/60 text-[#235347] text-sm font-bold flex items-center justify-center gap-2 opacity-70 cursor-not-allowed whitespace-nowrap"
               >
                 <Navigation className="w-4 h-4 shrink-0" />
                 <span>Start navigation</span>

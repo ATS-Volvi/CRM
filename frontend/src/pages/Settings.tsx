@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Settings as SettingsIcon, Shield, CheckCircle, RefreshCw, UserCheck, ToggleLeft, ToggleRight, Users, Mail, MessageCircle, Copy, ExternalLink, Check, ShieldAlert } from "lucide-react";
 import { WhatsAppDiagnosticsModal } from "../components/WhatsAppDiagnosticsModal";
+import { AdminModulesAndRolesPanel } from "../components/AdminModulesAndRolesPanel";
 import { DealAssignmentSettingsCard } from "../components/DealAssignmentSettingsCard";
 import { CommissionSplitAndTiersCard } from "../components/CommissionSplitAndTiersCard";
 import { MasterDataNav } from "../components/MasterDataNav";
@@ -630,6 +631,8 @@ export default function Settings() {
         isOpen={showDiagnostics}
         onClose={() => setShowDiagnostics(false)}
       />
+
+      {user?.role === "admin" && <AdminModulesAndRolesPanel />}
     </div>
   );
 }

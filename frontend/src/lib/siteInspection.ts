@@ -241,7 +241,7 @@ export interface SiteInspectionGateResult {
   message: string;
 }
 
-export const APPROVER_ROLES = ["admin", "director", "manager", "sales_manager", "ops_manager"];
+export const APPROVER_ROLES = ["admin", "director", "ops_manager", "hse_officer"];
 
 export function canApproveInspection(userRole?: string, assignedToId?: string | null, userId?: string): boolean {
   if (!userRole) return false;

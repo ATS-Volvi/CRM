@@ -15,7 +15,7 @@ import { Op } from "sequelize";
 import crypto from "crypto";
 import { createNotification } from "./notificationService";
 
-export const APPROVER_ROLES = ["admin", "director", "manager", "sales_manager", "ops_manager"];
+export const APPROVER_ROLES = ["admin", "director", "ops_manager", "hse_officer"];
 
 /**
  * Calculates great-circle distance between two GPS coordinates in kilometers.
@@ -896,7 +896,13 @@ export async function reassignInspection(
   actorId?: string,
   ip?: string
 ): Promise<any> {
-  if (!APPROVER_ROLES.includes(callerRole) && callerRole !== "sales_rep" && callerRole !== "senior_ae") {
+  if (
+    !APPROVER_ROLES.includes(callerRole) &&
+    callerRole !== "sales_rep" &&
+    callerRole !== "senior_ae" &&
+    callerRole !== "manager" &&
+    callerRole !== "sales_manager"
+  ) {
     throw new Error("Only authorized users may assign site inspections.");
   }
 
