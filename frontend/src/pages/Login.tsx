@@ -222,6 +222,13 @@ export default function Login() {
             >
               Inspector (site_manager@nexus.com)
             </button>
+            <button
+              type="button"
+              onClick={() => { setEmail("technician@nexus.com"); setPassword("password123"); }}
+              className="px-2.5 py-1 text-[11px] sm:text-xs font-semibold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-300 rounded-lg transition-colors cursor-pointer"
+            >
+              Technician (technician@nexus.com)
+            </button>
           </div>
         </div>
       </div>

@@ -397,11 +397,7 @@ export default function TechnicianMobile() {
             </div>
             <div className="min-w-0">
               <h1 className="text-base font-extrabold tracking-tight truncate">
-                {navTab === "schedule"
-                  ? "My Schedule"
-                  : navTab === "map"
-                  ? "Field Route"
-                  : "Technician Profile"}
+                {navTab === "schedule" ? "My Schedule" : "Technician Profile"}
               </h1>
               <p className="text-[11px] text-[#DAF1DE]/80 truncate">
                 {user?.name || "Technician"} • {activeEntries.length} active
@@ -502,6 +498,53 @@ export default function TechnicianMobile() {
               </div>
             ) : (
               <>
+                {nextStop && (
+                  <div className="bg-[#0B2B26] text-white rounded-3xl p-4 space-y-2.5 shadow-sm">
+                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#DAF1DE]/80">
+                      Next Scheduled Stop
+                    </div>
+                    <div>
+                      <div className="font-mono text-[11px] text-[#DAF1DE]">
+                        {nextStop.wo.workOrderNumber} • {nextStop.sa.appointmentNumber || "Visit"}
+                      </div>
+                      <h2 className="text-base font-extrabold leading-snug mt-0.5">
+                        {nextStop.wo.subject}
+                      </h2>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                          [nextStop.wo.street, nextStop.wo.city, nextStop.wo.country]
+                            .filter(Boolean)
+                            .join(", ") || nextStop.wo.subject
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 min-h-[42px] px-3 py-2 rounded-2xl bg-[#DAF1DE] text-[#0B2B26] text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Navigation className="w-3.5 h-3.5" />
+                        <span>Navigate</span>
+                      </a>
+                      {(nextStop.wo.primaryPhone || nextStop.wo.account?.phone) && (
+                        <a
+                          href={`tel:${nextStop.wo.primaryPhone || nextStop.wo.account?.phone}`}
+                          className="min-h-[42px] px-3.5 py-2 rounded-2xl bg-white/15 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap"
+                        >
+                          <Phone className="w-3.5 h-3.5" />
+                          <span>Call</span>
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setOpenJob({ woId: nextStop.wo.id, saId: nextStop.sa.id })}
+                        className="min-h-[42px] px-3.5 py-2 rounded-2xl bg-white text-[#0B2B26] text-xs font-extrabold whitespace-nowrap cursor-pointer"
+                      >
+                        Open
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {groupedActive.overdue.length > 0 && (
                   <section className="space-y-2">
                     <h2 className="text-[11px] font-extrabold uppercase tracking-wider text-rose-700 px-1">
@@ -534,104 +577,6 @@ export default function TechnicianMobile() {
             </div>
           ) : (
             <div className="space-y-2">{completedEntries.map(renderJobCard)}</div>
-          )}
-        </main>
-      )}
-
-      {navTab === "map" && (
-        <main className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-          {nextStop ? (
-            <>
-              <div className="bg-[#0B2B26] text-white rounded-3xl p-5 space-y-3 shadow-sm">
-                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#DAF1DE]/80">
-                  Next Scheduled Appointment
-                </div>
-                <div>
-                  <div className="font-mono text-xs text-[#DAF1DE]">
-                    {nextStop.wo.workOrderNumber} • {nextStop.sa.appointmentNumber || "Visit"}
-                  </div>
-                  <h2 className="text-lg font-extrabold leading-snug mt-0.5">
-                    {nextStop.wo.subject}
-                  </h2>
-                  {nextStop.sa.scheduledStartTime && (
-                    <p className="text-xs text-[#DAF1DE]/85 mt-1">
-                      {new Date(nextStop.sa.scheduledStartTime).toLocaleString([], {
-                        weekday: "short",
-                        day: "numeric",
-                        month: "short",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </p>
-                  )}
-                </div>
-
-                {[nextStop.wo.street, nextStop.wo.city, nextStop.wo.country].filter(Boolean).length >
-                  0 && (
-                  <p className="text-xs text-white/90 flex items-start gap-1.5">
-                    <MapPin className="w-4 h-4 text-[#DAF1DE] shrink-0 mt-0.5" />
-                    <span>
-                      {[nextStop.wo.street, nextStop.wo.city, nextStop.wo.country]
-                        .filter(Boolean)
-                        .join(", ")}
-                    </span>
-                  </p>
-                )}
-
-                <div className="flex items-center gap-2 pt-1">
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                      [nextStop.wo.street, nextStop.wo.city, nextStop.wo.country]
-                        .filter(Boolean)
-                        .join(", ") || nextStop.wo.subject
-                    )}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex-1 min-h-[46px] px-3 py-2.5 rounded-2xl bg-[#DAF1DE] text-[#0B2B26] text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap"
-                  >
-                    <Navigation className="w-4 h-4" />
-                    <span>Start navigation</span>
-                  </a>
-                  {(nextStop.wo.primaryPhone || nextStop.wo.account?.phone) && (
-                    <a
-                      href={`tel:${nextStop.wo.primaryPhone || nextStop.wo.account?.phone}`}
-                      className="min-h-[46px] px-4 py-2.5 rounded-2xl bg-white/15 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap"
-                    >
-                      <Phone className="w-4 h-4" />
-                      <span>Call</span>
-                    </a>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setOpenJob({ woId: nextStop.wo.id, saId: nextStop.sa.id })}
-                  className="w-full min-h-[44px] py-2.5 rounded-2xl bg-white text-[#0B2B26] text-xs font-extrabold cursor-pointer"
-                >
-                  Open Job Cockpit
-                </button>
-              </div>
-
-              <div className="space-y-2">
-                <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[#235347] px-1">
-                  Full Appointment Lineup ({activeEntries.length})
-                </h3>
-                {activeEntries.map((entry, idx) => (
-                  <div key={entry.sa.id} className="flex items-center gap-2.5">
-                    <div className="w-7 h-7 rounded-full bg-[#163832] text-white text-xs font-extrabold flex items-center justify-center shrink-0">
-                      {idx + 1}
-                    </div>
-                    <div className="flex-1 min-w-0">{renderJobCard(entry)}</div>
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <div className="bg-white border border-[#235347]/15 rounded-3xl p-8 text-center space-y-2">
-              <MapPin className="w-8 h-8 mx-auto text-slate-300" />
-              <p className="text-sm font-bold text-slate-800">No active stops</p>
-              <p className="text-xs text-slate-500">All scheduled visits are completed.</p>
-            </div>
           )}
         </main>
       )}
